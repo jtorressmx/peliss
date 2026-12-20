@@ -3,6 +3,7 @@ import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
 import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { useNetInfo } from '@react-native-community/netinfo';
+import { isRunningInExpoGo } from 'expo';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -23,6 +24,7 @@ import {
    useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
+import { AndroidPreview, previewParam } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
 import { Explore, Home, LibraryPage } from '@/src/browse';
 import { Diary } from '@/src/diary';
@@ -45,8 +47,8 @@ const tabs: Record<Tab, [IconName, IconName]> = {
 };
 const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
 const tabNames: Tab[] = ['Portada', 'Explorar', ...localTabs];
-const webFonts =
-   Platform.OS === 'web'
+const previewFonts =
+   Platform.OS === 'web' || isRunningInExpoGo()
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
       : {};
 
@@ -389,8 +391,8 @@ function Journal({
  * Restores saved content before revealing the first screen. Takes no inputs.
  * @returns The application root.
  */
-export default function App() {
-   useFonts(webFonts);
+function Peliss() {
+   useFonts(previewFonts);
    const c = useColors();
    const [initial, setInitial] = useState<Awaited<ReturnType<typeof load>>>();
    const [failed, setFailed] = useState(false);
@@ -456,4 +458,17 @@ export default function App() {
          </View>
       </SafeAreaProvider>
    );
+}
+
+/**
+ * Selects the development preview or the application. Takes no inputs.
+ * @returns The entry view for the current platform.
+ */
+export default function App() {
+   const showPreview =
+      __DEV__ &&
+      Platform.OS === 'web' &&
+      typeof window !== 'undefined' &&
+      !new URLSearchParams(window.location.search).has(previewParam);
+   return showPreview ? <AndroidPreview /> : <Peliss />;
 }

@@ -8,8 +8,13 @@ export const ink = {
    gold: '#ffd079',
    scrim: 'rgba(17,19,23,0.55)',
    cobalt: '#244ad6',
+   previewBackground: '#e4e5e3',
 };
 export const previewWidth = 430;
+export const previewHeight = 860;
+export const previewMinWidth = 320;
+export const previewGutter = 24;
+export const previewMaxZoom = 1.12;
 export const selectionDuration = 180;
 export const statsDuration = 450;
 export const shade = {
