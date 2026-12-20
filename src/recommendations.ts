@@ -35,10 +35,11 @@ function sourceMovies(library: Library, account: AccountActivity) {
  * Ranks movie suggestions using both Peliss and the linked TMDB account.
  * @param key Catalog credential.
  * @param library Local movie records.
+ * @param syncEnabled Whether to include the linked account's activity.
  * @returns Suggested movies and the IDs already rated on TMDB.
  */
-export async function recommendationsFor(key: string, library: Library) {
-   const account = await accountMovieActivity(key).catch(() => null);
+export async function recommendationsFor(key: string, library: Library, syncEnabled: boolean) {
+   const account = syncEnabled ? await accountMovieActivity(key).catch(() => null) : null;
    const ratedIds = new Set(account?.rated.map(({ id }) => id));
    const excluded = new Set([
       ...ratedIds,

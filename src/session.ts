@@ -5,14 +5,19 @@ import type { Entry, Film, Library } from '@/src/model';
 export const lists = ['Vistas', 'Por ver', 'Favoritas'] as const;
 export type List = (typeof lists)[number];
 export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
+export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
-   | { name: 'TMDB' | 'Drive' | 'Copias' }
+   | { name: 'TMDB' | 'Vincular' | 'Drive' | 'Copias' }
    | { name: 'Ficha'; movie: Film; random?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
    library: Library;
    cover: number;
    credential: string;
+   tmdbSync: TmdbSync;
+   autoRatings: boolean;
+   setAutoRatings: (enabled: boolean) => void;
+   setTmdbSync: (status: TmdbSync) => void;
    connected: boolean;
    motionEnabled: boolean;
    list: List;

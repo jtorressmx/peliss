@@ -30,9 +30,10 @@ import { type Library, libraryKey } from '@/src/model';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
-import { Connection, Drive, Profile } from '@/src/settings';
+import { Connection, Drive, LinkAccount, Profile } from '@/src/settings';
 import { load, saveLibrary } from '@/src/storage';
 import { ink, layout as l, previewWidth, selectionDuration, useColors } from '@/src/theme';
+import { useRatingSync } from '@/src/tmdb-rating';
 import { Button, Icon, type IconName, T, Tap } from '@/src/ui';
 
 const tabs: Record<Tab, [IconName, IconName]> = {
@@ -124,6 +125,8 @@ function screen(route: Route) {
          return <Diary movie={route.movie} initialRating={route.initialRating} />;
       case 'TMDB':
          return <Connection />;
+      case 'Vincular':
+         return <LinkAccount />;
       case 'Drive':
          return <Drive />;
       case 'Copias':
@@ -149,6 +152,8 @@ function Journal({
    const latestLibrary = useRef(initial.library);
    const pendingWrite = useRef(Promise.resolve());
    const [credential, setCredential] = useState(initial.key);
+   const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
+   const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
    const [list, selectList] = useState<List>('Vistas');
    const [tab, setTab] = useState<Tab>('Portada');
    const [stack, setStack] = useState<Route[]>([]);
@@ -201,6 +206,8 @@ function Journal({
       ],
    };
    const net = useNetInfo();
+   const connected = net.isConnected !== false && net.isInternetReachable !== false;
+   useRatingSync(library, credential, tmdbSync === 'active' && autoRatings, connected);
    const c = useColors();
    useEffect(() => {
       const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -252,8 +259,16 @@ function Journal({
       list,
       selectList,
       commit,
-      setCredential,
-      connected: net.isConnected !== false && net.isInternetReachable !== false,
+      setCredential: (key) => {
+         setCredential(key);
+         setTmdbSync('unlinked');
+         setAutoRatings(false);
+      },
+      tmdbSync,
+      autoRatings,
+      setAutoRatings,
+      setTmdbSync,
+      connected,
       motionEnabled,
       selectTab: (next) => {
          setTab(next);

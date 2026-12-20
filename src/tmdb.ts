@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { readCredential, sessionKey, writeCredential } from '@/src/credentials';
 import { type Catalog, type Film, filmSchema, normalize } from '@/src/model';
+import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
 
 const genres: Record<number, string> = {
    28: 'Acción',
@@ -683,15 +684,18 @@ export async function checkTmdbSession(key: string) {
 }
 
 /**
- * Exchanges a user-approved token and stores the account session.
+ * Exchanges a user-approved token and activates sync for the new account session.
  * @param key App credential.
  * @param token Approved request token.
- * @returns A promise for the session write.
+ * @param automatic Whether the user approved automatic uploads.
+ * @returns A promise for the sync preference and session writes.
  */
-export async function connectAccount(key: string, token: string) {
+export async function connectAccount(key: string, token: string, automatic: boolean) {
    const { session_id } = z
-      .object({ session_id: z.string() })
+      .object({ session_id: z.string().min(1) })
       .parse(await request(key, 'authentication/session/new?', { request_token: token }));
+   await saveAutoRatings(automatic);
+   await saveTmdbSync(true);
    await writeCredential(sessionKey, session_id);
 }
 
@@ -701,9 +705,16 @@ export async function connectAccount(key: string, token: string) {
  * @param id Movie identifier.
  * @param session Authorized TMDB session.
  * @param refresh Whether to check the latest rating from TMDB.
+ * @param media Catalog type for the rating.
  * @returns A promise for the account rating, or null when the movie is unrated.
  */
-async function readRating(key: string, id: number, session: string, refresh = false) {
+async function readRating(
+   key: string,
+   id: number,
+   session: string,
+   refresh = false,
+   media: 'movie' | 'tv' = 'movie'
+) {
    const { rated } = z
       .object({
          rated: z.union([z.literal(false), z.object({ value: z.number().min(0.5).max(10) })]),
@@ -711,7 +722,7 @@ async function readRating(key: string, id: number, session: string, refresh = fa
       .parse(
          await cachedRequest(
             key,
-            'movie/' + id + '/account_states?session_id=' + encodeURIComponent(session),
+            media + '/' + id + '/account_states?session_id=' + encodeURIComponent(session),
             accountLifetime,
             refresh
          )
@@ -752,20 +763,33 @@ export function tmdbScore(score: number | null) {
  * @param key App credential.
  * @param id Movie identifier.
  * @param score Rating on the TMDB scale, in half-point steps.
+ * @param media Catalog type for the rating.
+ * @param cancelled Reports whether the pending upload has been superseded.
  * @returns A promise indicating whether authorization was available.
  */
-export async function publish(key: string, id: number, score: number) {
+export async function publish(
+   key: string,
+   id: number,
+   score: number,
+   media: 'movie' | 'tv' = 'movie',
+   cancelled?: () => boolean
+) {
    const session = await readCredential(sessionKey);
    if (!session) return false;
    try {
-      if ((await readRating(key, id, session, true)) === score) return true;
+      if ((await readRating(key, id, session, true, media)) === score) return true;
+      if (cancelled?.()) return false;
       z.object({ success: z.literal(true) }).parse(
-         await request(key, 'movie/' + id + '/rating?session_id=' + encodeURIComponent(session), {
-            value: score,
-         })
+         await request(
+            key,
+            media + '/' + id + '/rating?session_id=' + encodeURIComponent(session),
+            {
+               value: score,
+            }
+         )
       );
       const query = '?session_id=' + encodeURIComponent(session);
-      cache.delete(JSON.stringify([key, 'movie/' + id + '/account_states' + query]));
+      cache.delete(JSON.stringify([key, media + '/' + id + '/account_states' + query]));
       for (const cacheId of cache.keys()) {
          if (cacheId.includes('/rated/movies' + query)) cache.delete(cacheId);
       }

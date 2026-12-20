@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, TextInput, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Platform, Switch, TextInput, View } from 'react-native';
 
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
 import {
@@ -15,11 +15,15 @@ import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ViewingStats } from '@/src/stats';
+import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
 import { layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
-import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
+import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import { Button, Icon, type IconName, Page, StatusIcon, T, Tap } from '@/src/ui';
+
+const apiKeyLength = 32;
+const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
 
 /**
  * Shows a setting or an account feature.
@@ -27,6 +31,7 @@ import { Button, Icon, type IconName, Page, StatusIcon, T, Tap } from '@/src/ui'
  * @param props.name Optional leading icon.
  * @param props.label Item title.
  * @param props.note Optional status.
+ * @param props.control Optional setting control.
  * @param props.action Optional navigation action.
  * @returns A settings row.
  */
@@ -34,11 +39,13 @@ function Row({
    name,
    label,
    note,
+   control,
    action,
 }: {
    name?: IconName;
    label: string;
    note?: string;
+   control?: ReactNode;
    action?: () => void;
 }) {
    const c = useColors();
@@ -67,6 +74,7 @@ function Row({
                </T>
             )}
          </View>
+         {control}
          {action && <Icon name="more" />}
       </View>
    );
@@ -89,7 +97,15 @@ export function Profile() {
             <Row
                name="data"
                label="Catálogo de TMDB"
-               note={!s.connected ? 'Sin conexión' : undefined}
+               note={
+                  !s.connected
+                     ? 'Sin conexión'
+                     : s.tmdbSync === 'paused'
+                       ? 'Sincronización pausada'
+                       : s.tmdbSync === 'active'
+                         ? 'Sincronización activa'
+                         : 'Vincular mi cuenta'
+               }
                action={() => s.open({ name: 'TMDB' })}
             />
             <Row
@@ -106,6 +122,43 @@ export function Profile() {
                />
             )}
          </View>
+      </Page>
+   );
+}
+
+/**
+ * Offers optional TMDB account access after catalog setup. Takes no inputs.
+ * @returns The account choice and the pending authorization, if any.
+ */
+export function LinkAccount() {
+   const { back } = useSession();
+   const account = useTmdbRating();
+   const c = useColors();
+   useEffect(() => {
+      if (account.linked) back();
+   }, [account.linked, back]);
+   return (
+      <Page contentStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+         <View style={l.group}>
+            <T kind="page" accessibilityRole="header">
+               ¿Vincular tu cuenta de TMDB?
+            </T>
+            <T color={c.muted}>
+               Recibe recomendaciones según tus favoritas y sincroniza tus calificaciones con TMDB.
+            </T>
+            <View style={[l.panel, l.feedback, { backgroundColor: c.surface }]}>
+               <Button
+                  title={account.busy ? 'Un momento…' : 'Vincular mi cuenta'}
+                  disabled={account.busy}
+                  onPress={() => account.submit()}
+               />
+               <Button title="Omitir" variant="quiet" disabled={account.busy} onPress={back} />
+            </View>
+            <T kind="small" color={c.muted}>
+               Puedes vincular tu cuenta más tarde desde Perfil.
+            </T>
+         </View>
+         <TmdbApproval rating={account} />
       </Page>
    );
 }
@@ -130,6 +183,13 @@ export function Connection() {
       problem?: TmdbProblem;
    }>();
    const change = useRef<{ credential: string; attempt: number } | null>(null);
+   const value = key.trim();
+   const token = value.startsWith('eyJ') || value.includes('.');
+   const hexadecimal = /^[\da-f]*$/i.test(value);
+   const complete = token
+      ? readTokenPattern.test(value)
+      : hexadecimal && value.length === apiKeyLength;
+   const canSave = connected && !busy && complete;
    const firstRun = !credential;
    const current =
       check?.credential === credential && check.attempt === attempt ? check : undefined;
@@ -161,8 +221,7 @@ export function Connection() {
     * @returns A promise for the requested change.
     */
    async function save() {
-      const value = key.trim();
-      if (busy || !value) return;
+      if (!canSave) return;
       setBusy(true);
       setFormProblem(undefined);
       try {
@@ -178,6 +237,10 @@ export function Connection() {
                }
                change.current = { credential: value, attempt };
                s.setCredential(value);
+               if (firstRun) {
+                  s.selectTab('Portada');
+                  s.open({ name: 'Vincular' });
+               }
             }
          } catch {
             setFormProblem('storage');
@@ -188,6 +251,30 @@ export function Connection() {
          setManage(false);
       } catch (error) {
          setFormProblem(tmdbProblem(error, connected));
+      } finally {
+         setBusy(false);
+      }
+   }
+
+   /**
+    * Updates account sync or upload consent without removing the saved session.
+    * @param enabled Whether to enable the selected setting.
+    * @param ratings Whether to update automatic uploads only.
+    * @returns A promise for the preference update.
+    */
+   async function toggleSync(enabled: boolean, ratings = false) {
+      if (busy || account.busy) return;
+      setBusy(true);
+      try {
+         if (ratings) {
+            await saveAutoRatings(enabled);
+            s.setAutoRatings(enabled);
+         } else {
+            await saveTmdbSync(enabled);
+            s.setTmdbSync(enabled ? 'active' : 'paused');
+         }
+      } catch {
+         notify('No se pudo cambiar la sincronización', 'Vuelve a intentarlo.');
       } finally {
          setBusy(false);
       }
@@ -215,10 +302,17 @@ export function Connection() {
 
    const keyForm = (
       <View style={l.feedback}>
-         <T kind="label">Clave de TMDB</T>
+         <View style={[l.between, l.wrap]}>
+            <T kind="label">Clave o token de TMDB</T>
+            {!!value && (
+               <T kind="small" color={c.muted}>
+                  {token ? `${value.length} caracteres` : `${value.length} / ${apiKeyLength}`}
+               </T>
+            )}
+         </View>
          <TextInput
-            accessibilityLabel="Clave de TMDB"
-            placeholder={firstRun ? 'Pega tu clave o token' : 'Pega otra clave'}
+            accessibilityLabel="Clave o token de TMDB"
+            placeholder={firstRun ? 'Pega tu clave o token' : 'Pega otra clave o token'}
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="go"
@@ -233,12 +327,21 @@ export function Connection() {
             placeholderTextColor={c.muted}
             style={[l.field, { color: c.text, backgroundColor: c.bg }]}
          />
+         {!!value && !complete && (
+            <T kind="small" color={c.muted} accessibilityLiveRegion="polite">
+               {token
+                  ? 'Copia el token de lectura completo, sin el prefijo Bearer.'
+                  : !hexadecimal
+                    ? 'La clave solo admite números del 0 al 9 y letras de la A a la F.'
+                    : `La clave debe tener ${apiKeyLength} caracteres.`}
+            </T>
+         )}
          {formProblem && (
             <T accessibilityRole="alert" color={c.danger}>
                {formProblem === 'storage'
                   ? 'No se pudo actualizar el acceso a TMDB. Inténtalo de nuevo.'
                   : formProblem === 'key'
-                    ? 'Revisa que hayas copiado la clave o el token completo.'
+                    ? 'TMDB rechazó la clave o el token. Revisa tus datos.'
                     : tmdbMessages[formProblem].join('. ')}
             </T>
          )}
@@ -262,14 +365,15 @@ export function Connection() {
                      Conecta TMDB
                   </T>
                   <T color={c.muted}>
-                     Usa tu clave de TMDB para buscar películas y series y llevar tu registro.
+                     Usa tu clave o token de TMDB para buscar películas y series y llevar tu
+                     registro.
                   </T>
                </View>
                <View style={[l.panel, l.group, { backgroundColor: c.surface }]}>
                   {keyForm}
                   <Button
-                     title={busy ? 'Comprobando…' : 'Entrar a Peliss'}
-                     disabled={busy || !key.trim()}
+                     title={busy ? 'Comprobando…' : 'Continuar'}
+                     disabled={!canSave}
                      onPress={save}
                   />
                   <Button
@@ -336,17 +440,42 @@ export function Connection() {
             )}
          </View>
          <View style={{ paddingTop: 8, borderTopWidth: 1, borderColor: c.line }}>
+            {s.tmdbSync !== 'unlinked' && (
+               <Row
+                  label="Sincronizar con TMDB"
+                  note="Usa tus favoritas y calificaciones para personalizar las recomendaciones."
+                  control={
+                     <Switch
+                        accessibilityLabel="Sincronizar con TMDB"
+                        value={s.tmdbSync === 'active'}
+                        disabled={busy || account.busy}
+                        trackColor={{ false: c.faint, true: c.accent }}
+                        thumbColor={c.surface}
+                        {...(Platform.OS === 'web' && { activeThumbColor: c.surface })}
+                        onValueChange={(enabled) => toggleSync(enabled)}
+                     />
+                  }
+               />
+            )}
+            {s.tmdbSync === 'active' && (
+               <View style={{ paddingVertical: l.row.gap }}>
+                  <AutomaticRatings
+                     enabled={s.autoRatings}
+                     busy={busy || account.busy}
+                     change={(enabled) => toggleSync(enabled, true)}
+                  />
+               </View>
+            )}
             {!testing &&
                !problem &&
+               s.tmdbSync !== 'paused' &&
                (account.problem ? (
                   <Row
                      label="No pudimos comprobar tu cuenta"
                      note="Reintentar"
                      action={account.retry}
                   />
-               ) : account.linked ? (
-                  <Row label="Cuenta de TMDB vinculada" />
-               ) : account.linked !== undefined ? (
+               ) : account.needsLink ? (
                   <Row
                      label={
                         account.busy
@@ -355,10 +484,13 @@ export function Connection() {
                              ? 'Volver a vincular mi cuenta'
                              : 'Vincular mi cuenta'
                      }
-                     action={account.busy ? undefined : () => account.submit()}
+                     action={busy || account.busy ? undefined : () => account.submit()}
                   />
                ) : null)}
-            <Row label="Gestionar clave" action={() => setManage(true)} />
+            <Row
+               label="Gestionar clave"
+               action={busy || account.busy ? undefined : () => setManage(true)}
+            />
          </View>
          <View
             style={{
@@ -393,7 +525,7 @@ export function Connection() {
                   {keyForm}
                   <Button
                      title={busy ? 'Un momento…' : 'Probar y guardar'}
-                     disabled={busy || !key.trim()}
+                     disabled={!canSave}
                      onPress={save}
                   />
                   <Button

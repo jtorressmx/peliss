@@ -1,22 +1,52 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { keyName, readCredential } from '@/src/credentials';
+import { keyName, readCredential, sessionKey } from '@/src/credentials';
 import { type Library, librarySchema, preferencesSchema } from '@/src/model';
+import type { TmdbSync } from '@/src/session';
 
 /**
  * Opens the journal and rotates the cover. Takes no inputs.
- * @returns A promise for the cover index, library and catalog access.
+ * @returns A promise for the journal, local preferences and account sync status.
  */
 export async function load() {
-   const [saved, options, key] = await Promise.all([
+   const [saved, options, key, session, paused, automatic] = await Promise.all([
       AsyncStorage.getItem('library'),
       AsyncStorage.getItem('preferences'),
       readCredential(keyName),
+      readCredential(sessionKey),
+      AsyncStorage.getItem('tmdbSyncPaused'),
+      AsyncStorage.getItem('tmdbAutoRatings'),
    ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
    await AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) }));
-   return { cover, library, key: key ?? '' };
+   const tmdbSync: TmdbSync =
+      !key || !session ? 'unlinked' : paused === 'true' ? 'paused' : 'active';
+   return {
+      cover,
+      library,
+      key: key ?? '',
+      tmdbSync,
+      autoRatings: tmdbSync !== 'unlinked' && automatic === 'true',
+   };
+}
+
+/**
+ * Remembers consent for automatic rating uploads.
+ * @param enabled Whether saved ratings should be published.
+ * @returns A promise for the preference write.
+ */
+export function saveAutoRatings(enabled: boolean) {
+   return AsyncStorage.setItem('tmdbAutoRatings', String(enabled));
+}
+
+/**
+ * Saves the sync preference independently of catalog access and account credentials.
+ * @param enabled Whether Peliss may exchange data with the linked account.
+ * @returns A promise for the preference write.
+ */
+export function saveTmdbSync(enabled: boolean) {
+   return AsyncStorage.setItem('tmdbSyncPaused', String(!enabled));
 }
 
 /**

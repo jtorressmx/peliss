@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, Switch, View } from 'react-native';
 
+import type { Library } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { layout as l } from '@/src/theme';
+import { layout as l, useColors } from '@/src/theme';
 import {
    accountRating,
    checkTmdbSession,
@@ -14,11 +15,114 @@ import {
    TmdbError,
    type TmdbProblem,
    tmdbProblem,
+   tmdbScore,
 } from '@/src/tmdb';
-import { Button } from '@/src/ui';
+import { Button, T } from '@/src/ui';
 
 type Submission = { score: number; onSent?: () => void };
 type Approval = { token: string; submission?: Submission };
+
+/**
+ * Sends saved scores sequentially and resumes pending work after reconnection.
+ * @param library Committed local records.
+ * @param credential Catalog credential.
+ * @param enabled Whether the account allows automatic uploads.
+ * @param connected Whether the network is available.
+ * @returns Nothing.
+ */
+export function useRatingSync(
+   library: Library,
+   credential: string,
+   enabled: boolean,
+   connected: boolean
+) {
+   const sent = useRef(new Map<string, number>());
+   const queue = useRef(Promise.resolve());
+   const [retry, setRetry] = useState(0);
+   useEffect(() => {
+      sent.current.clear();
+   }, [credential, enabled]);
+   useEffect(() => {
+      if (!connected || !enabled || !credential) return;
+      let cancelled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      /**
+       * Checks remote scores before writing local changes. Takes no inputs.
+       * @returns A promise for this pass through the library.
+       */
+      async function upload() {
+         let failed = false;
+         for (const [id, entry] of Object.entries(library)) {
+            if (cancelled) return;
+            const score = tmdbScore(entry.viewing?.rating ?? entry.progress?.rating ?? null);
+            if (score === null || sent.current.get(id) === score) continue;
+            sent.current.delete(id);
+            try {
+               const saved = await publish(
+                  credential,
+                  entry.movie.id,
+                  score,
+                  entry.movie.media,
+                  () => cancelled
+               );
+               if (!saved) return;
+               if (!cancelled) sent.current.set(id, score);
+            } catch (error) {
+               if (error instanceof TmdbError && error.status === 404) continue;
+               failed = true;
+               break;
+            }
+         }
+         if (!cancelled && failed) {
+            timer = setTimeout(() => setRetry((n) => n + 1), 60000);
+         }
+      }
+      queue.current = queue.current.then(upload);
+      return () => {
+         cancelled = true;
+         clearTimeout(timer);
+      };
+   }, [library, credential, enabled, connected, retry]);
+}
+
+/**
+ * Displays the automatic rating permission.
+ * @param props Switch settings.
+ * @param props.enabled Whether automatic uploads are selected.
+ * @param props.busy Whether the preference is being saved.
+ * @param props.change Receives the requested permission.
+ * @returns The permission label and switch.
+ */
+export function AutomaticRatings({
+   enabled,
+   busy,
+   change,
+}: {
+   enabled: boolean;
+   busy: boolean;
+   change: (enabled: boolean) => void;
+}) {
+   const c = useColors();
+   return (
+      <View style={l.row}>
+         <View style={[l.fill, l.filmStatus]}>
+            <T kind="label">Enviar calificaciones automáticamente</T>
+            <T kind="small" color={c.muted}>
+               Las calificaciones actuales y futuras de películas y series reemplazarán las de TMDB.
+            </T>
+         </View>
+         <Switch
+            accessibilityLabel="Enviar calificaciones automáticamente"
+            value={enabled}
+            disabled={busy}
+            trackColor={{ false: c.faint, true: c.accent }}
+            thumbColor={c.surface}
+            {...(Platform.OS === 'web' && { activeThumbColor: c.surface })}
+            onValueChange={change}
+         />
+      </View>
+   );
+}
 
 /**
  * Looks up and publishes the active account's rating for a movie.
@@ -26,7 +130,8 @@ type Approval = { token: string; submission?: Submission };
  * @returns The remote score, submission controls and any account approval in progress.
  */
 export function useTmdbRating(id?: number | null) {
-   const { connected, credential } = useSession();
+   const { connected, credential, tmdbSync, setTmdbSync, setAutoRatings } = useSession();
+   const enabled = tmdbSync === 'active';
    const [remote, setRemote] = useState<number | null>();
    const [approval, setApproval] = useState<Approval>();
    const [busy, setBusy] = useState(false);
@@ -43,7 +148,7 @@ export function useTmdbRating(id?: number | null) {
       };
    }, []);
    useEffect(() => {
-      if (!connected || !credential || id === null) return;
+      if (!enabled || !connected || !credential || id === null) return;
       let current = true;
       const version = revision.current;
       if (id === undefined) {
@@ -82,7 +187,7 @@ export function useTmdbRating(id?: number | null) {
       return () => {
          current = false;
       };
-   }, [connected, credential, id, attempt]);
+   }, [connected, credential, id, attempt, enabled]);
 
    /**
     * Links an account or sends a rating after approval.
@@ -90,19 +195,19 @@ export function useTmdbRating(id?: number | null) {
     * @param submission.score Rating on the TMDB scale.
     * @param submission.onSent Receives no arguments and runs when the rating is confirmed.
     * @param token Optional token approved by the user.
+    * @param automatic Whether the user approved automatic rating uploads.
     * @returns A promise for the submission or approval request.
     */
-   async function submit(submission?: Submission, token?: string) {
-      if (sending.current) return;
-      if (!connected) {
-         notify('Conéctate a internet para continuar con TMDB.');
-         return;
-      }
+   async function submit(submission?: Submission, token?: string, automatic = false) {
+      if (sending.current || !connected || !credential || tmdbSync === 'paused') return;
+      if (submission && !enabled) return;
       sending.current = true;
       setBusy(true);
       try {
          if (token) {
-            await connectAccount(credential, token);
+            await connectAccount(credential, token, automatic);
+            setAutoRatings(automatic);
+            setTmdbSync('active');
             if (!active.current) return;
             revision.current++;
             setApproval(undefined);
@@ -148,12 +253,13 @@ export function useTmdbRating(id?: number | null) {
    }
 
    return {
-      remote,
-      approval,
+      remote: enabled ? remote : undefined,
+      approval: connected && tmdbSync !== 'paused' ? approval : undefined,
       busy,
-      linked: connection === undefined ? undefined : connection === 'linked',
-      expired: connection === 'expired',
-      problem: connected && failure?.attempt === attempt ? failure.problem : undefined,
+      linked: enabled && connection === 'linked',
+      needsLink: tmdbSync === 'unlinked' || connection === 'expired' || connection === 'unlinked',
+      expired: enabled && connection === 'expired',
+      problem: enabled && connected && failure?.attempt === attempt ? failure.problem : undefined,
       retry: () => setAttempt((n) => n + 1),
       submit,
       cancelApproval,
@@ -168,13 +274,19 @@ export function useTmdbRating(id?: number | null) {
  */
 export function TmdbApproval({ rating }: { rating: ReturnType<typeof useTmdbRating> }) {
    const { approval, busy, cancelApproval, submit } = rating;
+   const [automatic, setAutomatic] = useState(true);
+   const c = useColors();
    if (!approval) return null;
    return (
       <Sheet title="Vincular con TMDB" close={cancelApproval}>
-         <View style={l.row}>
+         <View style={l.group}>
+            <T color={c.muted}>Autoriza a Peliss en TMDB y vuelve aquí para confirmar.</T>
+            {!approval.submission && (
+               <AutomaticRatings enabled={automatic} busy={busy} change={setAutomatic} />
+            )}
             <Button
                title="Autorizar en TMDB"
-               variant="soft"
+               disabled={busy}
                onPress={() => {
                   Linking.openURL(
                      'https://www.themoviedb.org/authenticate/' + encodeURIComponent(approval.token)
@@ -182,6 +294,8 @@ export function TmdbApproval({ rating }: { rating: ReturnType<typeof useTmdbRati
                }}
             />
             <Button
+               variant="soft"
+               disabled={busy}
                title={
                   busy
                      ? 'Un momento…'
@@ -189,7 +303,9 @@ export function TmdbApproval({ rating }: { rating: ReturnType<typeof useTmdbRati
                        ? 'Confirmar envío'
                        : 'Confirmar vínculo'
                }
-               onPress={() => submit(approval.submission, approval.token)}
+               onPress={() =>
+                  submit(approval.submission, approval.token, !approval.submission && automatic)
+               }
             />
          </View>
       </Sheet>

@@ -118,20 +118,22 @@ export function Home({ active }: { active: boolean }) {
    const c = useColors();
    const s = useSession();
    const { connected, credential, library } = s;
+   const syncEnabled = s.tmdbSync === 'active';
    const feed = useCatalog('', defaultCatalogFilters, 0);
    const catalog = feed.movies;
    const hasCatalog = catalog.length > 0;
    const [recommended, setRecommended] = useState<{
       credential: string;
+      syncEnabled: boolean;
       results: Awaited<ReturnType<typeof recommendationsFor>>;
    }>();
    const attempt = feed.attempt;
    useEffect(() => {
       if (!active || !connected || !hasCatalog) return;
       let current = true;
-      recommendationsFor(credential, library).then(
+      recommendationsFor(credential, library, syncEnabled).then(
          (results) => {
-            if (current) setRecommended({ credential, results });
+            if (current) setRecommended({ credential, syncEnabled, results });
          },
          () => {
             if (current) setRecommended(undefined);
@@ -140,8 +142,11 @@ export function Home({ active }: { active: boolean }) {
       return () => {
          current = false;
       };
-   }, [active, connected, credential, library, hasCatalog, attempt]);
-   const profile = recommended?.credential === credential ? recommended.results : undefined;
+   }, [active, connected, credential, library, hasCatalog, attempt, syncEnabled]);
+   const profile =
+      recommended?.credential === credential && recommended.syncEnabled === syncEnabled
+         ? recommended.results
+         : undefined;
    const unseen = catalog.filter(
       (movie) => !library[movie.id]?.viewing && !profile?.ratedIds.has(movie.id)
    );

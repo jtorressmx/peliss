@@ -111,10 +111,14 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       review: previous?.review ?? '',
    }));
    const [rating, setRating] = useState(initialRating ?? baseline.rating);
-   const tmdb = useTmdbRating(movie.id);
+   const tmdb = useTmdbRating(s.autoRatings ? null : movie.id);
    const score = tmdbScore(rating);
    const canSend =
-      s.connected && score !== null && tmdb.remote !== undefined && tmdb.remote !== score;
+      !s.autoRatings &&
+      s.connected &&
+      score !== null &&
+      tmdb.remote !== undefined &&
+      tmdb.remote !== score;
    const [reviewFocused, setReviewFocused] = useState(false);
    const [date, setDate] = useState(baseline.date);
    const [rewatches, setRewatches] = useState(baseline.rewatches);
