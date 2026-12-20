@@ -418,6 +418,7 @@ export function Connection() {
          <TextInput
             accessibilityLabel="Clave o token de TMDB"
             placeholder={firstRun ? 'Pega tu clave o token' : 'Pega otra clave o token'}
+            autoComplete="off"
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="go"
