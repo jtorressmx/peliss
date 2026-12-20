@@ -20,7 +20,7 @@ import {
    isDriveLinked,
    sync,
 } from '@/src/drive';
-import { displaySchema, layouts, mergeLibraries } from '@/src/model';
+import { type Display, gridColumns, layouts, mergeLibraries } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -437,7 +437,75 @@ export function Settings() {
 }
 
 /**
- * Edits local section layouts and information density.
+ * Previews a title arrangement using placeholder covers and text.
+ * @param props Preview options.
+ * @param props.mode The title layout to illustrate.
+ * @param props.selected Whether the layout is selected.
+ * @returns A decorative miniature of the selected arrangement.
+ */
+function LayoutPreview({ mode, selected }: { mode: Display['mode']; selected: boolean }) {
+   const c = useColors();
+   const grid = mode === 'Cuadrícula';
+   const card = mode === 'Fichas';
+   const spacing = l.feedback.gap / 2;
+   const items = Array.from({ length: grid ? gridColumns : card ? 1 : 2 }, (_, index) => index);
+   return (
+      <View
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+         style={[
+            grid ? l.row : l.center,
+            {
+               width: '100%',
+               minHeight: l.loadingPoster.height,
+               borderRadius: l.action.borderRadius,
+               gap: spacing,
+               padding: l.feedback.gap,
+               backgroundColor: selected ? c.soft : c.bg,
+            },
+         ]}
+      >
+         {items.map((index) => (
+            <View
+               key={index}
+               style={[
+                  grid ? l.fill : [l.row, { width: '100%' }],
+                  card && { backgroundColor: c.surface, borderRadius: spacing, padding: spacing },
+                  { gap: spacing },
+               ]}
+            >
+               <View
+                  style={[
+                     l.posterTile,
+                     {
+                        width: grid ? '100%' : card ? '37%' : l.group.gap,
+                        borderRadius: spacing,
+                        backgroundColor: c.faint,
+                        opacity: 0.55,
+                     },
+                  ]}
+               />
+               <View style={[!grid && l.fill, { gap: spacing, opacity: 0.4 }]}>
+                  <View
+                     style={{ height: spacing, borderRadius: spacing, backgroundColor: c.muted }}
+                  />
+                  <View
+                     style={{
+                        width: '68%',
+                        height: spacing,
+                        borderRadius: spacing,
+                        backgroundColor: c.muted,
+                     }}
+                  />
+               </View>
+            </View>
+         ))}
+      </View>
+   );
+}
+
+/**
+ * Edits the layout shared by the title collections.
  * @param props Sheet controls.
  * @param props.close Dismisses the sheet without committing further changes.
  * @returns The layout preferences sheet.
@@ -445,18 +513,19 @@ export function Settings() {
 function DisplaySettings({ close }: { close: () => void }) {
    const s = useSession();
    const c = useColors();
-   const [draft, setDraft] = useState(s.display);
+   const [draft, setDraft] = useState(s.display.mode);
    const [saving, setSaving] = useState(false);
    /**
     * Persists and applies the draft. Takes no inputs.
     * @returns A promise for the local update.
     */
    async function save() {
-      if (saving) return;
+      if (saving || draft === s.display.mode) return;
       setSaving(true);
       try {
-         await saveDisplay(draft);
-         s.setDisplay(draft);
+         const display = { mode: draft };
+         await saveDisplay(display);
+         s.setDisplay(display);
          close();
       } catch {
          setSaving(false);
@@ -465,70 +534,38 @@ function DisplaySettings({ close }: { close: () => void }) {
    }
    return (
       <Sheet
-         title="Vistas y cuadrículas"
+         title="Distribución de títulos"
          close={() => {
             if (!saving) close();
          }}
       >
          <View style={l.group} pointerEvents={saving ? 'none' : 'auto'}>
-            <View style={l.feedback}>
-               <T kind="label">Vista de Inicio, Explorar y Biblioteca</T>
-               <Segments
-                  options={layouts}
-                  value={draft.mode}
-                  onChange={(mode) => setDraft({ ...draft, mode })}
-               />
-            </View>
-            {draft.mode === 'Cuadrícula' && (
-               <View style={l.feedback}>
-                  <T kind="label">Columnas de carátulas</T>
-                  <Segments
-                     options={['2', '3', '4'] as const}
-                     value={draft.columns}
-                     onChange={(columns) => setDraft({ ...draft, columns })}
-                  />
-               </View>
-            )}
-            <View style={l.feedback}>
-               <T kind="label">Espaciado</T>
-               <Segments
-                  options={['Compacto', 'Normal', 'Amplio'] as const}
-                  value={draft.density}
-                  onChange={(density) => setDraft({ ...draft, density })}
-               />
-            </View>
-            <View style={l.feedback}>
-               <T kind="label">Información de cada título</T>
-               <Segments
-                  options={['Básica', 'Habitual', 'Detallada'] as const}
-                  value={draft.info}
-                  onChange={(info) => setDraft({ ...draft, info })}
-               />
-               <T kind="small" color={c.muted}>
-                  {draft.info === 'Básica'
-                     ? 'Título y calificación disponible.'
-                     : draft.info === 'Habitual'
-                       ? 'Incluye género, año o historial.'
-                       : 'Añade la duración y la sinopsis cuando estén disponibles.'}
-               </T>
-            </View>
-            <View style={l.feedback}>
-               <T kind="label">Columnas de estadísticas</T>
-               <Segments
-                  options={['Una', 'Dos'] as const}
-                  value={draft.stats}
-                  onChange={(stats) => setDraft({ ...draft, stats })}
-               />
+            <T color={c.muted}>Se aplica a Inicio, Explorar y Biblioteca.</T>
+            <View style={l.row}>
+               {layouts.map((mode) => (
+                  <Tap
+                     key={mode}
+                     label={mode}
+                     selected={draft === mode}
+                     disabled={saving}
+                     style={[l.fill, l.center, l.feedback]}
+                     onPress={() => setDraft(mode)}
+                  >
+                     <LayoutPreview mode={mode} selected={draft === mode} />
+                     <T
+                        kind="label"
+                        color={draft === mode ? c.accent : c.muted}
+                        style={{ textAlign: 'center' }}
+                     >
+                        {mode}
+                     </T>
+                  </Tap>
+               ))}
             </View>
             <Button
                title={saving ? 'Guardando…' : 'Guardar cambios'}
-               disabled={saving}
+               disabled={saving || draft === s.display.mode}
                onPress={save}
-            />
-            <Button
-               title="Restablecer valores"
-               variant="quiet"
-               onPress={() => setDraft(displaySchema.parse({}))}
             />
          </View>
       </Sheet>

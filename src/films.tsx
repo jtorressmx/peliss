@@ -198,48 +198,34 @@ export function FilmRow({
    const { display } = useSession();
    const grid = display.mode === 'Cuadrícula';
    const card = display.mode === 'Fichas';
-   const compact = display.density === 'Compacto';
-   const basic = display.info === 'Básica';
-   const detailed = display.info === 'Detallada';
    const viewed = Boolean(entry?.viewing || entry?.progress);
    return (
       <View style={grid ? l.filmStatus : [l.row, { gap: 14 }]}>
-         <Poster
-            movie={movie}
-            tile={grid}
-            width={card ? 86 : compact ? 50 : 58}
-            height={card ? 129 : compact ? 74 : 82}
-         />
+         <Poster movie={movie} tile={grid} width={card ? 86 : 58} height={card ? 129 : 82} />
          <View style={[!grid && l.fill, l.filmStatus]}>
-            <T
-               kind={grid ? (display.columns === '4' ? 'small' : 'label') : 'item'}
-               numberOfLines={2}
-            >
+            <T kind={grid ? 'label' : 'item'} numberOfLines={2}>
                {movie.title}
             </T>
-            {!basic && (
-               <T kind="small" color={c.muted}>
-                  {[
-                     movie.media === 'tv' && movie.genre !== 'Serie' && 'Serie',
-                     (!note || detailed) && movie.year,
-                     movie.genre,
-                     detailed && movie.media !== 'tv' && durationLabel(movie.minutes),
-                  ]
-                     .filter(Boolean)
-                     .join(' · ')}
-               </T>
-            )}
-            {!basic && note && (
+            <T kind="small" color={c.muted}>
+               {[
+                  movie.media === 'tv' && movie.genre !== 'Serie' && 'Serie',
+                  !note && movie.year,
+                  movie.genre,
+               ]
+                  .filter(Boolean)
+                  .join(' · ')}
+            </T>
+            {note && (
                <T kind="small" color={c.muted}>
                   {note}
                </T>
             )}
-            {(card || detailed) && !basic && !!movie.synopsis && (
-               <T kind="small" color={c.muted} numberOfLines={card ? 3 : 2}>
+            {card && !!movie.synopsis && (
+               <T kind="small" color={c.muted} numberOfLines={3}>
                   {movie.synopsis}
                </T>
             )}
-            {!basic && (viewed || entry?.pending) && (
+            {(viewed || entry?.pending) && (
                <View style={[l.row, l.filmStatus]}>
                   <Icon name={viewed ? 'check' : 'bookmark'} color={c.muted} />
                   <T kind="small" style={l.fill}>

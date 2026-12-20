@@ -6,6 +6,7 @@ import {
    type Catalog,
    catalogs,
    type Film,
+   gridColumns,
    libraryKey,
    normalize,
    progressLabel,
@@ -68,14 +69,7 @@ function Collection({
    const card = mode === 'Fichas';
    const library = section === 'Biblioteca';
    const homeList = section === 'Inicio' && mode === 'Lista';
-   const normal = grid ? l.row.gap : homeList ? 14 : l.panel.padding;
-   const gap =
-      s.display.density === 'Compacto'
-         ? l.filmStatus.gap
-         : s.display.density === 'Amplio'
-           ? normal + l.feedback.gap
-           : normal;
-   const columns = Number(s.display.columns);
+   const gap = grid ? l.row.gap : card ? l.panel.padding : l.group.gap;
    return (
       <View
          style={
@@ -102,7 +96,7 @@ function Collection({
                   key={id}
                   style={
                      grid
-                        ? { width: `${100 / columns}%`, paddingHorizontal: gap / 2 }
+                        ? { width: `${100 / gridColumns}%`, paddingHorizontal: gap / 2 }
                         : card
                           ? [l.movieCard, { backgroundColor: c.surface }]
                           : l.row

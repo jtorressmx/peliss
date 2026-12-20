@@ -85,8 +85,8 @@ export function saveRecentLibrarySearches(searches: string[]) {
 }
 
 /**
- * Stores the local presentation choices.
- * @param display Layout and information preferences.
+ * Stores the local title layout preference.
+ * @param display Selected layout.
  * @returns A promise for the preference write.
  */
 export function saveDisplay(display: Display) {
