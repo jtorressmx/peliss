@@ -35,21 +35,24 @@ import {
  * @param props Collection item options.
  * @param props.section Section providing the title and actions.
  * @param props.movie Title to display.
+ * @param props.horizontal Whether to fit a horizontal watchlist.
  * @param props.onOpen Optional action before opening the title.
  * @returns An interactive title in the selected layout.
  */
 export const CollectionItem = memo(function CollectionItem({
    section,
    movie,
+   horizontal,
    onOpen,
 }: {
    section: CollectionSection;
    movie: Film;
+   horizontal?: boolean;
    onOpen?: () => void;
 }) {
    const s = useSession();
    const c = useColors();
-   const mode = s.display.mode;
+   const mode = horizontal ? 'Cuadrícula' : s.display.mode;
    const grid = mode === 'Cuadrícula';
    const card = mode === 'Fichas';
    const library = section === 'Biblioteca';
@@ -61,11 +64,16 @@ export const CollectionItem = memo(function CollectionItem({
    return (
       <View
          style={
-            grid
-               ? { width: `${100 / gridColumns}%`, paddingHorizontal: -l.gridRow.marginHorizontal }
-               : card
-                 ? [library ? l.libraryCard : l.movieCard, { backgroundColor: c.surface }]
-                 : l.row
+            horizontal
+               ? l.watchItem
+               : grid
+                 ? {
+                      width: `${100 / gridColumns}%`,
+                      paddingHorizontal: -l.gridRow.marginHorizontal,
+                   }
+                 : card
+                   ? [library ? l.libraryCard : l.movieCard, { backgroundColor: c.surface }]
+                   : l.row
          }
       >
          <Tap
@@ -82,7 +90,7 @@ export const CollectionItem = memo(function CollectionItem({
             }}
          >
             <View style={homeList && l.fill}>
-               <FilmRow movie={movie} entry={entry} section={section} />
+               <FilmRow movie={movie} entry={entry} section={section} mode={mode} />
             </View>
             {homeList && <Icon name="next" color={c.muted} />}
          </Tap>

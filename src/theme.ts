@@ -20,6 +20,15 @@ export const previewHeight = 860;
 export const selectionDuration = 180;
 export const posterIconSize = 16;
 export const statsDuration = 450;
+export const spinDuration = 3200;
+export const reelSize = {
+   max: 258,
+   width: 0.58,
+   height: 0.455,
+   perspective: 850,
+   entrance: 440,
+   blur: 7,
+};
 export const statStartScale = 0.74;
 export const statsBreakpoints = { months: 360, metrics: 390 };
 export const shade = {
@@ -162,6 +171,31 @@ export const layout = StyleSheet.create({
    libraryTools: { gap: 12, paddingTop: 4, paddingBottom: 12 },
    libraryResults: { paddingBottom: 24 },
    librarySeparator: { height: collectionGap },
+   libraryRow: { flexDirection: 'row', alignItems: 'flex-start' },
+   shelfHeading: { paddingTop: 8, minHeight: 38 },
+   shelfRule: { flex: 1, height: 1 },
+   watchItem: { width: 100 },
+   watchTrack: { gap: collectionGap },
+   watchDots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+   watchDot: { height: 6, width: 6, borderRadius: 3 },
+   watchCurrentDot: { width: 16 },
+   moreTitles: { alignItems: 'center', paddingVertical: 4 },
+   reelScreen: { flex: 1, backgroundColor: '#080a12', overflow: 'hidden' },
+   reelBackdrop: { opacity: 0.38 },
+   reelCollage: { flex: 1, opacity: 0.64, transform: [{ rotate: '-9deg' }, { scale: 1.32 }] },
+   reelStrip: { flex: 1, flexDirection: 'row' },
+   reelContent: { flexGrow: 1, gap: 16, justifyContent: 'space-between' },
+   reelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+   reelStage: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+   reelPoster: {
+      position: 'absolute',
+      borderWidth: 2,
+      borderColor: 'transparent',
+      borderRadius: 20,
+      overflow: 'hidden',
+   },
+   reelResult: { alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 96 },
+   reelActions: { minHeight: 108, gap: 8 },
    gridRow: { marginHorizontal: -collectionGap / 2 },
    libraryFilters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
    filterLink: { marginLeft: 'auto', minHeight: 36, gap: 4 },

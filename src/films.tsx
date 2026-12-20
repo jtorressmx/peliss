@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { personalRating } from '@/src/activity';
 import { androidPreviewEnabled } from '@/src/android-preview';
 import {
+   type Display,
    durationLabel,
    type Entry,
    type Film,
@@ -103,10 +104,19 @@ function ShareArtwork({
  * Tries the original artwork and any previously cached alternatives in order.
  * @param props Image options.
  * @param props.sources Poster or backdrop URLs ordered by preference.
+ * @param props.blurRadius Optional blur applied to background artwork.
  * @param props.onReady Reports when the image or placeholder displays.
  * @returns A cached image or the library placeholder.
  */
-function Artwork({ sources, onReady }: { sources: string[]; onReady?: () => void }) {
+function Artwork({
+   sources,
+   onReady,
+   blurRadius,
+}: {
+   sources: string[];
+   onReady?: () => void;
+   blurRadius?: number;
+}) {
    const c = useColors();
    const [index, setIndex] = useState(0);
    const source = sources[index];
@@ -135,6 +145,7 @@ function Artwork({ sources, onReady }: { sources: string[]; onReady?: () => void
          source={source}
          contentFit="cover"
          cachePolicy="memory-disk"
+         blurRadius={blurRadius}
          recyclingKey={source}
          onDisplay={onReady}
          onError={() => setIndex(index + 1)}
@@ -151,6 +162,7 @@ function Artwork({ sources, onReady }: { sources: string[]; onReady?: () => void
  * @param props.borderRadius Corner radius for a fixed-size poster.
  * @param props.hero Whether to use a full-bleed still.
  * @param props.tile Whether to fill a portrait grid cell.
+ * @param props.blurRadius Optional blur applied to background artwork.
  * @param props.onReady Reports when the artwork or fallback is ready for capture.
  * @returns A poster or backdrop.
  */
@@ -161,6 +173,7 @@ export function Poster({
    borderRadius = l.loadingPoster.borderRadius,
    hero = false,
    tile,
+   blurRadius,
    onReady,
 }: {
    movie: Film;
@@ -169,6 +182,7 @@ export function Poster({
    borderRadius?: number;
    hero?: boolean;
    tile?: boolean;
+   blurRadius?: number;
    onReady?: () => void;
 }) {
    const c = useColors();
@@ -179,7 +193,8 @@ export function Poster({
    if (movie.poster) {
       const large = artwork + 'w342' + movie.poster;
       const small = artwork + 'w185' + movie.poster;
-      const thumbnail = !hero && !tile && width <= 58 && !library[libraryKey(movie)];
+      const thumbnail =
+         !!blurRadius || (!hero && !tile && width <= 58 && !library[libraryKey(movie)]);
       sources.push(thumbnail ? small : large);
       if (!connected) {
          sources.push(thumbnail ? large : small);
@@ -187,14 +202,20 @@ export function Poster({
       }
    }
    if (!hero && backdrop && (!connected || !movie.poster)) sources.push(backdrop);
-   const style = hero
-      ? StyleSheet.absoluteFill
-      : tile
-        ? l.posterTile
-        : { width, height, borderRadius };
+   const style =
+      hero || blurRadius
+         ? StyleSheet.absoluteFill
+         : tile
+           ? l.posterTile
+           : { width, height, borderRadius };
    return (
       <View style={[style, { overflow: 'hidden', backgroundColor: c.subtle }]}>
-         <Artwork key={sources.join('|')} sources={sources} onReady={onReady} />
+         <Artwork
+            key={sources.join('|')}
+            sources={sources}
+            onReady={onReady}
+            blurRadius={blurRadius}
+         />
       </View>
    );
 }
@@ -237,21 +258,23 @@ export type CollectionSection = 'Inicio' | 'Explorar' | 'Biblioteca';
  * @param props.movie Selected movie.
  * @param props.entry Saved journal record, when available.
  * @param props.section Collection determining the metadata and density.
+ * @param props.mode Layout used by the parent collection.
  * @returns A film summary.
  */
 export function FilmRow({
    movie,
    entry,
    section,
+   mode,
 }: {
    movie: Film;
    entry?: Entry;
    section: CollectionSection;
+   mode: Display['mode'];
 }) {
    const c = useColors();
-   const { display } = useSession();
-   const grid = display.mode === 'Cuadrícula';
-   const card = display.mode === 'Fichas';
+   const grid = mode === 'Cuadrícula';
+   const card = mode === 'Fichas';
    const library = section === 'Biblioteca';
    const viewed = Boolean(entry?.viewing || entry?.progress);
    const score = library && entry ? personalRating(entry) : undefined;

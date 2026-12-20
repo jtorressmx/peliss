@@ -34,6 +34,7 @@ import { LibraryPage } from '@/src/library-page';
 import { type Library, libraryKey } from '@/src/model';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
+import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
 import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
 import { load, saveAppearance, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
@@ -133,6 +134,8 @@ function Navigation({ tab }: { tab: Tab }) {
  */
 function screen(route: Route) {
    switch (route.name) {
+      case 'Ruleta':
+         return <Roulette catalog={route.catalog} movies={route.movies} />;
       case 'Ajustes':
          return <Settings />;
       case 'Ficha':
@@ -363,7 +366,9 @@ function Journal({
       <Context.Provider value={session}>
          <StatusBar
             barStyle={
-               dark || (connected && !opening && route?.name === 'Ficha')
+               dark ||
+               route?.name === 'Ruleta' ||
+               (connected && !opening && route?.name === 'Ficha')
                   ? 'light-content'
                   : 'dark-content'
             }

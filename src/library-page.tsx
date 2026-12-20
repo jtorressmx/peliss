@@ -4,14 +4,8 @@ import { FlatList, Keyboard, View } from 'react-native';
 import { personalRating } from '@/src/activity';
 import { CollectionItem, GenreChoices } from '@/src/browse';
 import { indexLibrary, searchLibrary, searchPhrase } from '@/src/library';
-import {
-   type Catalog,
-   catalogs,
-   type Entry,
-   type Film,
-   gridColumns,
-   libraryKey,
-} from '@/src/model';
+import { LibraryShelves, ShelfSeparator } from '@/src/library-shelves';
+import { type Catalog, catalogs, type Entry, gridColumns, libraryKey } from '@/src/model';
 import { type List, lists, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
@@ -55,17 +49,15 @@ function titleCount(count: number) {
  * @param filters Active choices.
  * @param filters.genres Accepted genres.
  * @param filters.rating Personal rating status.
- * @returns The matching saved titles.
+ * @returns The matching journal entries.
  */
 function filterTitles(entries: Entry[], filters: Filters) {
-   return entries
-      .filter(
-         (entry) =>
-            matchesCatalogFilters(entry.movie, filters.genres) &&
-            (filters.rating === 'Todas' ||
-               (filters.rating === 'Calificadas') === (personalRating(entry) !== undefined))
-      )
-      .map(({ movie }) => movie);
+   return entries.filter(
+      (entry) =>
+         matchesCatalogFilters(entry.movie, filters.genres) &&
+         (filters.rating === 'Todas' ||
+            (filters.rating === 'Calificadas') === (personalRating(entry) !== undefined))
+   );
 }
 
 /**
@@ -146,14 +138,6 @@ function FilterSheet({
 }
 
 /**
- * Separates consecutive rows of library titles. Takes no inputs.
- * @returns The space between rows.
- */
-function LibrarySeparator() {
-   return <View style={l.librarySeparator} />;
-}
-
-/**
  * Displays journal lists and searches saved titles across them.
  * @param props Library screen settings.
  * @param props.recentSearches Saved search terms in recency order.
@@ -176,7 +160,8 @@ export function LibraryPage({
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const deferred = useDeferredValue(query);
    const term = searchPhrase(deferred);
-   const media = index.media.size > 1 ? catalog : undefined;
+   const showCatalogs = index.media.has('Series');
+   const media = catalog && index.media.has(catalog) ? catalog : undefined;
    /**
     * Searches a list using the current query and media selection.
     * @param list Library list to search.
@@ -187,7 +172,7 @@ export function LibraryPage({
       [index, term, media]
    );
    const entries = useMemo(() => entriesFor(s.list), [entriesFor, s.list]);
-   const movies = useMemo(() => filterTitles(entries, filters), [entries, filters]);
+   const matches = useMemo(() => filterTitles(entries, filters), [entries, filters]);
    const summarizeGenres = filters.genres.length > 2;
    const genreTags = summarizeGenres ? [`${filters.genres.length} géneros`] : filters.genres;
    const tags = filters.rating === 'Todas' ? genreTags : [filters.rating, ...genreTags];
@@ -229,7 +214,7 @@ export function LibraryPage({
    }
 
    const grid = s.display.mode === 'Cuadrícula';
-   const results = useRef<FlatList<Film>>(null);
+   const results = useRef<FlatList<Entry>>(null);
    useLayoutEffect(() => {
       results.current?.scrollToOffset({ offset: 0, animated: false });
    }, [term, filters, media, s.list]);
@@ -239,17 +224,19 @@ export function LibraryPage({
          {!!index.titles.length && (
             <View style={l.libraryFilters}>
                <View style={[l.fill, l.wrap]}>
-                  {index.media.size > 1 &&
-                     catalogs.map((item) => (
-                        <Chip
-                           key={item}
-                           title={item}
-                           icon={item === 'Series' ? 'series' : 'film'}
-                           active={media === item}
-                           onPress={() => setCatalog(media === item ? undefined : item)}
-                           compact
-                        />
-                     ))}
+                  {showCatalogs &&
+                     catalogs
+                        .filter((item) => index.media.has(item))
+                        .map((item) => (
+                           <Chip
+                              key={item}
+                              title={item}
+                              icon={item === 'Series' ? 'series' : 'film'}
+                              active={media === item}
+                              onPress={() => setCatalog(media === item ? undefined : item)}
+                              compact
+                           />
+                        ))}
                   {s.list !== 'Todo' && (
                      <CategoryTags
                         compact
@@ -319,32 +306,41 @@ export function LibraryPage({
          title="Mi biblioteca"
          headerAction={
             <T kind="label" color={c.muted} accessibilityLiveRegion="polite">
-               {titleCount(movies.length)}
+               {titleCount(matches.length)}
             </T>
          }
          list={
-            <FlatList
-               key={s.display.mode}
-               ref={results}
-               data={movies}
-               numColumns={grid ? gridColumns : 1}
-               columnWrapperStyle={grid ? l.gridRow : undefined}
-               contentContainerStyle={[l.pad, l.libraryResults]}
-               keyboardShouldPersistTaps="handled"
-               keyboardDismissMode="on-drag"
-               showsVerticalScrollIndicator={false}
-               ListHeaderComponent={controls}
-               ListEmptyComponent={empty}
-               ItemSeparatorComponent={LibrarySeparator}
-               keyExtractor={libraryKey}
-               renderItem={({ item }) => (
-                  <CollectionItem
-                     section="Biblioteca"
-                     movie={item}
-                     onOpen={term ? rememberResult : undefined}
-                  />
-               )}
-            />
+            !term && matches.length ? (
+               <LibraryShelves
+                  key={JSON.stringify([media, s.list, filters])}
+                  entries={matches}
+                  media={media}
+                  controls={controls}
+               />
+            ) : (
+               <FlatList
+                  key={s.display.mode}
+                  ref={results}
+                  data={matches}
+                  numColumns={grid ? gridColumns : 1}
+                  columnWrapperStyle={grid ? l.gridRow : undefined}
+                  contentContainerStyle={[l.pad, l.libraryResults]}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                  showsVerticalScrollIndicator={false}
+                  ListHeaderComponent={controls}
+                  ListEmptyComponent={empty}
+                  ItemSeparatorComponent={ShelfSeparator}
+                  keyExtractor={({ movie }) => libraryKey(movie)}
+                  renderItem={({ item }) => (
+                     <CollectionItem
+                        section="Biblioteca"
+                        movie={item.movie}
+                        onOpen={rememberResult}
+                     />
+                  )}
+               />
+            )
          }
       >
          <SearchField

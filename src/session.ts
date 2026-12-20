@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 import type { ProfileHighlights } from '@/src/activity';
-import type { Display, Entry, Film, Library } from '@/src/model';
+import type { Catalog, Display, Entry, Film, Library } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
 export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas'] as const;
@@ -10,6 +10,7 @@ export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
    | { name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' }
+   | { name: 'Ruleta'; catalog: Catalog; movies: Film[] }
    | { name: 'Ficha'; movie: Film; random?: boolean; editProgress?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {

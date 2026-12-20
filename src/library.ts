@@ -1,4 +1,11 @@
-import { type Catalog, type Entry, type Library, normalize } from '@/src/model';
+import {
+   type Catalog,
+   catalogs,
+   type Entry,
+   type Film,
+   type Library,
+   normalize,
+} from '@/src/model';
 import type { List } from '@/src/session';
 
 type IndexedTitle = {
@@ -142,4 +149,122 @@ export function searchLibrary(
       matches.push({ entry, rank, date });
    }
    return matches.sort((a, b) => b.rank - a.rank || b.date - a.date).map(({ entry }) => entry);
+}
+
+type Shelf = { title: string; movies: Film[]; pending?: Catalog; viewedFilms?: boolean };
+
+/**
+ * Orders recorded views by their latest known day, then by journal time.
+ * @param first First viewed film or started series.
+ * @param second Second viewed film or started series.
+ * @returns A descending comparison, placing unknown days last.
+ */
+function latestFirst(first: Entry, second: Entry) {
+   const a = first.viewing;
+   const b = second.viewing;
+   const firstDay = a?.rewatches.at(-1) ?? a?.date ?? '';
+   const secondDay = b?.rewatches.at(-1) ?? b?.date ?? '';
+   if (firstDay !== secondDay) return firstDay > secondDay ? -1 : 1;
+   return (b?.saved ?? second.progress?.saved ?? 0) - (a?.saved ?? first.progress?.saved ?? 0);
+}
+
+/**
+ * Groups matching records without duplicating favorites or mixing media.
+ * @param entries Saved records ordered by their latest update.
+ * @param media Active catalog filter, if selected.
+ * @returns Nonempty shelves, with movie shelves first.
+ */
+export function libraryShelves(entries: Entry[], media?: Catalog) {
+   const shelves: Shelf[] = [];
+   for (const catalog of catalogs) {
+      const series = catalog === 'Series';
+      const pending: Film[] = [];
+      const watched: Entry[] = [];
+      const favorites: Film[] = [];
+      for (const entry of entries) {
+         if ((entry.movie.media === 'tv') !== series) continue;
+         if (entry.viewing || entry.progress) watched.push(entry);
+         else if (entry.pending) pending.push(entry.movie);
+         else if (entry.favorite) favorites.push(entry.movie);
+      }
+      const history = watched.sort(latestFirst).map(({ movie }) => movie);
+      if (series && media !== 'Series') {
+         const movies = [...history, ...pending, ...favorites];
+         if (movies.length) shelves.push({ title: catalog, movies });
+         continue;
+      }
+      if (pending.length) {
+         shelves.push({ title: catalog + ' por ver', pending: catalog, movies: pending });
+      }
+      if (history.length) {
+         shelves.push({
+            title: series ? catalog : 'Películas vistas',
+            movies: history,
+            viewedFilms: !series,
+         });
+      }
+      if (favorites.length) shelves.push({ title: catalog + ' favoritas', movies: favorites });
+   }
+   return shelves;
+}
+
+const shelfPageSize = 6;
+type ShelfRow =
+   | { key: string; kind: 'pending'; title: string; catalog: Catalog; movies: Film[] }
+   | { key: string; kind: 'heading'; title: string }
+   | { key: string; kind: 'titles'; movies: Film[] }
+   | { key: string; kind: 'more'; title: string; nextLimit: number };
+
+/**
+ * Builds independently paged rows for a virtualized library.
+ * @param shelves Ordered groups of library titles.
+ * @param columns Number of titles per row.
+ * @param limits Visible title counts keyed by shelf.
+ * @returns The ordered rows for the current layout.
+ */
+export function shelfRows(shelves: Shelf[], columns: number, limits: ReadonlyMap<string, number>) {
+   const rows: ShelfRow[] = [];
+   for (const { title, pending, movies, viewedFilms } of shelves) {
+      if (pending) {
+         rows.push({ key: title, kind: 'pending', title, catalog: pending, movies });
+         continue;
+      }
+      rows.push({ key: title, kind: 'heading', title });
+      const initial = shelfPageSize + (viewedFilms ? 2 * columns : 0);
+      const limit = Math.min(limits.get(title) ?? initial, movies.length);
+      for (let i = 0; i < limit; i += columns) {
+         rows.push({
+            key: title + i,
+            kind: 'titles',
+            movies: movies.slice(i, Math.min(i + columns, limit)),
+         });
+      }
+      if (limit < movies.length)
+         rows.push({ key: title + '-more', kind: 'more', title, nextLimit: limit + shelfPageSize });
+   }
+   return rows;
+}
+
+/**
+ * Builds a poster reel from the current title to a uniformly selected title.
+ * @param movies Eligible titles from one watchlist.
+ * @param previous Last winner to exclude from a repeat draw.
+ * @returns The reel and winning index, or nothing without a choice.
+ */
+export function drawWheel(movies: Film[], previous?: number) {
+   const count = movies.length;
+   if (count < 2) return undefined;
+   const start = previous ?? 0;
+   const distance =
+      previous === undefined
+         ? Math.floor(Math.random() * count)
+         : 1 + Math.floor(Math.random() * (count - 1));
+   const winner = (start + distance) % count;
+   const steps = count <= 12 ? Math.ceil(12 / count) * count + distance : 18;
+   const posters = Array.from({ length: steps + 3 }, (_, index) => {
+      const offset = index - 1;
+      const origin = offset < steps / 2 ? start : winner - steps;
+      return movies[(((origin + offset) % count) + count) % count];
+   });
+   return { posters, winner, steps };
 }

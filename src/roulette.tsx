@@ -1,0 +1,343 @@
+import { useEffect, useState } from 'react';
+import {
+   Animated,
+   Easing,
+   Platform,
+   ScrollView,
+   StyleSheet,
+   useWindowDimensions,
+   View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { androidPreviewEnabled } from '@/src/android-preview';
+import { Poster } from '@/src/films';
+import { drawWheel } from '@/src/library';
+import { type Catalog, type Film, libraryKey } from '@/src/model';
+import { useSession } from '@/src/session';
+import {
+   ColorsContext,
+   ink,
+   layout as l,
+   palettes,
+   previewHeight,
+   previewWidth,
+   reelSize,
+   spinDuration,
+} from '@/src/theme';
+import { Button, Round, T } from '@/src/ui';
+
+const nativeDriver = Platform.OS !== 'web';
+type Spin = NonNullable<ReturnType<typeof drawWheel>> & { position: Animated.Value };
+
+/**
+ * Replaces the blurred watchlist mosaic with the selected title's still.
+ * @param props Background options.
+ * @param props.movies Participating titles.
+ * @param props.winner Selected title after the reel stops.
+ * @param props.intro Entrance animation progress.
+ * @returns A darkened full-screen backdrop.
+ */
+function ReelBackground({
+   movies,
+   winner,
+   intro,
+}: {
+   movies: Film[];
+   winner?: Film;
+   intro: Animated.Value;
+}) {
+   const { motionEnabled } = useSession();
+   const [reveal] = useState(() => new Animated.Value(0));
+   useEffect(() => {
+      if (!winner) {
+         reveal.setValue(0);
+         return;
+      }
+      const fade = Animated.timing(reveal, {
+         toValue: 1,
+         duration: motionEnabled ? reelSize.entrance : 0,
+         useNativeDriver: nativeDriver,
+      });
+      fade.start();
+      return () => fade.stop();
+   }, [winner, motionEnabled, reveal]);
+   const images = movies.filter((movie) => movie.poster || movie.backdrop);
+   const columns = Math.max(3, Math.round(Math.sqrt(images.length * 0.75)));
+   const rows = Math.max(4, Math.ceil(images.length / columns));
+   return (
+      <Animated.View
+         pointerEvents="none"
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+         style={[
+            StyleSheet.absoluteFill,
+            l.reelBackdrop,
+            {
+               transform: [
+                  { scale: intro.interpolate({ inputRange: [0, 1], outputRange: [1.25, 1] }) },
+               ],
+            },
+         ]}
+      >
+         {winner ? (
+            <Animated.View style={[l.fill, { opacity: reveal }]}>
+               <Poster movie={winner} hero />
+            </Animated.View>
+         ) : (
+            images.length > 0 && (
+               <View style={l.reelCollage}>
+                  {Array.from({ length: rows }, (_, row) => (
+                     <View key={row} style={l.reelStrip}>
+                        {Array.from({ length: columns }, (_, col) => (
+                           <View key={col} style={l.fill}>
+                              <Poster
+                                 movie={images[(row * columns + col) % images.length]}
+                                 blurRadius={reelSize.blur}
+                              />
+                           </View>
+                        ))}
+                     </View>
+                  ))}
+               </View>
+            )
+         )}
+      </Animated.View>
+   );
+}
+
+/**
+ * Positions the posters around the center of the reel.
+ * @param props Reel presentation.
+ * @param props.posters Titles in traversal order.
+ * @param props.position Current position measured in poster intervals.
+ * @param props.selected Index of the highlighted result, if settled.
+ * @returns Perspective cards with a fixed central landing point.
+ */
+function Reel({
+   posters,
+   position,
+   selected,
+}: {
+   posters: Film[];
+   position: Animated.Value;
+   selected?: number;
+}) {
+   const window = useWindowDimensions();
+   const width = androidPreviewEnabled ? previewWidth : window.width;
+   const height = androidPreviewEnabled ? previewHeight : window.height;
+   const size = Math.min(reelSize.max, width * reelSize.width, (height * reelSize.height) / 1.5);
+   const gap = size * 0.96;
+   return (
+      <View
+         style={[l.reelStage, { height: size * 1.5 + l.group.gap }]}
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+      >
+         {posters.map((movie, index) => {
+            const inputRange = [index - 2, index - 1, index];
+            const center = selected === index;
+            return (
+               <Animated.View
+                  key={index}
+                  style={[
+                     l.reelPoster,
+                     center && { borderColor: ink.gold },
+                     {
+                        opacity: position.interpolate({
+                           inputRange,
+                           outputRange: [0.42, 1, 0.42],
+                           extrapolate: 'clamp',
+                        }),
+                        transform: [
+                           {
+                              translateX: position.interpolate({
+                                 inputRange,
+                                 outputRange: [gap, 0, -gap],
+                              }),
+                           },
+                           { perspective: reelSize.perspective },
+                           {
+                              rotateY: position.interpolate({
+                                 inputRange,
+                                 outputRange: ['-32deg', '0deg', '32deg'],
+                                 extrapolate: 'clamp',
+                              }),
+                           },
+                           {
+                              scale: position.interpolate({
+                                 inputRange,
+                                 outputRange: [0.78, 1, 0.78],
+                                 extrapolate: 'clamp',
+                              }),
+                           },
+                        ],
+                     },
+                  ]}
+               >
+                  <Poster
+                     movie={movie}
+                     width={size}
+                     height={size * 1.5}
+                     borderRadius={l.reelPoster.borderRadius - l.reelPoster.borderWidth}
+                  />
+               </Animated.View>
+            );
+         })}
+      </View>
+   );
+}
+
+/**
+ * Presents a full-screen draw for one watchlist.
+ * @param props Draw options.
+ * @param props.catalog Media type of the watchlist.
+ * @param props.movies Candidates supplied by the selected library shelf.
+ * @returns The interactive reel and its result.
+ */
+export function Roulette({ catalog, movies }: { catalog: Catalog; movies: Film[] }) {
+   const s = useSession();
+   const safe = useSafeAreaInsets();
+   const series = catalog === 'Series';
+   const [pool] = useState(() =>
+      movies.filter((movie) => {
+         const entry = s.library[libraryKey(movie)];
+         return (
+            (movie.media === 'tv') === series && entry?.pending && !entry.progress && !entry.viewing
+         );
+      })
+   );
+   const [intro] = useState(() => new Animated.Value(s.motionEnabled ? 0 : 1));
+   const [rest] = useState(() => new Animated.Value(0));
+   const [spin, setSpin] = useState<Spin>();
+   const [landed, setLanded] = useState(false);
+   const moving = !!spin && !landed;
+   const winner = spin && landed ? pool[spin.winner] : undefined;
+   useEffect(() => {
+      if (!s.motionEnabled) {
+         intro.setValue(1);
+         return;
+      }
+      const entrance = Animated.timing(intro, {
+         toValue: 1,
+         duration: reelSize.entrance,
+         easing: Easing.out(Easing.cubic),
+         useNativeDriver: nativeDriver,
+      });
+      entrance.start();
+      return () => entrance.stop();
+   }, [intro, s.motionEnabled]);
+   useEffect(() => {
+      if (!spin || !moving) return;
+      const animation = Animated.timing(spin.position, {
+         toValue: spin.steps,
+         duration: s.motionEnabled ? spinDuration : 0,
+         easing: Easing.bezier(0.19, 0.02, 0.14, 1),
+         useNativeDriver: nativeDriver,
+      });
+      animation.start(({ finished }) => {
+         if (finished) setLanded(true);
+      });
+      return () => animation.stop();
+   }, [spin, moving, s.motionEnabled]);
+
+   /**
+    * Starts a new draw from the current center. Takes no inputs.
+    * @returns Nothing.
+    */
+   function start() {
+      if (moving) return;
+      const draw = drawWheel(pool, spin?.winner);
+      if (!draw) return;
+      setLanded(false);
+      setSpin({ ...draw, position: new Animated.Value(0) });
+   }
+
+   const ready = pool.length > 1;
+   return (
+      <ColorsContext.Provider value={palettes.dark}>
+         <View style={l.reelScreen}>
+            {ready && <ReelBackground movies={pool} winner={winner} intro={intro} />}
+            <ScrollView
+               showsVerticalScrollIndicator={false}
+               contentContainerStyle={[
+                  l.reelContent,
+                  {
+                     paddingTop: safe.top + l.group.gap,
+                     paddingBottom: safe.bottom + l.pad.paddingHorizontal,
+                  },
+               ]}
+            >
+               <View style={[l.reelHeader, l.pad]}>
+                  <T kind="section" accessibilityRole="header">
+                     {series ? 'Ruleta de series' : 'Ruleta de películas'}
+                  </T>
+                  <Round
+                     name="close"
+                     label="Cerrar ruleta"
+                     appearance="translucent"
+                     onPress={s.back}
+                  />
+               </View>
+               {ready && (
+                  <Animated.View
+                     style={{
+                        opacity: intro,
+                        transform: [
+                           {
+                              scale: intro.interpolate({
+                                 inputRange: [0, 1],
+                                 outputRange: [0.7, 1],
+                              }),
+                           },
+                        ],
+                     }}
+                  >
+                     <Reel
+                        posters={spin?.posters ?? [pool[pool.length - 1], pool[0], pool[1]]}
+                        position={spin?.position ?? rest}
+                        selected={winner && spin ? spin.steps + 1 : undefined}
+                     />
+                  </Animated.View>
+               )}
+               <View style={[l.pad, l.group]}>
+                  <View style={l.reelResult} accessibilityLiveRegion="polite">
+                     {winner && (
+                        <T kind="label" color={ink.gold}>
+                           {series ? 'Tu serie' : 'Tu película'}
+                        </T>
+                     )}
+                     <T kind="sheet" style={l.centerText}>
+                        {!ready
+                           ? 'Necesitas al menos dos títulos pendientes'
+                           : (winner?.title ?? (moving ? 'Girando…' : '¿Qué vemos hoy?'))}
+                     </T>
+                  </View>
+                  {ready && (
+                     <View style={l.reelActions}>
+                        {winner && (
+                           <Button
+                              title="Ver ficha"
+                              onPress={() => {
+                                 s.back();
+                                 s.open({ name: 'Ficha', movie: winner, random: true });
+                              }}
+                           />
+                        )}
+                        <View>
+                           <Button
+                              title={winner ? 'Volver a girar' : 'Girar'}
+                              variant={winner ? 'quiet' : 'primary'}
+                              icon="shuffle"
+                              disabled={moving}
+                              onPress={start}
+                           />
+                        </View>
+                     </View>
+                  )}
+               </View>
+            </ScrollView>
+         </View>
+      </ColorsContext.Provider>
+   );
+}
