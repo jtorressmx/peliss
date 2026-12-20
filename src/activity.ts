@@ -8,7 +8,7 @@ import {
    progressLabel,
 } from '@/src/model';
 
-export type ProfileHighlights = { movieTier: readonly string[]; favoriteSeries?: string };
+export type ProfileHighlights = { movieTier: readonly string[]; seriesTier: readonly string[] };
 export type Stats = ReturnType<typeof summarize>;
 type Highlight = { movie: Film; label: string; note: string; favorite: boolean };
 const ratingCutoff = 6;
@@ -259,7 +259,9 @@ export function summarize(
    }
    const pinned = highlightsPreference.movieTier.find((id) => {
       const entry = library[id];
-      return entry && entry.movie.media !== 'tv';
+      return (
+         entry && entry.movie.media !== 'tv' && (entry.viewing || entry.pending || entry.favorite)
+      );
    });
    return {
       films,
@@ -269,7 +271,16 @@ export function summarize(
       genres: favoriteGenres(movies, pinned),
       banners: [
          ...highlights(movies, counts, pinned),
-         ...highlights(shows, counts, highlightsPreference.favoriteSeries),
+         ...highlights(
+            shows,
+            counts,
+            highlightsPreference.seriesTier.find((id) => {
+               const entry = library[id];
+               return (
+                  entry?.movie.media === 'tv' && (entry.progress || entry.pending || entry.favorite)
+               );
+            })
+         ),
       ].sort((a, b) => Number(b.favorite) - Number(a.favorite)),
    };
 }

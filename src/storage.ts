@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
 
+import type { ProfileHighlights } from '@/src/activity';
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
 import {
    type Display,
@@ -17,8 +18,9 @@ const appearanceSchema = z.enum(appearances);
 const recentLibrarySearchesKey = 'recentLibrarySearches';
 const recentLibrarySearchesSchema = z.array(z.string());
 const movieTierKey = 'movieTier';
+const seriesTierKey = 'seriesTier';
 const movieKey = z.string().regex(/^\d+$/);
-const movieTierSchema = z.array(movieKey);
+const seriesKey = z.string().regex(/^tv:\d+$/);
 
 /**
  * Restores optional search history. Takes no inputs.
@@ -36,25 +38,41 @@ async function loadRecentLibrarySearches(): Promise<string[]> {
 }
 
 /**
- * Restores the ranked movie keys, seeding the tier from a previously chosen favorite.
+ * Restores ranked keys, seeding a missing list from a previous favorite.
+ * @param key Storage key for the requested ranking.
  * @param saved The persisted ordered array, if present.
  * @param previousFavorite The legacy profile selection, if present.
  * @returns A promise for the ordered movie keys.
  */
-async function restoreMovieTier(saved: string | null, previousFavorite: string | null) {
+async function restoreTier(
+   key: keyof ProfileHighlights,
+   saved: string | null,
+   previousFavorite: string | null
+) {
+   const schema = key === seriesTierKey ? seriesKey : movieKey;
    if (saved !== null) {
       try {
-         return movieTierSchema.safeParse(JSON.parse(saved)).data ?? [];
+         return [...new Set(z.array(schema).safeParse(JSON.parse(saved)).data ?? [])];
       } catch (error) {
          if (error instanceof SyntaxError) return [];
          throw error;
       }
    }
-   const legacy = movieKey.safeParse(previousFavorite);
+   const legacy = schema.safeParse(previousFavorite);
    if (!legacy.success) return [];
    const tier = [legacy.data];
-   await AsyncStorage.setItem(movieTierKey, JSON.stringify(tier));
+   await saveTier(key, tier);
    return tier;
+}
+
+/**
+ * Persists the order of one personal ranking.
+ * @param key Ranking to update.
+ * @param ids Library keys in preference order.
+ * @returns A promise for the storage write.
+ */
+export function saveTier(key: keyof ProfileHighlights, ids: readonly string[]) {
+   return AsyncStorage.setItem(key, JSON.stringify(ids));
 }
 
 /**
@@ -75,6 +93,7 @@ export async function load() {
       film,
       series,
       tier,
+      seriesTier,
    ] = await Promise.all([
       AsyncStorage.getItem('library'),
       AsyncStorage.getItem('preferences'),
@@ -88,11 +107,13 @@ export async function load() {
       AsyncStorage.getItem('profileFavoriteFilm'),
       AsyncStorage.getItem('profileFavoriteSeries'),
       AsyncStorage.getItem(movieTierKey),
+      AsyncStorage.getItem(seriesTierKey),
    ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
-   const [movieTier] = await Promise.all([
-      restoreMovieTier(tier, film),
+   const [movieTier, rankedSeries] = await Promise.all([
+      restoreTier(movieTierKey, tier, film),
+      restoreTier(seriesTierKey, seriesTier, series),
       AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) })),
    ]);
    const tmdbSync: TmdbSync =
@@ -101,7 +122,7 @@ export async function load() {
       appearance: appearanceSchema.safeParse(appearance).data ?? 'Sistema',
       display: displaySchema.parse(display ? JSON.parse(display) : {}),
       cover,
-      profileHighlights: { movieTier, favoriteSeries: series ?? undefined },
+      profileHighlights: { movieTier, seriesTier: rankedSeries },
       library,
       recentSearches,
       key: key ?? '',

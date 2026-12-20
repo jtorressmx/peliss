@@ -864,6 +864,7 @@ export function CategoryTags({
  * @param props.notice Optional feedback displayed above the page.
  * @param props.bleed Whether content starts edge to edge.
  * @param props.endInput Whether the last control is the active text editor.
+ * @param props.scrollEnabled Whether the page accepts scrolling gestures.
  * @param props.list Optional self-scrolling list beneath the fixed content.
  * @param props.contentStyle Additional layout for scrollable content.
  * @returns The page layout.
@@ -878,6 +879,7 @@ export function Page({
    notice,
    bleed,
    endInput,
+   scrollEnabled,
    list,
    contentStyle,
 }: {
@@ -890,6 +892,7 @@ export function Page({
    notice?: ReactNode;
    bleed?: boolean;
    endInput?: boolean;
+   scrollEnabled?: boolean;
    list?: ReactNode;
    contentStyle?: StyleProp<ViewStyle>;
 }) {
@@ -943,6 +946,7 @@ export function Page({
          ) : (
             <ScrollView
                ref={scroll}
+               scrollEnabled={scrollEnabled}
                onLayout={() => {
                   if (endInput && Keyboard.isVisible())
                      scroll.current?.scrollToEnd({ animated: false });

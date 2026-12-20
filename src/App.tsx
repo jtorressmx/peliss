@@ -25,10 +25,12 @@ import {
    useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
+import type { ProfileHighlights } from '@/src/activity';
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
 import { Explore, Home } from '@/src/browse';
 import { Diary } from '@/src/diary';
+import { Favorites } from '@/src/favorites';
 import { Detail } from '@/src/films';
 import { LibraryPage } from '@/src/library-page';
 import { type Library, libraryKey } from '@/src/model';
@@ -134,6 +136,8 @@ function Navigation({ tab }: { tab: Tab }) {
  */
 function screen(route: Route) {
    switch (route.name) {
+      case 'Favoritos':
+         return <Favorites />;
       case 'Ruleta':
          return <Roulette catalog={route.catalog} movies={route.movies} />;
       case 'Ajustes':
@@ -179,6 +183,9 @@ function Journal({
    setAppearance: (appearance: AppearancePreference) => void;
 }) {
    const [library, setLibrary] = useState(initial.library);
+   const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
+      initial.profileHighlights
+   );
    const [display, setDisplay] = useState(initial.display);
    const latestLibrary = useRef(initial.library);
    const pendingWrite = useRef(Promise.resolve());
@@ -319,7 +326,8 @@ function Journal({
       display,
       setDisplay,
       library,
-      profileHighlights: initial.profileHighlights,
+      profileHighlights,
+      setProfileHighlights,
       cover: initial.cover,
       credential,
       list,

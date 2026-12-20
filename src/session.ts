@@ -9,13 +9,14 @@ export type List = (typeof lists)[number];
 export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
-   | { name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' }
+   | { name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' | 'Favoritos' }
    | { name: 'Ruleta'; catalog: Catalog; movies: Film[] }
    | { name: 'Ficha'; movie: Film; random?: boolean; editProgress?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
    library: Library;
    profileHighlights: ProfileHighlights;
+   setProfileHighlights: (highlights: ProfileHighlights) => void;
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
    display: Display;

@@ -1,14 +1,16 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, View } from 'react-native';
+import { FlatList, Keyboard, StyleSheet, View } from 'react-native';
 
-import { personalRating } from '@/src/activity';
+import { personalRating, summarize } from '@/src/activity';
 import { CollectionItem, GenreChoices } from '@/src/browse';
+import { Poster } from '@/src/films';
 import { indexLibrary, searchLibrary, searchPhrase } from '@/src/library';
 import { LibraryShelves, ShelfSeparator } from '@/src/library-shelves';
 import { type Catalog, catalogs, type Entry, gridColumns, libraryKey } from '@/src/model';
 import { type List, lists, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { layout as l, useColors } from '@/src/theme';
+import { ink, layout as l, shade, useColors } from '@/src/theme';
 import { matchesCatalogFilters } from '@/src/tmdb';
 import {
    Button,
@@ -134,6 +136,51 @@ function FilterSheet({
             )}
          </View>
       </Sheet>
+   );
+}
+
+/**
+ * Opens the personal rankings from the library. Takes no inputs.
+ * @returns A shortcut featuring the profile's favorite title.
+ */
+function FavoritesLink() {
+   const s = useSession();
+   const { library, profileHighlights } = s;
+   const favorite = useMemo(() => {
+      const { banners } = summarize(library, profileHighlights, new Map());
+      return banners.find(({ favorite, movie }) => favorite && (movie.backdrop || movie.poster))
+         ?.movie;
+   }, [library, profileHighlights]);
+   return (
+      <Tap
+         label="Favoritos"
+         onPress={() => s.open({ name: 'Favoritos' })}
+         style={[l.row, l.favoritesLink]}
+      >
+         {favorite && <Poster movie={favorite} hero />}
+         <LinearGradient
+            colors={shade.favorites}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+         />
+         <T kind="sheet" color={ink.white} style={l.fill}>
+            Favoritos
+         </T>
+         <LinearGradient
+            colors={shade.favoriteHeart}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.7, y: 1 }}
+            style={[l.circle, l.favoriteLens]}
+            pointerEvents="none"
+            aria-hidden
+         >
+            <View style={[StyleSheet.absoluteFill, l.center, l.favoriteHalo]}>
+               <Icon name="heartFilled" size={l.favoriteHeart.width} color={ink.ice} />
+            </View>
+            <Icon name="heart" size={l.favoriteHeart.width} color={ink.white} />
+         </LinearGradient>
+      </Tap>
    );
 }
 
@@ -277,6 +324,7 @@ export function LibraryPage({
                )
             }
          />
+         {!term && <FavoritesLink />}
       </View>
    );
    const empty = (
