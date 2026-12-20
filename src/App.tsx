@@ -32,7 +32,7 @@ import { Opening } from '@/src/opening';
 import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
 import { Connection, Drive, Profile } from '@/src/settings';
 import { load, saveLibrary } from '@/src/storage';
-import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
+import { ink, layout as l, previewWidth, selectionDuration, useColors } from '@/src/theme';
 import { Button, Icon, type IconName, T, Tap } from '@/src/ui';
 
 const tabs: Record<Tab, [IconName, IconName]> = {
@@ -155,28 +155,40 @@ function Journal({
    const route = stack.at(-1);
    const backGuard = useRef<(() => boolean) | null>(null);
    const [progress] = useState(() => new Animated.Value(1));
-   const reduced = useRef(false);
+   const [motionEnabled, setMotionEnabled] = useState(false);
    useEffect(() => {
-      AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-         reduced.current = value;
-      });
+      let active = true;
+      void AccessibilityInfo.isReduceMotionEnabled().then(
+         (reduced) => {
+            if (active) setMotionEnabled(!reduced);
+         },
+         () => {
+            if (active) setMotionEnabled(false);
+         }
+      );
       const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
-         reduced.current = value;
+         setMotionEnabled(!value);
       });
-      return () => sub.remove();
+      return () => {
+         active = false;
+         sub.remove();
+      };
    }, []);
    useEffect(() => {
-      if (reduced.current) return;
+      if (!motionEnabled) {
+         progress.setValue(1);
+         return;
+      }
       progress.setValue(0);
       const transition = Animated.timing(progress, {
          toValue: 1,
-         duration: 185,
+         duration: selectionDuration,
          easing: Easing.out(Easing.cubic),
-         useNativeDriver: true,
+         useNativeDriver: Platform.OS !== 'web',
       });
       transition.start();
       return () => transition.stop();
-   }, [tab, route, progress, credential]);
+   }, [tab, route, progress, credential, motionEnabled]);
    const motion = {
       opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
       transform: [
@@ -242,6 +254,7 @@ function Journal({
       commit,
       setCredential,
       connected: net.isConnected !== false && net.isInternetReachable !== false,
+      motionEnabled,
       selectTab: (next) => {
          setTab(next);
          setStack([]);

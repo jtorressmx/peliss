@@ -11,6 +11,7 @@ export const ink = {
 };
 export const previewWidth = 430;
 export const selectionDuration = 180;
+export const statsDuration = 450;
 export const shade = {
    widget: ['#111317bf', '#11131766', '#111317ef'],
    cover: ['#11101300', '#1110130d', '#111013a1', '#111013f5'],
@@ -132,6 +133,7 @@ export const layout = StyleSheet.create({
    monthColumn: { alignItems: 'center', justifyContent: 'flex-end', gap: 5 },
    monthBar: { width: '65%', maxWidth: 18, minHeight: 4, borderRadius: 5 },
    monthScale: { height: 76 },
+   chart: { alignItems: 'flex-end', minHeight: 116 },
    action: {
       minHeight: 50,
       borderRadius: 16,

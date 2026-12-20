@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-   AccessibilityInfo,
-   Animated,
-   type GestureResponderEvent,
-   Platform,
-   View,
-} from 'react-native';
+import { Animated, type GestureResponderEvent, Platform, View } from 'react-native';
 
+import { useSession } from '@/src/session';
 import { layout as l, selectionDuration, useColors } from '@/src/theme';
 import { RatingValue, Round, T } from '@/src/ui';
 
@@ -32,7 +27,7 @@ export function RatingSlider({
    const width = useRef(0);
    const [active, setActive] = useState(false);
    const [pressed, setPressed] = useState(false);
-   const [motion, setMotion] = useState(false);
+   const { motionEnabled: motion } = useSession();
    const [scale] = useState(() => new Animated.Value(1));
    const [feedback] = useState(() => new Animated.Value(1));
    const value = score ?? 0;
@@ -40,32 +35,6 @@ export function RatingSlider({
    const label = 'Mi calificación';
    const valueText = score === null ? 'Sin calificar' : `${value.toLocaleString('es-MX')} de 10`;
    const web = Platform.OS === 'web';
-
-   useEffect(() => {
-      if (web && typeof matchMedia === 'function') {
-         const preference = matchMedia('(prefers-reduced-motion: reduce)');
-         const update = () => setMotion(!preference.matches);
-         update();
-         preference.addEventListener('change', update);
-         return () => preference.removeEventListener('change', update);
-      }
-      let mounted = true;
-      void AccessibilityInfo.isReduceMotionEnabled().then(
-         (reduced) => {
-            if (mounted) setMotion(!reduced);
-         },
-         () => {
-            if (mounted) setMotion(false);
-         }
-      );
-      const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', (reduced) =>
-         setMotion(!reduced)
-      );
-      return () => {
-         mounted = false;
-         listener.remove();
-      };
-   }, [web]);
 
    useEffect(() => {
       const size = pressed && motion ? 1.2 : 1;

@@ -14,6 +14,7 @@ export interface Session {
    cover: number;
    credential: string;
    connected: boolean;
+   motionEnabled: boolean;
    list: List;
    selectList: (list: List) => void;
    selectTab: (tab: Tab) => void;

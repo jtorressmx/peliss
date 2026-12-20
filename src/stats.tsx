@@ -1,18 +1,61 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 import { summarize } from '@/src/activity';
 import { Poster } from '@/src/films';
 import { durationLabel, type Film, type Library, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
-import { ink, layout as l, shade, useColors } from '@/src/theme';
+import { ink, layout as l, shade, statsDuration, useColors } from '@/src/theme';
 import { complete } from '@/src/tmdb';
 import { Icon, type IconName, Round, T, Tap } from '@/src/ui';
 
 const months = Array.from({ length: 12 }, (_, index) =>
    new Date(2000, index, 1).toLocaleDateString('es-MX', { month: 'long' })
 );
+
+/**
+ * Reveals profile data when the displayed value changes.
+ * @param value Identity of the displayed data.
+ * @param layout Whether the animation changes layout dimensions.
+ * @returns Progress from zero to one, respecting reduced motion.
+ */
+function useReveal(value: string | undefined, layout = false) {
+   const { motionEnabled } = useSession();
+   const [progress] = useState(() => new Animated.Value(motionEnabled ? 0 : 1));
+   useEffect(() => {
+      if (!motionEnabled) {
+         progress.setValue(1);
+         return;
+      }
+      progress.setValue(0);
+      const animation = Animated.timing(progress, {
+         toValue: 1,
+         duration: statsDuration,
+         easing: Easing.out(Easing.cubic),
+         useNativeDriver: !layout && Platform.OS !== 'web',
+      });
+      animation.start();
+      return () => animation.stop();
+   }, [value, layout, motionEnabled, progress]);
+   return progress;
+}
+
+/**
+ * Slides a statistic into its final position.
+ * @param props Display options.
+ * @param props.children Value and optional supporting text.
+ * @returns The animated content of a statistic.
+ */
+function StatValue({ children }: { children: ReactNode }) {
+   const progress = useReveal(undefined);
+   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [l.row.gap, 0] });
+   return (
+      <Animated.View style={[l.filmStatus, { opacity: progress, transform: [{ translateY }] }]}>
+         {children}
+      </Animated.View>
+   );
+}
 
 /**
  * Plots monthly watch counts for one active year.
@@ -26,6 +69,7 @@ function MonthlyActivity({ activity }: { activity: Map<string, number[]> }) {
    const years = [...activity.keys()].sort();
    const year = selection && activity.has(selection) ? selection : years.at(-1);
    const counts = year && activity.get(year);
+   const progress = useReveal(year, true);
    if (!counts) return null;
    const index = years.indexOf(year);
    const peak = Math.max(...counts);
@@ -55,7 +99,7 @@ function MonthlyActivity({ activity }: { activity: Map<string, number[]> }) {
                )}
             </View>
          </View>
-         <View style={[l.between, { alignItems: 'flex-end' }]}>
+         <View style={[l.between, l.chart]}>
             {counts.map((count, i) => (
                <View
                   key={months[i]}
@@ -68,11 +112,14 @@ function MonthlyActivity({ activity }: { activity: Map<string, number[]> }) {
                         {count}
                      </T>
                   )}
-                  <View
+                  <Animated.View
                      style={[
                         l.monthBar,
                         {
-                           height: (count / peak) * l.monthScale.height,
+                           height: Animated.multiply(
+                              progress,
+                              (count / peak) * l.monthScale.height
+                           ),
                            backgroundColor: count ? c.accent : c.line,
                         },
                      ]}
@@ -117,38 +164,38 @@ function Watermark({ name, light }: { name: IconName; light?: boolean }) {
 function WatchTime({ stats }: { stats: ReturnType<typeof summarize> }) {
    const c = useColors();
    const total = stats.minutes + stats.seriesMinutes;
-   const estimated = stats.seriesMinutes > 0;
    return (
       <View style={[l.widget, l.widgetWide, { backgroundColor: c.surface }]}>
          <Watermark name="timer" />
          <T kind="small" color={c.muted}>
             Total
          </T>
-         <T kind="section">
-            {total ? (estimated ? '≈ ' : '') + durationLabel(total) : 'Sin datos'}
-         </T>
+         <StatValue key={total}>
+            <T kind="section">{durationLabel(total) || 'Sin datos'}</T>
+         </StatValue>
          <View style={l.feedback}>
             <View style={[l.row, { alignItems: 'flex-start' }]}>
                <View style={l.fill}>
                   <T kind="small" color={c.muted}>
-                     Pelis
+                     Películas
                   </T>
-                  <T kind="label">
-                     {durationLabel(stats.minutes) ||
-                        (stats.missingDuration ? 'Sin datos' : '0 min')}
-                  </T>
+                  <StatValue key={stats.minutes}>
+                     <T kind="label">
+                        {durationLabel(stats.minutes) ||
+                           (stats.missingDuration ? 'Sin datos' : '0 min')}
+                     </T>
+                  </StatValue>
                </View>
                <View style={[l.fill, l.timeDivider, { borderColor: c.line }]}>
                   <T kind="small" color={c.muted}>
                      Series
                   </T>
-                  <T kind="label">
-                     {estimated
-                        ? '≈ ' + durationLabel(stats.seriesMinutes)
-                        : stats.missingSeriesDuration
-                          ? 'Sin datos'
-                          : '0 min'}
-                  </T>
+                  <StatValue key={stats.seriesMinutes}>
+                     <T kind="label">
+                        {durationLabel(stats.seriesMinutes) ||
+                           (stats.missingSeriesDuration ? 'Sin datos' : '0 min')}
+                     </T>
+                  </StatValue>
                </View>
             </View>
             {(stats.missingDuration || stats.missingSeriesDuration) && (
@@ -212,18 +259,11 @@ export function ViewingStats({ library }: { library: Library }) {
          {(stats.films > 0 || stats.series > 0) && (
             <View style={[l.panel, l.group, { backgroundColor: c.surface }]}>
                <MonthlyActivity activity={stats.activity} />
-               <View style={[l.between, l.wrap]}>
-                  <T kind="small" color={c.muted}>
-                     {stats.films === 1 ? '1 película' : `${stats.films} películas`}
-                     {' · '}
-                     {stats.series === 1 ? '1 serie' : `${stats.series} series`}
-                  </T>
-                  {stats.undated > 0 && (
-                     <T kind="small" color={c.muted}>
-                        {stats.undated} sin fecha
-                     </T>
-                  )}
-               </View>
+               <T kind="small" color={c.muted}>
+                  {stats.films === 1 ? '1 película' : `${stats.films} películas`}
+                  {' · '}
+                  {stats.series === 1 ? '1 serie' : `${stats.series} series`}
+               </T>
             </View>
          )}
          <T kind="item" accessibilityRole="header">
@@ -249,7 +289,7 @@ export function ViewingStats({ library }: { library: Library }) {
                      <T kind="small" color={ink.white}>
                         {label}
                      </T>
-                     <View style={l.filmStatus}>
+                     <StatValue key={note}>
                         <T kind={wide ? 'sheet' : 'section'} color={ink.white} numberOfLines={3}>
                            {movie.title}
                         </T>
@@ -258,12 +298,12 @@ export function ViewingStats({ library }: { library: Library }) {
                               {note}
                            </T>
                         )}
-                     </View>
+                     </StatValue>
                   </Tap>
                );
             })}
             {(stats.films > 0 || stats.series > 0) && <WatchTime stats={stats} />}
-            {stats.metrics.map(({ label, value, icon, detail, note }, index) => (
+            {stats.metrics.map(({ label, value, icon, note }, index) => (
                <View
                   key={label}
                   style={[
@@ -276,17 +316,16 @@ export function ViewingStats({ library }: { library: Library }) {
                   <T kind="small" color={c.muted}>
                      {label}
                   </T>
-                  <View style={detail ? l.feedback : undefined}>
+                  <StatValue key={value}>
                      <T kind="section" color={index % 2 === 0 ? c.accent : c.text}>
                         {value}
                      </T>
-                     {detail && <T kind="label">{detail}</T>}
                      {note && (
                         <T kind="small" color={c.muted}>
                            {note}
                         </T>
                      )}
-                  </View>
+                  </StatValue>
                </View>
             ))}
          </View>

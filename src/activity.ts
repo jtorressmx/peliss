@@ -5,18 +5,8 @@ type Metric = {
    label: string;
    value: string;
    icon: 'genre' | 'series' | 'score';
-   detail?: string;
    note?: string;
 };
-
-/**
- * Formats the number of distinct titles associated with a genre.
- * @param count Number of titles with viewing activity.
- * @returns The localized title count.
- */
-function titleCount(count: number) {
-   return count === 1 ? '1 título visto' : `${count.toLocaleString('es-MX')} títulos vistos`;
-}
 
 /**
  * Counts episodes through a saved position when all earlier season lengths are known.
@@ -74,7 +64,7 @@ function highlights(favorites: Film[], counts: Map<Film, number>, series: boolea
  */
 export function summarize(library: Library, seed: number, details: ReadonlyMap<string, Film>) {
    const activity = new Map<string, number[]>();
-   const genres = new Map<string, { weight: number; titles: number }>();
+   const genres = new Map<string, number>();
    const films = new Map<Film, number>();
    const shows = new Map<Film, number>();
    const favoriteFilms: Film[] = [];
@@ -89,7 +79,6 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
    let missingSeriesDuration = false;
    let rated = 0;
    let score = 0;
-   let undated = 0;
    for (const { movie, favorite, viewing, progress } of Object.values(library)) {
       if (favorite) (movie.media === 'tv' ? favoriteShows : favoriteFilms).push(movie);
       if (!viewing && !progress) continue;
@@ -102,8 +91,7 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
       const weight = 1 + (viewing?.rewatches.length ?? 0);
       for (const genre of new Set(movie.genres ?? [movie.genre])) {
          if (genre && genre !== 'Cine' && genre !== 'Serie') {
-            const current = genres.get(genre) ?? { weight: 0, titles: 0 };
-            genres.set(genre, { weight: current.weight + weight, titles: current.titles + 1 });
+            genres.set(genre, (genres.get(genre) ?? 0) + weight);
          }
       }
       if (progress) {
@@ -124,10 +112,7 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
       if (metadata.minutes > 0) minutes += metadata.minutes * weight;
       else missingDuration = true;
       for (const date of [viewing.date, ...viewing.rewatches]) {
-         if (!date) {
-            undated++;
-            continue;
-         }
+         if (!date) continue;
          const year = date.slice(0, 4);
          const counts = activity.get(year) ?? Array.from({ length: 12 }, () => 0);
          counts[Number(date.slice(5, 7)) - 1]++;
@@ -136,7 +121,7 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
    }
    const metrics: Metric[] = [];
    const [topGenre, secondGenre] = [...genres].sort(
-      ([first, a], [second, b]) => b.weight - a.weight || first.localeCompare(second, 'es-MX')
+      ([first, a], [second, b]) => b - a || first.localeCompare(second, 'es-MX')
    );
    if (rated)
       metrics.push({
@@ -155,10 +140,7 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
          label: 'Género más visto',
          value: topGenre[0],
          icon: 'genre',
-         detail: titleCount(topGenre[1].titles),
-         note: secondGenre
-            ? `2.º · ${secondGenre[0]} · ${titleCount(secondGenre[1].titles)}`
-            : undefined,
+         note: secondGenre ? `2.º · ${secondGenre[0]}` : undefined,
       });
    const seriesCards = highlights(favoriteShows, shows, true, seed);
    if (latestSeries && !seriesCards.length) {
@@ -172,7 +154,6 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
       films: films.size,
       series,
       views,
-      undated,
       activity,
       minutes,
       missingDuration,
