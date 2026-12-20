@@ -275,38 +275,70 @@ export function useTmdbRating(id?: number | null) {
 export function TmdbApproval({ rating }: { rating: ReturnType<typeof useTmdbRating> }) {
    const { approval, busy, cancelApproval, submit } = rating;
    const [automatic, setAutomatic] = useState(true);
+   const [openedApproval, setOpenedApproval] = useState<Approval>();
+   const [opening, setOpening] = useState(false);
    const c = useColors();
    if (!approval) return null;
+   const confirming = openedApproval === approval;
+
+   /**
+    * Opens the current authorization in TMDB.
+    * @param current Pending approval whose link is being opened.
+    * @returns A promise that settles after opening the link or reporting a failure.
+    */
+   async function openAuthorization(current: Approval) {
+      setOpening(true);
+      try {
+         await Linking.openURL(
+            'https://www.themoviedb.org/authenticate/' + encodeURIComponent(current.token)
+         );
+         setOpenedApproval(current);
+      } catch {
+         notify('No pudimos abrir TMDB. Inténtalo más tarde.');
+      } finally {
+         setOpening(false);
+      }
+   }
+
    return (
-      <Sheet title="Vincular con TMDB" close={cancelApproval}>
+      <Sheet
+         title={confirming ? 'Confirma en Peliss' : 'Autoriza en TMDB'}
+         close={cancelApproval}
+         back={confirming && !busy ? () => setOpenedApproval(undefined) : undefined}
+      >
          <View style={l.group}>
-            <T color={c.muted}>Autoriza a Peliss en TMDB y vuelve aquí para confirmar.</T>
-            {!approval.submission && (
-               <AutomaticRatings enabled={automatic} busy={busy} change={setAutomatic} />
+            <T color={c.muted}>
+               {confirming
+                  ? 'Cuando hayas autorizado a Peliss en TMDB, confirma aquí.'
+                  : 'Abre TMDB, permite el acceso a Peliss y vuelve a la app.'}
+            </T>
+            {confirming && !approval.submission && (
+               <View style={[l.panel, { backgroundColor: c.bg }]}>
+                  <AutomaticRatings enabled={automatic} busy={busy} change={setAutomatic} />
+               </View>
             )}
-            <Button
-               title="Autorizar en TMDB"
-               disabled={busy}
-               onPress={() => {
-                  Linking.openURL(
-                     'https://www.themoviedb.org/authenticate/' + encodeURIComponent(approval.token)
-                  ).catch(() => notify('No pudimos abrir TMDB. Inténtalo de nuevo.'));
-               }}
-            />
-            <Button
-               variant="soft"
-               disabled={busy}
-               title={
-                  busy
-                     ? 'Un momento…'
-                     : approval.submission
-                       ? 'Confirmar envío'
-                       : 'Confirmar vínculo'
-               }
-               onPress={() =>
-                  submit(approval.submission, approval.token, !approval.submission && automatic)
-               }
-            />
+            {confirming ? (
+               <Button
+                  disabled={busy}
+                  title={
+                     busy
+                        ? 'Confirmando…'
+                        : approval.submission
+                          ? 'Confirmar envío'
+                          : 'Confirmar vínculo'
+                  }
+                  onPress={() =>
+                     submit(approval.submission, approval.token, !approval.submission && automatic)
+                  }
+               />
+            ) : (
+               <Button
+                  title={opening ? 'Abriendo TMDB…' : 'Abrir TMDB'}
+                  icon="arrow"
+                  disabled={opening || busy}
+                  onPress={() => openAuthorization(approval)}
+               />
+            )}
          </View>
       </Sheet>
    );
