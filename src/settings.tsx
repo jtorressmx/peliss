@@ -30,7 +30,18 @@ import { appearances, ink, layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
-import { Button, Icon, type IconName, Page, Round, Segments, StatusIcon, T, Tap } from '@/src/ui';
+import {
+   Button,
+   FilmEdge,
+   Icon,
+   type IconName,
+   Page,
+   Round,
+   Segments,
+   StatusIcon,
+   T,
+   Tap,
+} from '@/src/ui';
 
 const apiKeyLength = 32;
 const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
@@ -102,8 +113,6 @@ const cinemaStyles = StyleSheet.create({
       borderWidth: StyleSheet.hairlineWidth,
       transform: [{ rotate: '-15deg' }],
    },
-   perforations: { flexDirection: 'row', justifyContent: 'space-around' },
-   perforation: { width: 8, height: 5, borderRadius: 2 },
    symbol: { opacity: 0.7 },
 });
 const cinemaTiles = {
@@ -122,7 +131,6 @@ const cinemaTiles = {
       { name: 'bookmark', left: '88%', top: 10, size: 43, tilt: '16deg' },
    ],
 } as const;
-const filmPerforations = Array.from({ length: 16 }, (_, index) => index);
 
 /**
  * Displays a decorative group of cinema symbols.
@@ -170,14 +178,7 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
                ]}
             >
                {(['top', 'bottom'] as const).map((edge) => (
-                  <View key={edge} style={cinemaStyles.perforations}>
-                     {filmPerforations.map((index) => (
-                        <View
-                           key={index}
-                           style={[cinemaStyles.perforation, { backgroundColor: `${c.accent}2b` }]}
-                        />
-                     ))}
-                  </View>
+                  <FilmEdge key={edge} color={`${c.accent}2b`} />
                ))}
             </View>
          )}

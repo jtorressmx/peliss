@@ -315,6 +315,7 @@ function Journal({
       display,
       setDisplay,
       library,
+      profileHighlights: initial.profileHighlights,
       cover: initial.cover,
       credential,
       list,
@@ -382,7 +383,9 @@ function Journal({
                   !route && <Connection />
                ) : (
                   <View style={[l.fill, route && { display: 'none' }]}>
-                     <Animated.View style={[l.fill, motion]}>
+                     <Animated.View
+                        style={[l.fill, tab === 'Perfil' ? { opacity: motion.opacity } : motion]}
+                     >
                         {tab === 'Portada' ? (
                            <Home active={!route} />
                         ) : tab === 'Explorar' ? (

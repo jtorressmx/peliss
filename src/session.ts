@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 
+import type { ProfileHighlights } from '@/src/activity';
 import type { Display, Entry, Film, Library } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
@@ -13,6 +14,7 @@ export type Route =
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
    library: Library;
+   profileHighlights: ProfileHighlights;
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
    display: Display;

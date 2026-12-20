@@ -16,6 +16,9 @@ const appearanceKey = 'appearance';
 const appearanceSchema = z.enum(appearances);
 const recentLibrarySearchesKey = 'recentLibrarySearches';
 const recentLibrarySearchesSchema = z.array(z.string());
+const movieTierKey = 'movieTier';
+const movieKey = z.string().regex(/^\d+$/);
+const movieTierSchema = z.array(movieKey);
 
 /**
  * Restores optional search history. Takes no inputs.
@@ -33,31 +36,72 @@ async function loadRecentLibrarySearches(): Promise<string[]> {
 }
 
 /**
+ * Restores the ranked movie keys, seeding the tier from a previously chosen favorite.
+ * @param saved The persisted ordered array, if present.
+ * @param previousFavorite The legacy profile selection, if present.
+ * @returns A promise for the ordered movie keys.
+ */
+async function restoreMovieTier(saved: string | null, previousFavorite: string | null) {
+   if (saved !== null) {
+      try {
+         return movieTierSchema.safeParse(JSON.parse(saved)).data ?? [];
+      } catch (error) {
+         if (error instanceof SyntaxError) return [];
+         throw error;
+      }
+   }
+   const legacy = movieKey.safeParse(previousFavorite);
+   if (!legacy.success) return [];
+   const tier = [legacy.data];
+   await AsyncStorage.setItem(movieTierKey, JSON.stringify(tier));
+   return tier;
+}
+
+/**
  * Opens the journal and rotates the cover. Takes no inputs.
  * @returns A promise for the journal, local preferences and account sync status.
  */
 export async function load() {
-   const [saved, options, key, session, paused, automatic, display, recentSearches, appearance] =
-      await Promise.all([
-         AsyncStorage.getItem('library'),
-         AsyncStorage.getItem('preferences'),
-         readCredential(keyName),
-         readCredential(sessionKey),
-         AsyncStorage.getItem('tmdbSyncPaused'),
-         AsyncStorage.getItem('tmdbAutoRatings'),
-         AsyncStorage.getItem('display'),
-         loadRecentLibrarySearches(),
-         AsyncStorage.getItem(appearanceKey),
-      ]);
+   const [
+      saved,
+      options,
+      key,
+      session,
+      paused,
+      automatic,
+      display,
+      recentSearches,
+      appearance,
+      film,
+      series,
+      tier,
+   ] = await Promise.all([
+      AsyncStorage.getItem('library'),
+      AsyncStorage.getItem('preferences'),
+      readCredential(keyName),
+      readCredential(sessionKey),
+      AsyncStorage.getItem('tmdbSyncPaused'),
+      AsyncStorage.getItem('tmdbAutoRatings'),
+      AsyncStorage.getItem('display'),
+      loadRecentLibrarySearches(),
+      AsyncStorage.getItem(appearanceKey),
+      AsyncStorage.getItem('profileFavoriteFilm'),
+      AsyncStorage.getItem('profileFavoriteSeries'),
+      AsyncStorage.getItem(movieTierKey),
+   ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
-   await AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) }));
+   const [movieTier] = await Promise.all([
+      restoreMovieTier(tier, film),
+      AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) })),
+   ]);
    const tmdbSync: TmdbSync =
       !key || !session ? 'unlinked' : paused === 'true' ? 'paused' : 'active';
    return {
       appearance: appearanceSchema.safeParse(appearance).data ?? 'Sistema',
       display: displaySchema.parse(display ? JSON.parse(display) : {}),
       cover,
+      profileHighlights: { movieTier, favoriteSeries: series ?? undefined },
       library,
       recentSearches,
       key: key ?? '',

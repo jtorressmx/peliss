@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { Image, useImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -60,22 +60,64 @@ export function FavoriteButton({
 const artwork = 'https://image.tmdb.org/t/p/';
 
 /**
+ * Loads a browser-readable copy for both the preview and PNG renderer.
+ * @param props Artwork options.
+ * @param props.source Catalog image URL.
+ * @param props.onReady Reports when the local image displays.
+ * @param props.onError Requests the next source when this one is unavailable.
+ * @returns The decoded image, or nothing while it loads.
+ */
+function ShareArtwork({
+   source,
+   onReady,
+   onError,
+}: {
+   source: string;
+   onReady: () => void;
+   onError: () => void;
+}) {
+   const image = useImage(`${source}?share=1`, { onError });
+   if (!image) return null;
+   return (
+      <Image
+         style={StyleSheet.absoluteFill}
+         source={image}
+         contentFit="cover"
+         loading="eager"
+         onDisplay={onReady}
+         onError={onError}
+      />
+   );
+}
+
+/**
  * Tries the original artwork and any previously cached alternatives in order.
  * @param props Image options.
  * @param props.sources Poster or backdrop URLs ordered by preference.
+ * @param props.onReady Reports when the image or placeholder displays.
  * @returns A cached image or the library placeholder.
  */
-function Artwork({ sources }: { sources: string[] }) {
+function Artwork({ sources, onReady }: { sources: string[]; onReady?: () => void }) {
    const c = useColors();
    const [index, setIndex] = useState(0);
    const source = sources[index];
    if (!source) {
       return (
-         <View style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
+         <View onLayout={onReady} style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
             <T kind="section" color={ink.white}>
                P
             </T>
          </View>
+      );
+   }
+   if (onReady && Platform.OS === 'web') {
+      return (
+         <ShareArtwork
+            key={source}
+            source={source}
+            onReady={onReady}
+            onError={() => setIndex(index + 1)}
+         />
       );
    }
    return (
@@ -85,6 +127,7 @@ function Artwork({ sources }: { sources: string[] }) {
          contentFit="cover"
          cachePolicy="memory-disk"
          recyclingKey={source}
+         onDisplay={onReady}
          onError={() => setIndex(index + 1)}
       />
    );
@@ -98,6 +141,7 @@ function Artwork({ sources }: { sources: string[] }) {
  * @param props.height Poster height.
  * @param props.hero Whether to use a full-bleed still.
  * @param props.tile Whether to fill a portrait grid cell.
+ * @param props.onReady Reports when the artwork or fallback is ready for capture.
  * @returns A poster or backdrop.
  */
 export function Poster({
@@ -106,12 +150,14 @@ export function Poster({
    height = 82,
    hero = false,
    tile,
+   onReady,
 }: {
    movie: Film;
    width?: number;
    height?: number;
    hero?: boolean;
    tile?: boolean;
+   onReady?: () => void;
 }) {
    const c = useColors();
    const { connected, library } = useSession();
@@ -136,7 +182,7 @@ export function Poster({
         : { width, height, borderRadius: 13 };
    return (
       <View style={[style, { overflow: 'hidden', backgroundColor: c.subtle }]}>
-         <Artwork key={sources.join('|')} sources={sources} />
+         <Artwork key={sources.join('|')} sources={sources} onReady={onReady} />
       </View>
    );
 }

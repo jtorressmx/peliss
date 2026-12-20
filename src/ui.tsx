@@ -51,12 +51,17 @@ const icons: Record<IconName, number> = {
    profileOn: require('@/assets/icons/UserRoundOn.svg'),
    settings: require('@/assets/icons/Settings.svg'),
    film: require('@/assets/icons/Clapperboard.svg'),
+   filmGlass: require('@/assets/icons/ClapperboardGlass.png'),
+   favoriteGlass: require('@/assets/icons/genres/Heart.png'),
    genre: require('@/assets/icons/Drama.svg'),
+   genreGlass: require('@/assets/icons/DramaGlass.png'),
    series: require('@/assets/icons/TvMinimalPlay.svg'),
+   seriesGlass: require('@/assets/icons/TvMinimalPlayGlass.png'),
    timer: require('@/assets/icons/Timer.svg'),
    shuffle: require('@/assets/icons/Shuffle.svg'),
    smallEmpty: require('@/assets/icons/SmallOutline.svg'),
    score: require('@/assets/icons/Star.svg'),
+   scoreGlass: require('@/assets/icons/StarGlass.png'),
    personal: require('@/assets/icons/Star105.svg'),
    goldEmpty: require('@/assets/icons/Star106.svg'),
    small: require('@/assets/icons/Star9106.svg'),
@@ -96,12 +101,17 @@ export type IconName =
    | 'profileOn'
    | 'settings'
    | 'film'
+   | 'filmGlass'
+   | 'favoriteGlass'
    | 'genre'
+   | 'genreGlass'
    | 'series'
+   | 'seriesGlass'
    | 'timer'
    | 'shuffle'
    | 'smallEmpty'
    | 'score'
+   | 'scoreGlass'
    | 'personal'
    | 'goldEmpty'
    | 'small'
@@ -132,7 +142,53 @@ const widths: Partial<Record<IconName, number>> = {
    shuffle: 19,
 };
 
+const genreIcons = new Map<string, number>([
+   ['Acción', require('@/assets/icons/genres/Bolt.png')],
+   ['Acción y aventura', require('@/assets/icons/genres/Swords.png')],
+   ['Animación', require('@/assets/icons/genres/Palette.png')],
+   ['Aventura', require('@/assets/icons/genres/Compass.png')],
+   ['Bélica', require('@/assets/icons/genres/Helmet.png')],
+   ['Ciencia ficción', require('@/assets/icons/genres/Planet.png')],
+   ['Ciencia ficción y fantasía', require('@/assets/icons/genres/Dragon.png')],
+   ['Comedia', require('@/assets/icons/genres/Laugh.png')],
+   ['Crimen', require('@/assets/icons/genres/Handcuffs.png')],
+   ['Documental', require('@/assets/icons/genres/Camera.png')],
+   ['Entrevistas', require('@/assets/icons/genres/Microphone.png')],
+   ['Familia', require('@/assets/icons/genres/House.png')],
+   ['Fantasía', require('@/assets/icons/genres/WizardHat.png')],
+   ['Guerra y política', require('@/assets/icons/genres/Shield.png')],
+   ['Historia', require('@/assets/icons/genres/Temple.png')],
+   ['Infantil', require('@/assets/icons/genres/TeddyBear.png')],
+   ['Misterio', require('@/assets/icons/genres/Magnifier.png')],
+   ['Música', require('@/assets/icons/genres/Music.png')],
+   ['Noticias', require('@/assets/icons/genres/Newspaper.png')],
+   ['Reality', require('@/assets/icons/genres/Trophy.png')],
+   ['Romance', icons.favoriteGlass],
+   ['Suspenso', require('@/assets/icons/genres/Eye.png')],
+   ['Telenovela', require('@/assets/icons/genres/Rose.png')],
+   ['Terror', require('@/assets/icons/genres/Ghost.png')],
+   ['Western', require('@/assets/icons/genres/CowboyHat.png')],
+   ['Drama', icons.genreGlass],
+   ['Televisión', icons.seriesGlass],
+]);
 const webIcons = new Map<number, ImageRef>();
+const filmPerforations = Array.from({ length: 16 }, (_, index) => index);
+
+/**
+ * Renders one perforated edge of a film strip.
+ * @param props Edge options.
+ * @param props.color Perforation tint.
+ * @returns A decorative row of sprocket holes.
+ */
+export function FilmEdge({ color }: { color: string }) {
+   return (
+      <View style={l.filmEdge} aria-hidden>
+         {filmPerforations.map((index) => (
+            <View key={index} style={[l.perforation, { backgroundColor: color }]} />
+         ))}
+      </View>
+   );
+}
 
 /**
  * Keeps the web preview's local controls available after a disconnect. Takes no inputs.
@@ -150,14 +206,74 @@ export async function preloadWebIcons() {
  * Renders an exported symbol.
  * @param props Icon options.
  * @param props.name Design symbol.
+ * @param props.genre Catalog genre for the glass genre symbol.
  * @param props.color Optional tint.
  * @param props.size Optional icon size.
+ * @param props.onReady Optional callback when the icon displays or fails to load.
  * @returns A fixed-size icon.
  */
-export function Icon({ name, color, size }: { name: IconName; color?: string; size?: number }) {
+export function Icon({
+   name,
+   genre,
+   color,
+   size,
+   onReady,
+}: {
+   name: IconName;
+   genre?: string;
+   color?: string;
+   size?: number;
+   onReady?: () => void;
+}) {
    const width = size ?? widths[name] ?? 21;
-   const source = webIcons.get(icons[name]) ?? icons[name];
-   return <Image source={source} tintColor={color} style={{ width, height: width }} />;
+   const asset =
+      name === 'genreGlass' && genre ? (genreIcons.get(genre) ?? icons[name]) : icons[name];
+   const source = webIcons.get(asset) ?? asset;
+   return (
+      <Image
+         source={source}
+         tintColor={color}
+         style={{ width, height: width }}
+         loading={onReady ? 'eager' : undefined}
+         onDisplay={onReady}
+         onError={onReady}
+      />
+   );
+}
+
+/**
+ * Places a low-contrast icon behind a statistic.
+ * @param props Symbol options.
+ * @param props.name Metric symbol.
+ * @param props.light Whether to use a light icon on a dark surface.
+ * @param props.onReady Optional callback when the icon displays or fails to load.
+ * @returns A background hidden from accessibility services.
+ */
+export function Watermark({
+   name,
+   light,
+   onReady,
+}: {
+   name: IconName;
+   light?: boolean;
+   onReady?: () => void;
+}) {
+   const c = useColors();
+   return (
+      <View
+         pointerEvents="none"
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+         style={l.widgetIcon}
+      >
+         <Icon
+            name={name}
+            color={light ? ink.white : c.accent}
+            size={l.widgetSymbol.width}
+            onReady={onReady}
+         />
+      </View>
+   );
 }
 
 /**
@@ -449,6 +565,8 @@ export function SearchField({
  * Shows a call to action.
  * @param props Button options.
  * @param props.title Visible action.
+ * @param props.label Optional accessible action name.
+ * @param props.compact Whether the action sits alongside a heading.
  * @param props.onPress Action to perform.
  * @param props.variant Button emphasis.
  * @param props.danger Whether the action removes data.
@@ -458,6 +576,8 @@ export function SearchField({
  */
 export function Button({
    title,
+   label,
+   compact,
    onPress,
    variant = 'primary',
    danger,
@@ -465,6 +585,8 @@ export function Button({
    disabled,
 }: {
    title: string;
+   label?: string;
+   compact?: boolean;
    onPress: () => void;
    variant?: 'primary' | 'soft' | 'quiet';
    danger?: boolean;
@@ -483,12 +605,14 @@ export function Button({
    return (
       <Tap
          onPress={onPress}
+         label={label}
          disabled={disabled}
          style={[
             l.action,
             icon && l.row,
+            compact && l.compactAction,
             {
-               flexGrow: variant === 'quiet' ? 0 : 1,
+               flexGrow: compact || variant === 'quiet' ? 0 : 1,
                flexShrink: 1,
                backgroundColor:
                   variant === 'primary'

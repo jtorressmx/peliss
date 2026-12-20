@@ -22,6 +22,7 @@ import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
  * @param props.close Dismiss action.
  * @param props.back Optional action to return to the previous sheet step.
  * @param props.children Scrollable controls.
+ * @param props.footer Optional actions pinned below the scroll area.
  * @returns A modal sheet.
  */
 export function Sheet({
@@ -29,11 +30,13 @@ export function Sheet({
    close,
    back,
    children,
+   footer,
 }: {
    title: string;
    close: () => void;
    back?: () => void;
    children: ReactNode;
+   footer?: ReactNode;
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
@@ -91,6 +94,7 @@ export function Sheet({
             >
                {children}
             </ScrollView>
+            {footer && <View style={{ paddingTop: l.group.gap }}>{footer}</View>}
          </View>
       </KeyboardAvoidingView>
    );

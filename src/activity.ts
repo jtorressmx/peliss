@@ -1,10 +1,27 @@
-import { type Film, type Library, libraryKey, type Progress, progressLabel } from '@/src/model';
+import {
+   durationLabel,
+   type Entry,
+   type Film,
+   type Library,
+   libraryKey,
+   type Progress,
+   progressLabel,
+} from '@/src/model';
 
-type Highlight = { movie: Film; label: string; note?: string };
+export type ProfileHighlights = { movieTier: readonly string[]; favoriteSeries?: string };
+export type Stats = ReturnType<typeof summarize>;
+type Highlight = { movie: Film; label: string; note: string; favorite: boolean };
+const ratingCutoff = 6;
+type GenreStats = {
+   favorites: number;
+   titles: number;
+   plays: number;
+   primary: number;
+};
 type Metric = {
    label: string;
    value: string;
-   icon: 'genre' | 'series' | 'score';
+   icon: 'film' | 'favorite' | 'series' | 'score';
    note?: string;
 };
 
@@ -21,94 +38,171 @@ function episodeCount(movie: Film, progress: Progress) {
 }
 
 /**
- * Chooses a favorite and a leading title for one format.
- * @param favorites Starred titles of this format.
- * @param counts Watch or episode counts by title.
- * @param series Whether the counts represent episodes.
- * @param seed Random fraction shared for the current profile visit.
- * @returns Distinct highlights with combined captions for a favorite in first place.
+ * Reads a personal rating without substituting the catalog score.
+ * @param entry Local movie or series.
+ * @returns The saved rating or undefined.
  */
-function highlights(favorites: Film[], counts: Map<Film, number>, series: boolean, seed: number) {
-   const cards: Highlight[] = [];
-   const favorite = favorites[Math.floor(seed * favorites.length)];
-   const format = series ? 'Serie' : 'Película';
-   if (favorite) cards.push({ movie: favorite, label: format + ' favorita' });
-   let peak = 0;
-   let leaders: Film[] = [];
-   for (const [movie, count] of counts) {
-      if (count > peak) {
-         peak = count;
-         leaders = [movie];
-      } else if (count === peak) leaders.push(movie);
+function personalRating(entry: Entry) {
+   return entry.viewing?.rating ?? entry.progress?.rating ?? undefined;
+}
+
+/**
+ * Selects favorites and distinct viewing highlights for one format.
+ * @param entries Movies or series from the local library.
+ * @param counts Recorded movie views or known episode counts by entry.
+ * @param pinned Key chosen explicitly in the profile.
+ * @returns The available highlights, ordered by personal preference.
+ */
+function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned?: string) {
+   if (!entries.length) return [];
+   const ranked = entries.sort(
+      (a, b) =>
+         (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
+         b.updated - a.updated ||
+         a.movie.id - b.movie.id
+   );
+   const favorite =
+      ranked.find(({ movie }) => libraryKey(movie) === pinned) ??
+      ranked.find((entry) => entry.favorite);
+   const [first, second] = ranked;
+   const peak = counts.get(first) ?? 0;
+   const leader =
+      peak > 1 &&
+      peak !== counts.get(second) &&
+      entries.every((entry) => !entry.progress || counts.has(entry))
+         ? first
+         : undefined;
+   let recent: Entry | undefined;
+   if (!favorite && !leader) {
+      let latest = -Infinity;
+      for (const entry of entries) {
+         const saved = entry.viewing?.saved ?? entry.progress?.saved;
+         if (saved === undefined || saved <= latest) continue;
+         recent = entry;
+         latest = saved;
+      }
    }
-   const leader = leaders[Math.floor(seed * leaders.length)];
-   if (!leader) return cards;
-   const note = series
-      ? peak === 1
-         ? '1 capítulo'
-         : `${peak} capítulos`
-      : peak === 1
-        ? '1 vista'
-        : `${peak} vistas`;
-   if (leader === favorite) cards[0].note = counts.size > 1 ? 'Más vista · ' + note : note;
-   else cards.push({ movie: leader, label: format + ' más vista', note });
+   const cards: Highlight[] = [];
+   for (const entry of new Set([favorite, leader, recent])) {
+      if (!entry) continue;
+      const { movie, viewing, progress } = entry;
+      const format = movie.media === 'tv' ? 'Serie' : 'Película';
+      const label =
+         entry === favorite
+            ? format + ' favorita'
+            : entry === recent
+              ? 'Última ' + format.toLowerCase() + ' registrada'
+              : format + ' más vista';
+      const note = progress
+         ? entry === leader
+            ? `${peak} capítulos`
+            : progressLabel(progress, true)
+         : viewing?.rewatches.length
+           ? `${viewing.rewatches.length + 1} vistas`
+           : movie.year;
+      cards.push({
+         movie,
+         label,
+         note,
+         favorite: entry === favorite,
+      });
+   }
    return cards;
 }
 
 /**
- * Summarizes viewing activity without assigning dates to series.
+ * Ranks eligible movie genres by favorites, distinct films and views.
+ * @param movies Local movie records.
+ * @param pinned Explicitly selected favorite movie key.
+ * @returns Up to three genre names.
+ */
+function favoriteGenres(movies: Entry[], pinned?: string) {
+   const genres = new Map<string, GenreStats>();
+   for (const { movie, viewing, favorite } of movies) {
+      if (!viewing || viewing.rating == null || viewing.rating <= ratingCutoff) continue;
+      for (const name of new Set(movie.genres?.length ? movie.genres : [movie.genre])) {
+         if (!name || name === 'Cine' || name === 'Serie') continue;
+         const genre = genres.get(name) ?? {
+            favorites: 0,
+            titles: 0,
+            plays: 0,
+            primary: 0,
+         };
+         if (favorite || libraryKey(movie) === pinned) genre.favorites++;
+         genre.titles++;
+         genre.plays += 1 + viewing.rewatches.length;
+         if (name === movie.genre) genre.primary++;
+         genres.set(name, genre);
+      }
+   }
+   return [...genres]
+      .sort(
+         ([first, a], [second, b]) =>
+            b.favorites - a.favorites ||
+            b.titles - a.titles ||
+            b.plays - a.plays ||
+            b.primary - a.primary ||
+            first.localeCompare(second, 'es-MX')
+      )
+      .slice(0, 3)
+      .map(([name]) => name);
+}
+
+/**
+ * Summarizes viewing activity and ranks genres from watched movies rated above six.
  * @param library Local movie and series records.
- * @param seed Random fraction used to pick favorites and break ties.
- * @param details Catalog metadata for records with missing durations.
+ * @param highlightsPreference Ordered movie tier and saved favorite series.
+ * @param details Catalog metadata for missing durations and series season lengths.
  * @returns Profile widgets, title counts and monthly movie activity.
  */
-export function summarize(library: Library, seed: number, details: ReadonlyMap<string, Film>) {
+export function summarize(
+   library: Library,
+   highlightsPreference: ProfileHighlights,
+   details: ReadonlyMap<string, Film>
+) {
    const activity = new Map<string, number[]>();
-   const genres = new Map<string, number>();
-   const films = new Map<Film, number>();
-   const shows = new Map<Film, number>();
-   const favoriteFilms: Film[] = [];
-   const favoriteShows: Film[] = [];
-   let latestSeries: { movie: Film; progress: Progress } | undefined;
+   const counts = new Map<Entry, number>();
+   const movies: Entry[] = [];
+   const shows: Entry[] = [];
+   let favoriteFilms = 0;
+   let favoriteShows = 0;
+   let films = 0;
    let series = 0;
-   let views = 0;
-   let episodes = 0;
+   let seriesMinutes = 0;
    let minutes = 0;
    let missingDuration = false;
-   let seriesMinutes = 0;
-   let missingSeriesDuration = false;
+   let timedSeries = 0;
    let rated = 0;
    let score = 0;
-   for (const { movie, favorite, viewing, progress } of Object.values(library)) {
-      if (favorite) (movie.media === 'tv' ? favoriteShows : favoriteFilms).push(movie);
+   for (const entry of Object.values(library)) {
+      const { movie, viewing, progress } = entry;
+      if (movie.media === 'tv') {
+         shows.push(entry);
+         if (entry.favorite) favoriteShows++;
+      } else {
+         movies.push(entry);
+         if (entry.favorite) favoriteFilms++;
+      }
       if (!viewing && !progress) continue;
-      const rating = viewing?.rating ?? progress?.rating;
+      const rating = personalRating(entry);
       if (rating != null) {
          rated++;
          score += rating;
       }
       const metadata = details.get(libraryKey(movie)) ?? movie;
-      const weight = 1 + (viewing?.rewatches.length ?? 0);
-      for (const genre of new Set(movie.genres ?? [movie.genre])) {
-         if (genre && genre !== 'Cine' && genre !== 'Serie') {
-            genres.set(genre, (genres.get(genre) ?? 0) + weight);
-         }
-      }
       if (progress) {
          series++;
-         if (!latestSeries || latestSeries.progress.saved < progress.saved)
-            latestSeries = { movie, progress };
          const count = episodeCount(metadata, progress);
-         if (count !== undefined) {
-            episodes += count;
-            shows.set(movie, count);
+         if (count !== undefined) counts.set(entry, count);
+         if (count !== undefined && metadata.minutes > 0) {
+            timedSeries++;
+            seriesMinutes += count * metadata.minutes;
          }
-         if (count !== undefined && metadata.minutes > 0) seriesMinutes += count * metadata.minutes;
-         else missingSeriesDuration = true;
       }
       if (!viewing) continue;
-      films.set(movie, weight);
-      views += weight;
+      films++;
+      const weight = 1 + viewing.rewatches.length;
+      counts.set(entry, weight);
       if (metadata.minutes > 0) minutes += metadata.minutes * weight;
       else missingDuration = true;
       for (const date of [viewing.date, ...viewing.rewatches]) {
@@ -120,46 +214,62 @@ export function summarize(library: Library, seed: number, details: ReadonlyMap<s
       }
    }
    const metrics: Metric[] = [];
-   const [topGenre, secondGenre] = [...genres].sort(
-      ([first, a], [second, b]) => b - a || first.localeCompare(second, 'es-MX')
-   );
+   const favorites = favoriteFilms + favoriteShows;
+   if (favorites) {
+      metrics.push({
+         label: 'Favoritas',
+         value: favorites.toLocaleString('es-MX'),
+         icon: 'favorite',
+         note: [
+            favoriteFilms && (favoriteFilms === 1 ? '1 película' : `${favoriteFilms} películas`),
+            favoriteShows && (favoriteShows === 1 ? '1 serie' : `${favoriteShows} series`),
+         ]
+            .filter(Boolean)
+            .join(' · '),
+      });
+   }
    if (rated)
       metrics.push({
          label: 'Calificación media',
-         value: (score / rated).toLocaleString('es-MX', { maximumFractionDigits: 1 }) + ' / 10',
+         value: (score / rated).toLocaleString('es-MX', { maximumFractionDigits: 1 }),
+         note:
+            rated === 1
+               ? '1 título calificado'
+               : `${rated.toLocaleString('es-MX')} títulos calificados`,
          icon: 'score',
       });
-   if (episodes)
-      metrics.push({
-         label: 'Capítulos vistos',
-         value: (shows.size < series ? 'Al menos ' : '') + episodes.toLocaleString('es-MX'),
-         icon: 'series',
-      });
-   if (topGenre)
-      metrics.push({
-         label: 'Género más visto',
-         value: topGenre[0],
-         icon: 'genre',
-         note: secondGenre ? `2.º · ${secondGenre[0]}` : undefined,
-      });
-   const seriesCards = highlights(favoriteShows, shows, true, seed);
-   if (latestSeries && !seriesCards.length) {
-      seriesCards.push({
-         movie: latestSeries.movie,
-         label: 'Última serie',
-         note: progressLabel(latestSeries.progress, true),
-      });
+   if (films || series) {
+      const duration = durationLabel(minutes);
+      metrics.push(
+         {
+            label: 'Películas vistas',
+            value: films.toLocaleString('es-MX'),
+            icon: 'film',
+            note: duration ? (missingDuration ? `Al menos ${duration}` : duration) : undefined,
+         },
+         {
+            label: 'Series registradas',
+            value: series.toLocaleString('es-MX'),
+            icon: 'series',
+            note: seriesMinutes
+               ? `${durationLabel(Math.round(seriesMinutes))} aprox.${timedSeries < series ? ' (parcial)' : ''}`
+               : undefined,
+         }
+      );
    }
+   const pinned = highlightsPreference.movieTier.find((id) => {
+      const entry = library[id];
+      return entry && entry.movie.media !== 'tv';
+   });
    return {
-      films: films.size,
+      films,
       series,
-      views,
       activity,
-      minutes,
-      missingDuration,
-      seriesMinutes: Math.round(seriesMinutes),
-      missingSeriesDuration,
       metrics,
-      banners: [...highlights(favoriteFilms, films, false, seed), ...seriesCards],
+      genres: favoriteGenres(movies, pinned),
+      banners: [
+         ...highlights(movies, counts, pinned),
+         ...highlights(shows, counts, highlightsPreference.favoriteSeries),
+      ].sort((a, b) => Number(b.favorite) - Number(a.favorite)),
    };
 }
