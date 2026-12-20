@@ -3,6 +3,7 @@ import { type ComponentRef, type ReactNode, useRef } from 'react';
 import {
    Keyboard,
    KeyboardAvoidingView,
+   Platform,
    Pressable,
    ScrollView,
    StyleSheet,
@@ -185,6 +186,7 @@ export function T({
  * @param props.onPress Handler invoked on activation.
  * @param props.label Accessible name.
  * @param props.selected Current selection state.
+ * @param props.checked Checkbox state, when the action toggles an independent option.
  * @param props.disabled Whether activation is unavailable.
  * @param props.children Action content.
  * @param props.style Layout overrides.
@@ -194,6 +196,7 @@ export function Tap({
    onPress,
    label,
    selected,
+   checked,
    disabled,
    children,
    style,
@@ -201,15 +204,18 @@ export function Tap({
    onPress: () => void;
    label?: string;
    selected?: boolean;
+   checked?: boolean;
    disabled?: boolean;
    children?: ReactNode;
    style?: StyleProp<ViewStyle>;
 }) {
+   const webState = Platform.OS === 'web' ? { 'aria-pressed': checked ?? selected } : undefined;
    return (
       <Pressable
-         accessibilityRole="button"
+         {...webState}
+         accessibilityRole={Platform.OS === 'web' || checked === undefined ? 'button' : 'checkbox'}
          accessibilityLabel={label}
-         accessibilityState={{ selected, disabled }}
+         accessibilityState={{ selected, checked, disabled }}
          disabled={disabled}
          onPress={onPress}
          style={({ pressed }) => [
