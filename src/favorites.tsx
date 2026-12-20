@@ -1,24 +1,150 @@
-import { useMemo, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo, useState } from 'react';
+import { Keyboard, StyleSheet, View } from 'react-native';
 
-import type { ProfileHighlights } from '@/src/activity';
+import { personalRating, type ProfileHighlights } from '@/src/activity';
+import { OrderList } from '@/src/favorite-order';
 import { Poster } from '@/src/films';
-import { indexLibrary, searchLibrary, searchPhrase } from '@/src/library';
-import { type Catalog, libraryKey } from '@/src/model';
+import { ImageShare } from '@/src/image-share';
+import {
+   favoriteGroups,
+   indexLibrary,
+   searchLibrary,
+   searchPhrase,
+   shelfPageSize,
+} from '@/src/library';
+import { type Catalog, catalogs, type Entry, gridColumns, libraryKey } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { saveTier } from '@/src/storage';
-import { layout as l, useColors } from '@/src/theme';
-import { Button, Icon, Page, SearchField, T, Tap } from '@/src/ui';
+import {
+   ColorsContext,
+   ink,
+   layout as l,
+   palettes,
+   posterIconSize,
+   reelSize,
+   useColors,
+} from '@/src/theme';
+import {
+   Button,
+   Chip,
+   Icon,
+   Page,
+   RatingValue,
+   Round,
+   SearchField,
+   Segments,
+   T,
+   Tap,
+} from '@/src/ui';
 
 type Tier = keyof ProfileHighlights;
-const ranks = {
-   movieTier: { catalog: 'Películas', limit: 10 },
-   seriesTier: { catalog: 'Series', limit: 5 },
-} satisfies Record<Tier, { catalog: Catalog; limit: number }>;
-const rowStep = l.favoriteRow.height + l.feedback.gap;
-const batch = 30;
+type Collection = { tier: Tier; entries: Entry[] };
+const tierKeys: Tier[] = ['movieTier', 'seriesTier'];
+const podium = [2, 1, 3];
+const limit = 5;
+const ranks: Record<Tier, { catalog: Catalog; cover: number; prompt: string }> = {
+   movieTier: {
+      catalog: 'Películas',
+      cover: require('@/assets/film/favorites-movies.jpg'),
+      prompt: '¿Cuál volverías a ver mil veces?',
+   },
+   seriesTier: {
+      catalog: 'Series',
+      cover: require('@/assets/film/favorites-series.jpg'),
+      prompt: '¿Cuál te dejó con ganas de otro capítulo?',
+   },
+};
+const modes = ['Elegir', 'Ordenar'] as const;
+const shareCatalogs = ['Ambas', ...catalogs] as const;
+const shareSizes = [limit, podium.length, 1];
+
+/**
+ * Presents a library poster with its position in the draft.
+ * @param props Selection options.
+ * @param props.entry Library title to display.
+ * @param props.position One-based rank or zero for an unselected title.
+ * @param props.replacing Whether this poster is a replacement target.
+ * @param props.busy Whether saving prevents changes.
+ * @param props.choose Receives the key of the tapped library title.
+ * @returns An accessible poster selection control.
+ */
+function PickPoster({
+   entry,
+   position,
+   replacing,
+   busy,
+   choose,
+}: {
+   entry: Entry;
+   position: number;
+   replacing: boolean;
+   busy: boolean;
+   choose: (id: string) => void;
+}) {
+   const c = useColors();
+   const { movie, favorite } = entry;
+   const score = personalRating(entry);
+   const label = [
+      movie.title,
+      movie.year,
+      favorite && 'Favorita',
+      score !== undefined && `Tu calificación, ${score} de 10`,
+      position > 0 && `Puesto ${position}`,
+   ]
+      .filter(Boolean)
+      .join(', ');
+   return (
+      <Tap
+         label={replacing ? 'Sustituir ' + label : label}
+         checked={replacing ? undefined : position > 0}
+         disabled={busy}
+         style={[l.favoriteOption, { width: `${100 / gridColumns}%` }]}
+         onPress={() => choose(libraryKey(movie))}
+      >
+         <View>
+            <Poster
+               movie={movie}
+               tile
+               fallback={
+                  <T kind="small" color={ink.white} style={l.favoriteFallback} numberOfLines={3}>
+                     {movie.year || movie.title}
+                  </T>
+               }
+            />
+            <View style={[l.row, l.posterMarks]}>
+               <View
+                  style={[l.center, l.favoritePick, position > 0 && { backgroundColor: c.primary }]}
+               >
+                  {position > 0 ? (
+                     <T kind="label" color={ink.white}>
+                        {position}
+                     </T>
+                  ) : (
+                     <Icon name="plus" color={ink.white} size={posterIconSize} />
+                  )}
+               </View>
+               {favorite && (
+                  <View style={[l.center, l.posterMark, l.favoriteMark]}>
+                     <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+                  </View>
+               )}
+            </View>
+            {score !== undefined && (
+               <View style={l.favoriteScore}>
+                  <RatingValue score={score} poster />
+               </View>
+            )}
+         </View>
+         <T kind="small" numberOfLines={2}>
+            {movie.title}
+         </T>
+      </Tap>
+   );
+}
 
 /**
  * Selects library titles for one ranking without changing the journal.
@@ -45,240 +171,503 @@ function Picker({
 }) {
    const { library } = useSession();
    const c = useColors();
-   const { catalog, limit } = ranks[tier];
+   const { catalog } = ranks[tier];
    const [draft, setDraft] = useState(ids);
+   const [replacement, setReplacement] = useState<string>();
+   const [mode, setMode] = useState<(typeof modes)[number]>('Elegir');
    const [query, setQuery] = useState('');
-   const [visible, setVisible] = useState(batch);
+   const [limits, setLimits] = useState(new Map<string, number>());
    const index = useMemo(() => indexLibrary(library), [library]);
-   const matches = useMemo(() => {
-      const term = searchPhrase(query);
-      const result = searchLibrary(index.titles, term, 'Todo', catalog);
-      if (term) return result;
-      return result.sort(
-         (a, b) =>
-            Number(ids.includes(libraryKey(b.movie))) - Number(ids.includes(libraryKey(a.movie))) ||
-            Number(b.favorite) - Number(a.favorite)
-      );
-   }, [index, query, catalog, ids]);
+   const matches = useMemo(
+      () => searchLibrary(index.titles, searchPhrase(query), 'Todo', catalog),
+      [index, query, catalog]
+   );
+   const groups = useMemo(() => favoriteGroups(matches), [matches]);
+   const sections = replacement ? [{ title: '', entries: draft.map((id) => library[id]) }] : groups;
+   const canReplace =
+      mode === 'Elegir' &&
+      draft.length === limit &&
+      matches.some(({ movie }) => !draft.includes(libraryKey(movie)));
+
+   /**
+    * Adds, removes or swaps a title in the draft.
+    * @param id Key of the selected library title.
+    * @returns Nothing.
+    */
+   function choose(id: string) {
+      if (replacement) {
+         setDraft(draft.map((key) => (key === id ? replacement : key)));
+         setReplacement(undefined);
+      } else if (draft.includes(id)) {
+         setDraft(draft.filter((key) => key !== id));
+      } else if (draft.length === limit) {
+         Keyboard.dismiss();
+         setReplacement(id);
+      } else {
+         setDraft([...draft, id]);
+      }
+   }
    return (
       <Sheet
-         title={catalog}
+         title={replacement ? 'Sustituir' : catalog}
          close={close}
+         back={replacement ? () => setReplacement(undefined) : undefined}
+         selfScrolling={mode === 'Ordenar'}
+         scrollKey={replacement ? 'swap' : mode + query}
+         controls={
+            <View style={l.favoriteTools}>
+               {replacement ? (
+                  <T kind="label" numberOfLines={3}>
+                     ¿Qué título quieres sustituir por «{library[replacement].movie.title}»?
+                  </T>
+               ) : (
+                  <>
+                     {draft.length > 1 && (
+                        <Segments options={modes} value={mode} onChange={setMode} />
+                     )}
+                     {mode === 'Elegir' && (
+                        <SearchField
+                           compact
+                           label={'Buscar ' + catalog.toLowerCase()}
+                           placeholder="Buscar en mi biblioteca"
+                           value={query}
+                           onChange={(text) => {
+                              setQuery(text);
+                              setLimits(new Map());
+                           }}
+                        />
+                     )}
+                  </>
+               )}
+            </View>
+         }
          footer={
-            <Button
-               title={busy ? 'Guardando…' : `Guardar selección (${draft.length}/${limit})`}
-               onPress={() => save(draft)}
-               disabled={busy}
-            />
+            replacement ? (
+               <Button
+                  title="Cancelar sustitución"
+                  variant="soft"
+                  onPress={() => setReplacement(undefined)}
+               />
+            ) : (
+               <View style={l.feedback}>
+                  {canReplace && (
+                     <T
+                        kind="small"
+                        style={l.centerText}
+                        color={c.muted}
+                        accessibilityLiveRegion="polite"
+                     >
+                        Elige otro título para sustituir uno del top.
+                     </T>
+                  )}
+                  <Button
+                     title={busy ? 'Guardando…' : `Guardar selección (${draft.length}/${limit})`}
+                     onPress={() => save(draft)}
+                     disabled={busy}
+                  />
+               </View>
+            )
          }
       >
-         <View style={l.feedback}>
-            <SearchField
-               compact
-               label={'Buscar ' + catalog.toLowerCase()}
-               placeholder="Buscar en mi biblioteca"
-               value={query}
-               onChange={(text) => {
-                  setQuery(text);
-                  setVisible(batch);
+         {mode === 'Ordenar' ? (
+            <OrderList
+               ids={draft}
+               commit={(from, to) => {
+                  if (busy || from === to || to < 0 || to >= draft.length) return;
+                  const ordered = draft.slice();
+                  ordered.splice(to, 0, ...ordered.splice(from, 1));
+                  setDraft(ordered);
                }}
             />
-            {draft.length === limit && (
-               <T kind="small" color={c.muted}>
-                  Quita un título para elegir otro.
-               </T>
-            )}
-            {!matches.length && (
-               <T color={c.muted}>
-                  {query
-                     ? 'Sin coincidencias.'
-                     : 'Todavía no hay ' + catalog.toLowerCase() + ' en tu biblioteca.'}
-               </T>
-            )}
-            {matches.slice(0, visible).map(({ movie, favorite }) => {
-               const id = libraryKey(movie);
-               const selected = draft.includes(id);
-               return (
-                  <Tap
-                     key={id}
-                     checked={selected}
-                     disabled={busy || (!selected && draft.length >= limit)}
-                     style={[l.row, l.favoriteOption]}
-                     onPress={() =>
-                        setDraft(selected ? draft.filter((k) => k !== id) : [...draft, id])
-                     }
-                  >
-                     <Poster movie={movie} {...l.favoriteCover} />
-                     <T kind="label" style={l.fill} numberOfLines={2}>
-                        {movie.title}
-                     </T>
-                     {favorite && <Icon name="heartFilled" color={c.favorite} size={16} />}
-                     <Icon
-                        name={selected ? 'check' : 'plus'}
-                        color={selected ? c.accent : c.muted}
-                     />
-                  </Tap>
-               );
-            })}
-            {matches.length > visible && (
-               <Button
-                  variant="quiet"
-                  title="Ver más"
-                  onPress={() => setVisible(visible + batch)}
-               />
-            )}
-         </View>
+         ) : (
+            <View style={l.group}>
+               {!sections.length && (
+                  <T color={c.muted} accessibilityLiveRegion="polite">
+                     {query
+                        ? 'Sin coincidencias.'
+                        : 'Todavía no hay ' + catalog.toLowerCase() + ' en tu biblioteca.'}
+                  </T>
+               )}
+               {sections.map(({ title, entries }) => {
+                  const visible = replacement
+                     ? entries.length
+                     : (limits.get(title) ?? shelfPageSize);
+                  return (
+                     <View key={title} style={l.feedback}>
+                        {!!title && (
+                           <View style={[l.row, l.shelfHeading]}>
+                              <T kind="item" accessibilityRole="header">
+                                 {title}
+                              </T>
+                              <View style={[l.shelfRule, { backgroundColor: c.line }]} />
+                           </View>
+                        )}
+                        <View style={[l.wrap, l.favoriteOptions]}>
+                           {entries.slice(0, visible).map((entry) => {
+                              const id = libraryKey(entry.movie);
+                              return (
+                                 <PickPoster
+                                    key={id}
+                                    entry={entry}
+                                    position={draft.indexOf(id) + 1}
+                                    replacing={!!replacement}
+                                    busy={busy}
+                                    choose={choose}
+                                 />
+                              );
+                           })}
+                        </View>
+                        {entries.length > visible && (
+                           <View style={l.moreTitles}>
+                              <Button
+                                 compact
+                                 variant="soft"
+                                 title="Ver más"
+                                 label={'Ver más en ' + title}
+                                 onPress={() =>
+                                    setLimits((current) =>
+                                       new Map(current).set(title, visible + shelfPageSize)
+                                    )
+                                 }
+                              />
+                           </View>
+                        )}
+                     </View>
+                  );
+               })}
+            </View>
+         )}
       </Sheet>
    );
 }
 
-type Move = { from: number; offset: number };
-type OrderControl = {
-   title: string;
-   index: number;
-   total: number;
-   preview: (move?: Move) => void;
-   commit: (from: number, to: number) => void;
-};
+/**
+ * Renders a ranked title as a detail link or a still image.
+ * @param props Poster settings.
+ * @param props.entry Ranked library entry.
+ * @param props.position One-based rank.
+ * @param props.solo Whether to feature the only selection in a shared ranking.
+ * @param props.onReady Receives each rendered poster or laurel key during export.
+ * @returns A medalist poster or compact title with its rank.
+ */
+function RankedTitle({
+   entry,
+   position,
+   solo,
+   onReady,
+}: {
+   entry: Entry;
+   position: number;
+   solo?: boolean;
+   onReady?: (key: string) => void;
+}) {
+   const { open } = useSession();
+   const c = useColors();
+   const { movie } = entry;
+   const id = libraryKey(movie);
+   const first = position === 1;
+   const medal = c.medals[position - 1];
+   const ready = onReady && (() => onReady(id));
+   const style = medal
+      ? [
+           l.favoriteMedalist,
+           first && l.favoriteWinner,
+           onReady && l.storyMedalist,
+           onReady && first && l.storyWinner,
+           solo && l.storySolo,
+        ]
+      : [l.row, l.fill];
+   const content = medal ? (
+      <>
+         <View
+            style={[
+               l.favoritePrint,
+               position === 2 && l.favoriteLeft,
+               position === 3 && l.favoriteRight,
+            ]}
+         >
+            <Poster
+               movie={movie}
+               tile
+               onReady={ready}
+               fallback={
+                  <T kind="small" color={ink.white} numberOfLines={4} style={l.favoriteFallback}>
+                     {movie.title}
+                  </T>
+               }
+            />
+         </View>
+         <View style={[l.favoriteCaption, onReady && l.storyCaption]}>
+            <View style={l.center}>
+               <View style={[StyleSheet.absoluteFill, l.center]} aria-hidden>
+                  <Icon
+                     name="laurels"
+                     color={medal}
+                     size={first ? 60 : 48}
+                     onReady={onReady && (() => onReady('medal:' + id))}
+                  />
+               </View>
+               <T kind={first ? 'sheet' : 'section'} color={medal}>
+                  {position}
+               </T>
+            </View>
+            <View style={!onReady && l.favoriteTitle}>
+               <T
+                  kind={first ? 'label' : 'small'}
+                  numberOfLines={onReady ? undefined : 2}
+                  style={l.centerText}
+               >
+                  {movie.title}
+               </T>
+            </View>
+         </View>
+      </>
+   ) : (
+      <>
+         <T kind="item" color={c.muted}>
+            {position}
+         </T>
+         <Poster movie={movie} {...l.favoriteThumbnail} onReady={ready} />
+         <T kind="small" numberOfLines={onReady ? undefined : 2} style={l.fill}>
+            {movie.title}
+         </T>
+      </>
+   );
+   return onReady ? (
+      <View style={style}>{content}</View>
+   ) : (
+      <Tap
+         label={`Puesto ${position}, ${movie.title}`}
+         onPress={() => open({ name: 'Ficha', movie })}
+         style={style}
+      >
+         {content}
+      </Tap>
+   );
+}
 
 /**
- * Handles direct dragging and single-step position changes.
- * @param props Position control settings.
- * @param props.title Name of the title being moved.
- * @param props.index Current zero-based position.
- * @param props.total Number of ranked titles.
- * @param props.preview Receives the active drag or nothing on cancellation.
- * @param props.commit Receives the source and destination indexes.
- * @returns A touch, pointer and keyboard handle.
+ * Lays out a podium and the remaining titles in rank order.
+ * @param props Ranking settings.
+ * @param props.entries Selected library entries in rank order.
+ * @param props.onReady Receives the key of each settled asset for a static image.
+ * @returns The ranking for the screen or its export.
  */
-function Handle({ title, index, total, preview, commit }: OrderControl) {
+function Ranking({ entries, onReady }: { entries: Entry[]; onReady?: (key: string) => void }) {
    const c = useColors();
-   const origin = useRef({ y: 0, scale: 1, step: 1 });
-   const label = 'Mover ' + title;
-   const arrows = (
-      <View style={l.favoriteGrip} pointerEvents="none">
-         <View style={l.favoriteUp}>
-            <Icon name="next" color={index ? c.muted : c.line} />
-         </View>
-         <View style={l.favoriteDown}>
-            <Icon name="next" color={index < total - 1 ? c.muted : c.line} />
-         </View>
-      </View>
-   );
-   /**
-    * Starts a drag at the pressed half of the control.
-    * @param y Vertical coordinate in screen units.
-    * @param local Position within the handle.
-    * @param scale Screen units per layout unit.
-    * @returns Nothing.
-    */
-   function begin(y: number, local: number, scale = 1) {
-      origin.current = { y, scale, step: local < l.favoriteGrip.height / 2 ? -1 : 1 };
-      preview({ from: index, offset: 0 });
-   }
-   /**
-    * Clamps movement to the ranked rows.
-    * @param y Current vertical screen coordinate.
-    * @returns Translation in layout units.
-    */
-   function offset(y: number) {
-      return Math.max(
-         -index * rowStep,
-         Math.min((total - index - 1) * rowStep, (y - origin.current.y) / origin.current.scale)
-      );
-   }
-   /**
-    * Resolves a tap or drag to its destination.
-    * @param y Final vertical screen coordinate.
-    * @returns Nothing.
-    */
-   function finish(y: number) {
-      const delta =
-         Math.abs(y - origin.current.y) < 4 ? origin.current.step : Math.round(offset(y) / rowStep);
-      preview();
-      commit(index, index + delta);
-   }
-   if (Platform.OS === 'web') {
-      return (
-         <div
-            role="slider"
-            tabIndex={0}
-            aria-label={label}
-            aria-orientation="vertical"
-            aria-valuemin={1}
-            aria-valuemax={total}
-            aria-valuenow={index + 1}
-            style={{ cursor: 'grab', touchAction: 'none', userSelect: 'none' }}
-            onKeyDown={(event) => {
-               if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  commit(index, index + (event.key === 'ArrowUp' ? -1 : 1));
-               }
-            }}
-            onPointerDown={(event) => {
-               if (!event.isPrimary || event.button !== 0) return;
-               event.currentTarget.setPointerCapture(event.pointerId);
-               const rect = event.currentTarget.getBoundingClientRect();
-               const scale = rect.height / l.favoriteGrip.height;
-               begin(event.clientY, (event.clientY - rect.top) / scale, scale);
-            }}
-            onPointerMove={(event) => {
-               if (event.currentTarget.hasPointerCapture(event.pointerId))
-                  preview({ from: index, offset: offset(event.clientY) });
-            }}
-            onPointerUp={(event) => {
-               if (event.currentTarget.hasPointerCapture(event.pointerId)) finish(event.clientY);
-            }}
-            onLostPointerCapture={() => preview()}
-         >
-            {arrows}
-         </div>
-      );
-   }
+   const winner = entries[0].movie;
+   const track = !onReady && l.favoriteTrack;
    return (
-      <View
-         accessible
-         accessibilityLabel={label}
-         accessibilityRole="adjustable"
-         accessibilityValue={{ min: 1, max: total, now: index + 1 }}
-         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-         onAccessibilityAction={({ nativeEvent }) =>
-            commit(index, index + (nativeEvent.actionName === 'increment' ? 1 : -1))
-         }
-         onStartShouldSetResponder={() => true}
-         onResponderGrant={({ nativeEvent }) => begin(nativeEvent.pageY, nativeEvent.locationY)}
-         onResponderMove={({ nativeEvent }) =>
-            preview({ from: index, offset: offset(nativeEvent.pageY) })
-         }
-         onResponderRelease={({ nativeEvent }) => finish(nativeEvent.pageY)}
-         onResponderTerminationRequest={() => false}
-         onResponderTerminate={() => preview()}
-      >
-         {arrows}
+      <View style={!onReady && l.favoriteFrame}>
+         <View>
+            {!onReady && (winner.poster || winner.backdrop) && (
+               <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+                  <Poster movie={winner} hero blurRadius={reelSize.blur} />
+                  <LinearGradient
+                     colors={[c.bg, `${c.bg}88`, c.bg]}
+                     locations={[0, 0.36, 0.76]}
+                     style={StyleSheet.absoluteFill}
+                  />
+               </View>
+            )}
+            <View style={[track, l.favoritePodium, onReady && l.storyPodium]}>
+               {podium.map((position) => {
+                  const entry = entries[position - 1];
+                  return entry ? (
+                     <RankedTitle
+                        key={libraryKey(entry.movie)}
+                        entry={entry}
+                        position={position}
+                        solo={!!onReady && entries.length === 1}
+                        onReady={onReady}
+                     />
+                  ) : null;
+               })}
+            </View>
+         </View>
+         {entries.length > podium.length && (
+            <View style={[l.row, track, l.favoriteRunners, onReady && l.storyRunners]}>
+               {entries.slice(podium.length).map((entry, index) => (
+                  <RankedTitle
+                     key={libraryKey(entry.movie)}
+                     entry={entry}
+                     position={podium.length + index + 1}
+                     onReady={onReady}
+                  />
+               ))}
+            </View>
+         )}
       </View>
    );
 }
 
 /**
- * Displays personal movie and series rankings. Takes no inputs.
+ * Presents a catalog's ranked posters or an illustrated invitation.
+ * @param props Collection settings.
+ * @param props.tier Ranking to display.
+ * @param props.entries Saved library entries in rank order.
+ * @param props.available Whether this catalog has saved titles.
+ * @param props.edit Opens this catalog's selection sheet.
+ * @returns One editable gallery.
+ */
+function Gallery({
+   tier,
+   entries,
+   available,
+   edit,
+}: Collection & {
+   available: boolean;
+   edit: () => void;
+}) {
+   const { connected, selectTab } = useSession();
+   const c = useColors();
+   const { catalog, cover, prompt } = ranks[tier];
+   const category = catalog.toLowerCase();
+   const hasTitles = entries.length > 0;
+   return (
+      <View style={l.feedback}>
+         <View style={l.between}>
+            <T kind="section" accessibilityRole="header">
+               {catalog}
+            </T>
+            {hasTitles && (
+               <Round
+                  name="podium"
+                  label={'Editar ' + category}
+                  appearance="plain"
+                  onPress={edit}
+               />
+            )}
+         </View>
+         {hasTitles ? (
+            <Ranking entries={entries} />
+         ) : (
+            <View style={l.favoriteInvitation}>
+               <View style={l.favoriteFrame}>
+                  <Image source={cover} style={l.favoriteStill} contentFit="cover" />
+                  <LinearGradient
+                     colors={[c.bg, `${c.bg}00`, `${c.bg}00`, c.bg]}
+                     locations={[0, 0.18, 0.64, 1]}
+                     style={StyleSheet.absoluteFill}
+                  />
+               </View>
+               <T style={l.centerText} color={c.muted}>
+                  {available ? prompt : `Guarda ${category} en tu biblioteca para crear tu top.`}
+               </T>
+               {available ? (
+                  <Button compact title={'Elegir ' + category} onPress={edit} />
+               ) : (
+                  connected && (
+                     <Button compact title="Explorar" onPress={() => selectTab('Explorar')} />
+                  )
+               )}
+            </View>
+         )}
+      </View>
+   );
+}
+
+/**
+ * Selects the catalogs and ranks for a favorites image.
+ * @param props Share settings.
+ * @param props.collections Nonempty rankings captured when opening the sheet.
+ * @param props.close Dismisses the sheet without modifying the saved rankings.
+ * @returns The export controls and the selected rankings.
+ */
+function FavoriteShare({ collections, close }: { collections: Collection[]; close: () => void }) {
+   const [catalog, setCatalog] = useState<(typeof shareCatalogs)[number]>(
+      collections.length > 1 ? 'Ambas' : ranks[collections[0].tier].catalog
+   );
+   const [size, setSize] = useState(limit);
+   const selected = collections.filter(
+      ({ tier }) => catalog === 'Ambas' || ranks[tier].catalog === catalog
+   );
+   const longest = Math.max(...selected.map(({ entries }) => entries.length));
+   const options = shareSizes.filter((option) => option === limit || option < longest);
+   const count = options.includes(size) ? size : limit;
+   const visible = selected.map(({ tier, entries }) => ({
+      tier,
+      entries: entries.slice(0, count),
+   }));
+   const category = catalog === 'Ambas' ? '' : catalog === 'Películas' ? '-peliculas' : '-series';
+   const filename = 'favoritos' + category + (count === limit ? '' : '-top' + count);
+   const controls = (collections.length > 1 || options.length > 1) && (
+      <View style={l.favoriteTools}>
+         {collections.length > 1 && (
+            <Segments options={shareCatalogs} value={catalog} onChange={setCatalog} />
+         )}
+         {options.length > 1 && (
+            <View style={l.wrap}>
+               {options.map((option) => (
+                  <Chip
+                     key={option}
+                     title={option === limit ? 'Lista completa' : `Top ${option}`}
+                     active={option === count}
+                     onPress={() => setSize(option)}
+                     compact
+                     onSurface
+                  />
+               ))}
+            </View>
+         )}
+      </View>
+   );
+   return (
+      <ImageShare
+         title="Compartir favoritos"
+         heading="Mis favoritos"
+         filename={filename}
+         controls={controls}
+         assetCount={visible.reduce(
+            (total, { entries }) =>
+               total + entries.length + Math.min(entries.length, podium.length),
+            0
+         )}
+         close={close}
+      >
+         {(onReady) => (
+            <ColorsContext.Provider value={palettes.dark}>
+               <View style={l.favoritesContent}>
+                  {visible.map(({ tier, entries }) => (
+                     <View key={tier}>
+                        <T kind="item" color={ink.ice}>
+                           {ranks[tier].catalog}
+                        </T>
+                        <Ranking entries={entries} onReady={onReady} />
+                     </View>
+                  ))}
+               </View>
+            </ColorsContext.Provider>
+         )}
+      </ImageShare>
+   );
+}
+
+/**
+ * Displays both personal rankings. Takes no inputs.
  * @returns The editable favorites screen.
  */
 export function Favorites() {
    const s = useSession();
-   const c = useColors();
    const [picker, setPicker] = useState<Tier>();
+   const [snapshot, setSnapshot] = useState<Collection[]>();
    const [busy, setBusy] = useState(false);
-   const [drag, setDrag] = useState<Move & { tier: Tier }>();
-   const tiers = useMemo(() => {
-      const { movieTier, seriesTier } = s.profileHighlights;
-      const active = new Set(
-         indexLibrary(s.library).titles.map(({ entry }) => libraryKey(entry.movie))
-      );
+   const { collections, media } = useMemo(() => {
+      const { titles, media } = indexLibrary(s.library);
+      const active = new Set(titles.map(({ entry }) => libraryKey(entry.movie)));
       return {
-         movieTier: movieTier.filter((id) => active.has(id)).slice(0, ranks.movieTier.limit),
-         seriesTier: seriesTier.filter((id) => active.has(id)).slice(0, ranks.seriesTier.limit),
+         media,
+         collections: tierKeys.map((tier) => ({
+            tier,
+            entries: s.profileHighlights[tier]
+               .filter((id) => active.has(id))
+               .slice(0, limit)
+               .map((id) => s.library[id]),
+         })),
       };
    }, [s.library, s.profileHighlights]);
+   const selected = collections.find(({ tier }) => tier === picker);
+   const populated = collections.filter(({ entries }) => entries.length);
 
    /**
     * Publishes one saved ranking and keeps the prior order on failure.
@@ -300,119 +689,41 @@ export function Favorites() {
       }
    }
    return (
-      <Page title="Favoritos" back={s.back} scrollEnabled={!drag}>
+      <Page>
          <View style={l.favoritesContent}>
-            {(['movieTier', 'seriesTier'] as const).map((tier) => {
-               const { catalog, limit } = ranks[tier];
-               const ids = tiers[tier];
-               const current = drag?.tier === tier ? drag : undefined;
-               const destination = current
-                  ? current.from + Math.round(current.offset / rowStep)
-                  : -1;
-               return (
-                  <View key={tier} style={l.feedback}>
-                     <View style={l.between}>
-                        <T kind="section" accessibilityRole="header" style={l.fill}>
-                           Top {limit} de {catalog.toLowerCase()}
-                        </T>
-                        <Button
-                           title={ids.length ? 'Editar' : 'Elegir'}
-                           label={(ids.length ? 'Editar ' : 'Elegir ') + catalog.toLowerCase()}
-                           variant="soft"
-                           compact
-                           disabled={busy}
-                           onPress={() => setPicker(tier)}
-                        />
-                     </View>
-                     {!ids.length && (
-                        <Tap
-                           style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}
-                           onPress={() => setPicker(tier)}
-                           disabled={busy}
-                        >
-                           <Icon name={tier === 'movieTier' ? 'film' : 'series'} color={c.muted} />
-                           <T color={c.muted} style={l.fill}>
-                              Elige hasta {limit} {catalog.toLowerCase()} de tu biblioteca.
-                           </T>
-                        </Tap>
-                     )}
-                     {ids.length > 1 && (
-                        <T kind="small" color={c.muted}>
-                           Arrastra las flechas para cambiar el orden.
-                        </T>
-                     )}
-                     {ids.map((id, index) => {
-                        const { movie } = s.library[id];
-                        const active = current?.from === index;
-                        let shift = 0;
-                        if (current) {
-                           if (active) shift = current.offset;
-                           else if (index > current.from && index <= destination) shift = -rowStep;
-                           else if (index < current.from && index >= destination) shift = rowStep;
-                        }
-                        return (
-                           <View
-                              key={id}
-                              style={[
-                                 l.row,
-                                 l.favoriteRow,
-                                 {
-                                    backgroundColor: active ? c.soft : c.surface,
-                                    zIndex: active ? 1 : 0,
-                                    transform: [{ translateY: shift }],
-                                 },
-                              ]}
-                           >
-                              <T
-                                 kind="item"
-                                 color={index === 0 ? c.accent : c.muted}
-                                 style={l.favoriteNumber}
-                              >
-                                 {index + 1}
-                              </T>
-                              <Tap
-                                 label={movie.title}
-                                 style={[l.fill, l.row]}
-                                 onPress={() => s.open({ name: 'Ficha', movie })}
-                              >
-                                 <Poster movie={movie} {...l.favoriteCover} />
-                                 <T kind="label" style={l.fill} numberOfLines={2}>
-                                    {movie.title}
-                                 </T>
-                              </Tap>
-                              {ids.length > 1 && (
-                                 <Handle
-                                    title={movie.title}
-                                    index={index}
-                                    total={ids.length}
-                                    preview={(move) =>
-                                       setDrag(move ? { ...move, tier } : undefined)
-                                    }
-                                    commit={(from, to) => {
-                                       if (busy || from === to || to < 0 || to >= ids.length)
-                                          return;
-                                       const ordered = ids.slice();
-                                       ordered.splice(to, 0, ...ordered.splice(from, 1));
-                                       void save(tier, ordered);
-                                    }}
-                                 />
-                              )}
-                           </View>
-                        );
-                     })}
-                  </View>
-               );
-            })}
+            <View style={l.row}>
+               <Round name="back" label="Volver" onPress={s.back} />
+               <T kind="sheet" accessibilityRole="header" style={l.fill}>
+                  Mis favoritos
+               </T>
+               {populated.length > 0 && (
+                  <Round
+                     name="share"
+                     label="Compartir favoritos"
+                     onPress={() => setSnapshot(populated)}
+                  />
+               )}
+            </View>
+            {collections.map(({ tier, entries }) => (
+               <Gallery
+                  key={tier}
+                  tier={tier}
+                  entries={entries}
+                  available={media.has(ranks[tier].catalog)}
+                  edit={() => setPicker(tier)}
+               />
+            ))}
          </View>
-         {picker && (
+         {selected && (
             <Picker
-               tier={picker}
-               ids={tiers[picker]}
+               tier={selected.tier}
+               ids={selected.entries.map(({ movie }) => libraryKey(movie))}
                close={() => setPicker(undefined)}
                busy={busy}
-               save={(ids) => void save(picker, ids)}
+               save={(ids) => void save(selected.tier, ids)}
             />
          )}
+         {snapshot && <FavoriteShare collections={snapshot} close={() => setSnapshot(undefined)} />}
       </Page>
    );
 }

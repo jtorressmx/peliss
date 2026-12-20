@@ -21,7 +21,10 @@ import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
  * @param props.title Heading.
  * @param props.close Dismiss action.
  * @param props.back Optional action to return to the previous sheet step.
+ * @param props.controls Optional fixed controls for an expanded results sheet.
  * @param props.children Scrollable controls.
+ * @param props.scrollKey Identifies the results that should start at the top.
+ * @param props.selfScrolling Whether the content manages its own scrolling.
  * @param props.footer Optional actions pinned below the scroll area.
  * @returns A modal sheet.
  */
@@ -29,13 +32,19 @@ export function Sheet({
    title,
    close,
    back,
+   controls,
    children,
+   scrollKey,
+   selfScrolling,
    footer,
 }: {
    title: string;
    close: () => void;
    back?: () => void;
+   controls?: ReactNode;
    children: ReactNode;
+   scrollKey?: string;
+   selfScrolling?: boolean;
    footer?: ReactNode;
 }) {
    const c = useColors();
@@ -56,6 +65,7 @@ export function Sheet({
          <View
             style={[
                l.pad,
+               !!controls && l.fill,
                Platform.OS === 'web' && {
                   alignSelf: 'center',
                   width: '100%',
@@ -87,13 +97,18 @@ export function Sheet({
                </T>
                <Round name="close" label="Cerrar" onPress={close} />
             </View>
-            <ScrollView
-               key={title}
-               keyboardShouldPersistTaps="handled"
-               showsVerticalScrollIndicator={false}
-            >
-               {children}
-            </ScrollView>
+            {controls}
+            {selfScrolling ? (
+               children
+            ) : (
+               <ScrollView
+                  key={scrollKey ?? title}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+               >
+                  {children}
+               </ScrollView>
+            )}
             {footer && <View style={{ paddingTop: l.group.gap }}>{footer}</View>}
          </View>
       </KeyboardAvoidingView>

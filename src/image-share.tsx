@@ -1,44 +1,46 @@
-import { Directory, File as LocalFile, Paths } from 'expo-file-system';
+import { Directory, File as LocalFile } from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { shareAsync } from 'expo-sharing';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { captureRef } from 'react-native-view-shot';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
 
-import type { Stats } from '@/src/activity';
 import { dayKey } from '@/src/model';
 import { Sheet } from '@/src/sheets';
-import { ActivityChart, StatsGrid } from '@/src/stats-graphics';
 import { ink, layout as l, selectionDuration, shade } from '@/src/theme';
 import { Button, FilmEdge, Notice, type NoticeMessage, T } from '@/src/ui';
 
-type Photo = { file: File; uri: string } | { file?: never; base64: string; cache: LocalFile };
+type Photo = { uri: string; file?: File };
 const mime = 'image/png';
 const exportWidth = 1080;
 
 /**
- * Saves a PNG in the selected folder or starts a browser download.
+ * Saves a PNG to the gallery or starts a browser download.
  * @param photo Prepared image.
- * @param filename Name including the PNG extension.
- * @returns A promise for the download status.
+ * @returns A promise for the completion or permission notice.
  */
-async function downloadImage(photo: Photo, filename: string) {
+async function downloadImage(photo: Photo): Promise<NoticeMessage> {
    if (!photo.file) {
-      const folder = await Directory.pickDirectoryAsync();
-      const destination = folder.createFile(filename, mime);
-      try {
-         await destination.write(photo.base64, { encoding: 'base64' });
-      } catch (error) {
-         destination.delete();
-         throw error;
+      if (Platform.OS === 'android' && Platform.Version < 30) {
+         const permission = await requestPermissionsAsync(true, []);
+         if (!permission.granted) {
+            return {
+               text: permission.canAskAgain
+                  ? 'Permite guardar imágenes para añadirlas a la galería.'
+                  : 'Activa el permiso de almacenamiento de la app en Ajustes.',
+               error: true,
+            };
+         }
       }
-      return 'Imagen guardada en la carpeta elegida.';
+      await Asset.create(photo.uri);
+      return { text: 'Imagen guardada en la galería.' };
    }
    const link = document.createElement('a');
    link.href = photo.uri;
-   link.download = filename;
+   link.download = photo.file.name;
    link.click();
-   return 'Descarga iniciada.';
+   return { text: 'Descarga iniciada.' };
 }
 
 /**
@@ -49,9 +51,12 @@ async function downloadImage(photo: Photo, filename: string) {
  */
 async function captureCard(target: ComponentRef<typeof View>, name: string): Promise<Photo> {
    if (Platform.OS !== 'web') {
-      const base64 = await captureRef(target, { format: 'png', result: 'base64' });
-      const cache = new LocalFile(Paths.cache, `${name}-${Date.now()}.png`);
-      return { base64, cache };
+      const uri = await captureRef(target, {
+         format: 'png',
+         result: 'tmpfile',
+         fileName: `${name}-`,
+      });
+      return { uri };
    }
    if (!(target instanceof HTMLElement)) throw new Error('Missing share preview');
    const { default: render } = await import('html2canvas-pro');
@@ -84,38 +89,60 @@ async function captureCard(target: ComponentRef<typeof View>, name: string): Pro
  */
 function releasePhoto(photo: Photo) {
    if (photo.file) URL.revokeObjectURL(photo.uri);
-   else if (photo.cache.exists) photo.cache.delete();
+   else releaseCapture(photo.uri);
 }
 
 /**
- * Previews and exports an image of the profile statistics.
+ * Previews and exports a dated Peliss image.
  * @param props Share sheet options.
- * @param props.stats Highlights and metrics to include in the image.
- * @param props.year Year selected for the monthly chart.
+ * @param props.title Sheet heading.
+ * @param props.heading Title printed on the image.
+ * @param props.filename Unique stem for the current content before the date and PNG extension.
+ * @param props.controls Optional selection controls excluded from the exported image.
+ * @param props.assetCount Number of distinct assets required for capture.
+ * @param props.children Renders the content with a callback for each settled asset key.
  * @param props.close Dismisses the sheet.
  * @returns The image preview and the available sharing actions.
  */
-export function StatsShare({
-   stats,
-   year,
+export function ImageShare({
+   title,
+   heading,
+   filename,
+   controls,
+   assetCount,
+   children,
    close,
 }: {
-   stats: Stats;
-   year?: string;
+   title: string;
+   heading: string;
+   filename: string;
+   controls?: ReactNode;
+   assetCount: number;
+   children: (onReady: (key: string) => void) => ReactNode;
    close: () => void;
 }) {
-   const [snapshot] = useState({ stats, year, date: new Date() });
-   const name = `Peliss-estadisticas-${dayKey(snapshot.date)}`;
+   const [date] = useState(() => new Date());
+   const name = `Peliss-${filename}-${dayKey(date)}`;
+   const [previewName, setPreviewName] = useState(name);
    const preview = useRef<ComponentRef<typeof View>>(null);
-   const settled = useRef(new Set<string>());
-   const [ready, setReady] = useState(false);
+   const [settled, setSettled] = useState(() => new Set<string>());
+   const ready = settled.size === assetCount;
    const [size, setSize] = useState('');
    const [attempt, setAttempt] = useState(0);
    const exporting = useRef(false);
    const [photo, setPhoto] = useState<Photo>();
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
+   const [offerFolder, setOfferFolder] = useState(false);
    const [notice, setNotice] = useState<NoticeMessage>();
+   if (previewName !== name) {
+      setPreviewName(name);
+      setSettled(new Set());
+      setSize('');
+      setPhoto(undefined);
+      setNotice(undefined);
+      setFailed(false);
+   }
    const canShare =
       Platform.OS !== 'web' ||
       (!!photo?.file &&
@@ -123,16 +150,12 @@ export function StatsShare({
          !!navigator.canShare?.({ files: [photo.file] }));
 
    /**
-    * Waits for every metric and title to display an image or fallback.
+    * Waits for every asset to display an image or fallback.
     * @param key Unique asset identifier.
     * @returns Nothing.
     */
    function settle(key: string) {
-      settled.current.add(key);
-      const { banners, genres, metrics } = snapshot.stats;
-      if (settled.current.size === metrics.length + banners.length + genres.length) {
-         setReady(true);
-      }
+      setSettled((current) => (current.has(key) ? current : new Set(current).add(key)));
    }
 
    useEffect(() => {
@@ -143,6 +166,7 @@ export function StatsShare({
       setPhoto(undefined);
       setNotice(undefined);
       setFailed(false);
+      setOfferFolder(false);
 
       /**
        * Keeps only the image matching the current layout. Takes no inputs.
@@ -174,30 +198,47 @@ export function StatsShare({
     * @param action Requested destination for the image.
     * @returns A promise that resolves after saving, sharing or cancelling.
     */
-   async function exportImage(action: 'download' | 'share') {
+   async function exportImage(action: 'download' | 'folder' | 'share') {
       if (!photo || exporting.current) return;
       exporting.current = true;
       setBusy(true);
       setNotice(undefined);
       try {
          if (action === 'download') {
-            setNotice({ text: await downloadImage(photo, `${name}.png`) });
+            const result = await downloadImage(photo);
+            setOfferFolder(Platform.OS === 'android' && !!result.error);
+            setNotice(result);
             return;
          }
-         const title = 'Mi perfil cinéfilo en Peliss';
+         if (action === 'folder') {
+            const folder = await Directory.pickDirectoryAsync();
+            await new LocalFile(photo.uri).copy(folder);
+            setOfferFolder(false);
+            setNotice({ text: 'Imagen guardada en la carpeta elegida.' });
+            return;
+         }
+         const dialogTitle = heading + ' en Peliss';
          if (photo.file) {
-            await navigator.share({ title, files: [photo.file] });
+            await navigator.share({ title: dialogTitle, files: [photo.file] });
          } else {
-            await photo.cache.write(photo.base64, { encoding: 'base64' });
-            await shareAsync(photo.cache.uri, { mimeType: mime, dialogTitle: title });
+            await shareAsync(photo.uri, { mimeType: mime, dialogTitle });
          }
       } catch (error) {
-         if (
-            error instanceof Error &&
-            (error.name === 'AbortError' ||
-               ('code' in error && error.code === 'ERR_PICKER_CANCELLED'))
-         )
+         if (action === 'share' && error instanceof Error && error.name === 'AbortError') return;
+         if (action === 'folder') {
+            if (error instanceof Error && 'code' in error && error.code === 'ERR_PICKER_CANCELLED')
+               return;
+            setNotice({ text: 'No pudimos guardar la imagen en esa carpeta.', error: true });
             return;
+         }
+         if (action === 'download' && Platform.OS === 'android') {
+            setOfferFolder(true);
+            setNotice({
+               text: 'No pudimos guardar en la galería. Puedes elegir una carpeta.',
+               error: true,
+            });
+            return;
+         }
          setNotice({
             text:
                action === 'download'
@@ -213,7 +254,15 @@ export function StatsShare({
 
    return (
       <Sheet
-         title="Compartir estadísticas"
+         title={title}
+         scrollKey={name}
+         controls={
+            controls && (
+               <View pointerEvents={busy ? 'none' : 'auto'} aria-disabled={busy}>
+                  {controls}
+               </View>
+            )
+         }
          close={() => {
             if (!exporting.current) close();
          }}
@@ -247,6 +296,14 @@ export function StatsShare({
                      />
                   )}
                </View>
+               {photo && offerFolder && (
+                  <Button
+                     title="Guardar en otra carpeta"
+                     variant="quiet"
+                     disabled={busy}
+                     onPress={() => exportImage('folder')}
+                  />
+               )}
                <Notice message={notice} onDismiss={() => setNotice(undefined)} />
             </View>
          }
@@ -270,7 +327,7 @@ export function StatsShare({
                <View style={l.filmStatus}>
                   <View style={l.between}>
                      <T kind="micro" color={ink.ice}>
-                        {snapshot.date
+                        {date
                            .toLocaleDateString('es-MX', {
                               day: 'numeric',
                               month: 'short',
@@ -283,11 +340,10 @@ export function StatsShare({
                      </T>
                   </View>
                   <T kind="sheet" color={ink.white}>
-                     Mi perfil cinéfilo
+                     {heading}
                   </T>
                </View>
-               <StatsGrid stats={snapshot.stats} onReady={settle} />
-               <ActivityChart activity={snapshot.stats.activity} year={snapshot.year} />
+               {children(settle)}
                <FilmEdge color={ink.mist} />
             </View>
          </View>

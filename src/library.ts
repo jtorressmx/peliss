@@ -1,3 +1,4 @@
+import { personalRating } from '@/src/activity';
 import {
    type Catalog,
    catalogs,
@@ -209,7 +210,32 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
    return shelves;
 }
 
-const shelfPageSize = 6;
+/**
+ * Groups ranking candidates by the strongest available personal preference.
+ * @param entries Matching titles in search or recency order.
+ * @returns Nonempty groups with each title assigned once.
+ */
+export function favoriteGroups(entries: Entry[]) {
+   const favorites: Entry[] = [];
+   const rated: Entry[] = [];
+   const pending: Entry[] = [];
+   const unrated: Entry[] = [];
+   for (const entry of entries) {
+      if (entry.favorite) favorites.push(entry);
+      else if (personalRating(entry) !== undefined) rated.push(entry);
+      else if (entry.pending) pending.push(entry);
+      else unrated.push(entry);
+   }
+   rated.sort((a, b) => (personalRating(b) ?? 0) - (personalRating(a) ?? 0));
+   return [
+      { title: 'Favoritas', entries: favorites },
+      { title: 'Mejor calificadas', entries: rated },
+      { title: 'Por ver', entries: pending },
+      { title: 'Sin calificar', entries: unrated },
+   ].filter((group) => group.entries.length > 0);
+}
+
+export const shelfPageSize = 6;
 type ShelfRow =
    | { key: string; kind: 'pending'; title: string; catalog: Catalog; movies: Film[] }
    | { key: string; kind: 'heading'; title: string }

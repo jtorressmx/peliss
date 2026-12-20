@@ -1,6 +1,6 @@
 import { Image, useImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -103,16 +103,19 @@ function ShareArtwork({
  * Tries the original artwork and any previously cached alternatives in order.
  * @param props Image options.
  * @param props.sources Poster or backdrop URLs ordered by preference.
+ * @param props.fallback Content to display when all image sources fail.
  * @param props.blurRadius Optional blur applied to background artwork.
  * @param props.onReady Reports when the image or placeholder displays.
  * @returns A cached image or the library placeholder.
  */
 function Artwork({
    sources,
+   fallback,
    onReady,
    blurRadius,
 }: {
    sources: string[];
+   fallback?: ReactNode;
    onReady?: () => void;
    blurRadius?: number;
 }) {
@@ -122,9 +125,11 @@ function Artwork({
    if (!source) {
       return (
          <View onLayout={onReady} style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
-            <T kind="section" color={ink.white}>
-               P
-            </T>
+            {fallback ?? (
+               <T kind="section" color={ink.white}>
+                  P
+               </T>
+            )}
          </View>
       );
    }
@@ -161,6 +166,7 @@ function Artwork({
  * @param props.borderRadius Corner radius for a fixed-size poster.
  * @param props.hero Whether to use a full-bleed still.
  * @param props.tile Whether to fill a portrait grid cell.
+ * @param props.fallback Content to display when no artwork is available.
  * @param props.blurRadius Optional blur applied to background artwork.
  * @param props.onReady Reports when the artwork or fallback is ready for capture.
  * @returns A poster or backdrop.
@@ -172,6 +178,7 @@ export function Poster({
    borderRadius = l.loadingPoster.borderRadius,
    hero = false,
    tile,
+   fallback,
    blurRadius,
    onReady,
 }: {
@@ -181,6 +188,7 @@ export function Poster({
    borderRadius?: number;
    hero?: boolean;
    tile?: boolean;
+   fallback?: ReactNode;
    blurRadius?: number;
    onReady?: () => void;
 }) {
@@ -212,6 +220,7 @@ export function Poster({
          <Artwork
             key={sources.join('|')}
             sources={sources}
+            fallback={fallback}
             onReady={onReady}
             blurRadius={blurRadius}
          />

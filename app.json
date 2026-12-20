@@ -19,7 +19,7 @@
          "blockedPermissions": [
             "android.permission.RECORD_AUDIO",
             "android.permission.READ_EXTERNAL_STORAGE",
-            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
             "android.permission.SYSTEM_ALERT_WINDOW"
          ]
       },
@@ -58,6 +58,7 @@
          ],
          "expo-secure-store",
          "expo-image",
+         ["expo-media-library", { "granularPermissions": [] }],
          "expo-sharing"
       ]
    }

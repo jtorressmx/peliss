@@ -40,9 +40,11 @@ const icons: Record<IconName, number> = {
    heartFilled: require('@/assets/icons/HeartFilled.svg'),
    heartLight: require('@/assets/icons/Heart.svg'),
    heart: require('@/assets/icons/Heart105.svg'),
+   laurels: require('@/assets/icons/Laurels.svg'),
    library: require('@/assets/icons/Library.svg'),
    libraryOn: require('@/assets/icons/Library107.svg'),
    plus: require('@/assets/icons/Plus.svg'),
+   podium: require('@/assets/icons/Podium.svg'),
    search: require('@/assets/icons/Search.svg'),
    find: require('@/assets/icons/Search101.svg'),
    searchOn: require('@/assets/icons/Search102.svg'),
@@ -90,9 +92,11 @@ export type IconName =
    | 'heartFilled'
    | 'heartLight'
    | 'heart'
+   | 'laurels'
    | 'library'
    | 'libraryOn'
    | 'plus'
+   | 'podium'
    | 'search'
    | 'find'
    | 'searchOn'
@@ -140,6 +144,7 @@ const widths: Partial<Record<IconName, number>> = {
    gold: 12,
    goldEmpty: 12,
    shuffle: 19,
+   podium: 24,
 };
 
 const genreIcons = new Map<string, number>([
@@ -443,7 +448,7 @@ export function Round({
             color={
                active || appearance === 'bare' || appearance === 'translucent'
                   ? ink.white
-                  : name === 'plus'
+                  : name === 'plus' || name === 'podium'
                     ? c.accent
                     : name === 'close'
                       ? c.muted

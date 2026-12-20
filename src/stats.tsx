@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { summarize } from '@/src/activity';
+import { type Stats, summarize } from '@/src/activity';
+import { ImageShare } from '@/src/image-share';
 import { type Film, type Library, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
 import { ActivityChart, StatsGrid } from '@/src/stats-graphics';
-import { StatsShare } from '@/src/stats-share';
 import { layout as l, useColors } from '@/src/theme';
 import { complete } from '@/src/tmdb';
 import { Button, StatusIcon, T } from '@/src/ui';
@@ -22,7 +22,7 @@ export function ViewingStats({ library }: { library: Library }) {
    const { connected, credential, profileHighlights } = s;
    const [details, setDetails] = useState(() => new Map<string, Film>());
    const [selection, setSelection] = useState<string>();
-   const [sharing, setSharing] = useState(false);
+   const [snapshot, setSnapshot] = useState<{ stats: Stats; year?: string }>();
    useEffect(() => {
       if (!connected || !credential) return;
       let active = true;
@@ -85,7 +85,7 @@ export function ViewingStats({ library }: { library: Library }) {
                label="Compartir estadísticas"
                compact
                icon="share"
-               onPress={() => setSharing(true)}
+               onPress={() => setSnapshot({ stats, year })}
             />
          </View>
          <StatsGrid stats={stats} />
@@ -95,7 +95,26 @@ export function ViewingStats({ library }: { library: Library }) {
             year={year}
             onYearChange={setSelection}
          />
-         {sharing && <StatsShare stats={stats} year={year} close={() => setSharing(false)} />}
+         {snapshot && (
+            <ImageShare
+               title="Compartir estadísticas"
+               heading="Mi perfil cinéfilo"
+               filename="estadisticas"
+               assetCount={
+                  snapshot.stats.metrics.length +
+                  snapshot.stats.banners.length +
+                  snapshot.stats.genres.length
+               }
+               close={() => setSnapshot(undefined)}
+            >
+               {(onReady) => (
+                  <>
+                     <StatsGrid stats={snapshot.stats} onReady={onReady} />
+                     <ActivityChart activity={snapshot.stats.activity} year={snapshot.year} />
+                  </>
+               )}
+            </ImageShare>
+         )}
       </View>
    );
 }

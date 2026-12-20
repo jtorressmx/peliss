@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="currentColor">
+  <path id="branch" d="
+    M28 51C10 47 3 31 11 17C5 32 13 45 28 49Z
+    M10 20Q10 13 18 10Q17 17 10 20Z
+    M9 26Q3 22 6 14Q11 19 9 26Z
+    M9 26Q10 19 17 18Q15 24 9 26Z
+    M9 34Q2 31 2 23Q8 26 9 34Z
+    M9 34Q8 27 15 25Q15 31 9 34Z
+    M13 41Q5 40 3 33Q10 34 13 41Z
+    M13 41Q9 35 15 30Q17 37 13 41Z
+    M19 47Q11 49 7 42Q14 41 19 47Z
+    M19 47Q14 42 17 36Q22 41 19 47Z
+    M27 50Q21 56 14 50Q20 47 27 50Z
+    M27 50Q21 48 21 41Q28 44 27 50Z"/>
+  <use href="#branch" transform="translate(64 0) scale(-1 1)"/>
+</svg>
