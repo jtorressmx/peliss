@@ -50,7 +50,7 @@ import {
    useColors,
 } from '@/src/theme';
 import { useRatingSync } from '@/src/tmdb-rating';
-import { Button, Icon, type IconName, preloadWebIcons, T, Tap } from '@/src/ui';
+import { Button, Icon, type IconName, preloadIcons, T, Tap } from '@/src/ui';
 
 const tabs: Record<Tab, [IconName, IconName]> = {
    Explorar: ['search', 'searchOn'],
@@ -219,7 +219,7 @@ function Journal({
    useRatingSync(library, credential, tmdbSync === 'active' && autoRatings, connected);
    const rootTab = connected ? 'Explorar' : 'Biblioteca';
    useEffect(() => {
-      if (Platform.OS === 'web' && connected) void preloadWebIcons();
+      if (Platform.OS !== 'web' || connected) void preloadIcons();
    }, [connected]);
    if (!connected) {
       if (!localTabs.includes(tab)) setTab('Biblioteca');

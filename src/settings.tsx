@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Children, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import TmdbLogo from '@/assets/tmdb.svg';
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
 import {
    disconnectDrive,
@@ -511,12 +511,7 @@ function TmdbAttribution({ inline = false }: { inline?: boolean }) {
    const c = useColors();
    return (
       <View style={inline ? l.row : l.feedback}>
-         <Image
-            source={require('@/assets/tmdb.svg')}
-            accessibilityLabel="The Movie Database"
-            contentFit="contain"
-            style={{ width: 84, height: 12 }}
-         />
+         <TmdbLogo accessibilityLabel="The Movie Database" width={84} height={12} />
          <T kind="small" color={c.muted} style={inline && l.fill}>
             Peliss utiliza la API de TMDB. TMDB no avala ni certifica esta aplicación.
          </T>

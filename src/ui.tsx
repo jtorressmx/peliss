@@ -1,5 +1,5 @@
 import { Image, type ImageRef } from 'expo-image';
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
    Keyboard,
    KeyboardAvoidingView,
@@ -16,120 +16,109 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ArrowIcon from '@/assets/icons/ArrowUpRight.svg';
+import BookmarkIcon from '@/assets/icons/Bookmark.svg';
+import HomeIcon from '@/assets/icons/BookOpen102.svg';
+import CalendarIcon from '@/assets/icons/CalendarDays.svg';
+import SelectedIcon from '@/assets/icons/CategoriaElegida.svg';
+import CheckIcon from '@/assets/icons/Check.svg';
+import BackLightIcon from '@/assets/icons/ChevronLeft.svg';
+import BackIcon from '@/assets/icons/ChevronLeft104.svg';
+import NextIcon from '@/assets/icons/ChevronRight.svg';
+import MoreIcon from '@/assets/icons/ChevronRight111.svg';
+import FilmIcon from '@/assets/icons/Clapperboard.svg';
+import CloudIcon from '@/assets/icons/Cloud.svg';
+import DriveIcon from '@/assets/icons/Cloud114.svg';
+import DataIcon from '@/assets/icons/Database.svg';
+import CatalogIcon from '@/assets/icons/Database113.svg';
+import GenreIcon from '@/assets/icons/Drama.svg';
+import FileDownIcon from '@/assets/icons/FileDown.svg';
+import FileUpIcon from '@/assets/icons/FileUp.svg';
+import GoldIcon from '@/assets/icons/Gold.svg';
+import HeartLightIcon from '@/assets/icons/Heart.svg';
+import HeartIcon from '@/assets/icons/Heart105.svg';
+import HeartFilledIcon from '@/assets/icons/HeartFilled.svg';
+import LaurelsIcon from '@/assets/icons/Laurels.svg';
+import LibraryIcon from '@/assets/icons/Library.svg';
+import PlusIcon from '@/assets/icons/Plus.svg';
+import PodiumIcon from '@/assets/icons/Podium.svg';
+import SearchIcon from '@/assets/icons/Search.svg';
+import FindIcon from '@/assets/icons/Search101.svg';
+import SettingsIcon from '@/assets/icons/Settings.svg';
+import ShareIcon from '@/assets/icons/Share2.svg';
+import ShuffleIcon from '@/assets/icons/Shuffle.svg';
+import SmallEmptyIcon from '@/assets/icons/SmallOutline.svg';
+import ScoreIcon from '@/assets/icons/Star.svg';
+import PersonalIcon from '@/assets/icons/Star105.svg';
+import GoldEmptyIcon from '@/assets/icons/Star106.svg';
+import SmallIcon from '@/assets/icons/Star9106.svg';
+import TimerIcon from '@/assets/icons/Timer.svg';
+import SeriesIcon from '@/assets/icons/TvMinimalPlay.svg';
+import ProfileIcon from '@/assets/icons/UserRound.svg';
+import OfflineIcon from '@/assets/icons/WifiOff.svg';
+import CloseIcon from '@/assets/icons/X.svg';
 import { ink, layout as l, posterIconSize, type, useColors } from '@/src/theme';
 
-const icons: Record<IconName, number> = {
-   arrow: require('@/assets/icons/ArrowUpRight.svg'),
-   bookmark: require('@/assets/icons/Bookmark.svg'),
-   homeOn: require('@/assets/icons/BookOpen.svg'),
-   home: require('@/assets/icons/BookOpen102.svg'),
-   calendar: require('@/assets/icons/CalendarDays.svg'),
-   selected: require('@/assets/icons/CategoriaElegida.svg'),
-   check: require('@/assets/icons/Check.svg'),
-   backLight: require('@/assets/icons/ChevronLeft.svg'),
-   back: require('@/assets/icons/ChevronLeft104.svg'),
-   next: require('@/assets/icons/ChevronRight.svg'),
-   more: require('@/assets/icons/ChevronRight111.svg'),
-   cloud: require('@/assets/icons/Cloud.svg'),
-   drive: require('@/assets/icons/Cloud114.svg'),
-   data: require('@/assets/icons/Database.svg'),
-   catalog: require('@/assets/icons/Database113.svg'),
-   fileDown: require('@/assets/icons/FileDown.svg'),
-   fileUp: require('@/assets/icons/FileUp.svg'),
-   gold: require('@/assets/icons/Gold.svg'),
-   heartFilled: require('@/assets/icons/HeartFilled.svg'),
-   heartLight: require('@/assets/icons/Heart.svg'),
-   heart: require('@/assets/icons/Heart105.svg'),
-   laurels: require('@/assets/icons/Laurels.svg'),
-   library: require('@/assets/icons/Library.svg'),
-   libraryOn: require('@/assets/icons/Library107.svg'),
-   plus: require('@/assets/icons/Plus.svg'),
-   podium: require('@/assets/icons/Podium.svg'),
-   search: require('@/assets/icons/Search.svg'),
-   find: require('@/assets/icons/Search101.svg'),
-   searchOn: require('@/assets/icons/Search102.svg'),
-   share: require('@/assets/icons/Share2.svg'),
-   profile: require('@/assets/icons/UserRound.svg'),
-   profileOn: require('@/assets/icons/UserRoundOn.svg'),
-   settings: require('@/assets/icons/Settings.svg'),
-   film: require('@/assets/icons/Clapperboard.svg'),
+const illustrations: Record<
+   'filmGlass' | 'favoriteGlass' | 'genreGlass' | 'seriesGlass' | 'scoreGlass',
+   number
+> = {
    filmGlass: require('@/assets/icons/ClapperboardGlass.png'),
    favoriteGlass: require('@/assets/icons/genres/Heart.png'),
-   genre: require('@/assets/icons/Drama.svg'),
    genreGlass: require('@/assets/icons/DramaGlass.png'),
-   series: require('@/assets/icons/TvMinimalPlay.svg'),
    seriesGlass: require('@/assets/icons/TvMinimalPlayGlass.png'),
-   timer: require('@/assets/icons/Timer.svg'),
-   shuffle: require('@/assets/icons/Shuffle.svg'),
-   smallEmpty: require('@/assets/icons/SmallOutline.svg'),
-   score: require('@/assets/icons/Star.svg'),
    scoreGlass: require('@/assets/icons/StarGlass.png'),
-   personal: require('@/assets/icons/Star105.svg'),
-   goldEmpty: require('@/assets/icons/Star106.svg'),
-   small: require('@/assets/icons/Star9106.svg'),
-   offline: require('@/assets/icons/WifiOff.svg'),
-   close: require('@/assets/icons/X.svg'),
 };
-export type IconName =
-   | 'arrow'
-   | 'bookmark'
-   | 'homeOn'
-   | 'home'
-   | 'calendar'
-   | 'selected'
-   | 'check'
-   | 'backLight'
-   | 'back'
-   | 'next'
-   | 'more'
-   | 'cloud'
-   | 'drive'
-   | 'data'
-   | 'catalog'
-   | 'fileDown'
-   | 'fileUp'
-   | 'gold'
-   | 'heartFilled'
-   | 'heartLight'
-   | 'heart'
-   | 'laurels'
-   | 'library'
-   | 'libraryOn'
-   | 'plus'
-   | 'podium'
-   | 'search'
-   | 'find'
-   | 'searchOn'
-   | 'share'
-   | 'profile'
-   | 'profileOn'
-   | 'settings'
-   | 'film'
-   | 'filmGlass'
-   | 'favoriteGlass'
-   | 'genre'
-   | 'genreGlass'
-   | 'series'
-   | 'seriesGlass'
-   | 'timer'
-   | 'shuffle'
-   | 'smallEmpty'
-   | 'score'
-   | 'scoreGlass'
-   | 'personal'
-   | 'goldEmpty'
-   | 'small'
-   | 'offline'
-   | 'close';
+const icons = {
+   arrow: ArrowIcon,
+   bookmark: BookmarkIcon,
+   home: HomeIcon,
+   calendar: CalendarIcon,
+   selected: SelectedIcon,
+   check: CheckIcon,
+   backLight: BackLightIcon,
+   back: BackIcon,
+   next: NextIcon,
+   more: MoreIcon,
+   film: FilmIcon,
+   cloud: CloudIcon,
+   drive: DriveIcon,
+   data: DataIcon,
+   catalog: CatalogIcon,
+   genre: GenreIcon,
+   fileDown: FileDownIcon,
+   fileUp: FileUpIcon,
+   gold: GoldIcon,
+   heartLight: HeartLightIcon,
+   heart: HeartIcon,
+   heartFilled: HeartFilledIcon,
+   laurels: LaurelsIcon,
+   library: LibraryIcon,
+   plus: PlusIcon,
+   podium: PodiumIcon,
+   search: SearchIcon,
+   find: FindIcon,
+   settings: SettingsIcon,
+   share: ShareIcon,
+   shuffle: ShuffleIcon,
+   smallEmpty: SmallEmptyIcon,
+   score: ScoreIcon,
+   personal: PersonalIcon,
+   goldEmpty: GoldEmptyIcon,
+   small: SmallIcon,
+   timer: TimerIcon,
+   series: SeriesIcon,
+   profile: ProfileIcon,
+   offline: OfflineIcon,
+   close: CloseIcon,
+   ...illustrations,
+};
+export type IconName = keyof typeof icons;
 const widths: Partial<Record<IconName, number>> = {
    home: 20,
-   homeOn: 20,
    library: 20,
-   libraryOn: 20,
    profile: 20,
-   profileOn: 20,
    search: 20,
-   searchOn: 20,
    data: 20,
    cloud: 20,
    bookmark: 20,
@@ -176,7 +165,7 @@ const genreIcons = new Map<string, number>([
    ['Drama', icons.genreGlass],
    ['Televisión', icons.seriesGlass],
 ]);
-const webIcons = new Map<number, ImageRef>();
+const loadedIcons = new Map<number, ImageRef>();
 const filmPerforations = Array.from({ length: 16 }, (_, index) => index);
 
 /**
@@ -196,14 +185,15 @@ export function FilmEdge({ color }: { color: string }) {
 }
 
 /**
- * Keeps the web preview's local controls available after a disconnect. Takes no inputs.
- * @returns A promise that settles after caching the available symbols.
+ * Preloads local illustrations for subsequent screens. Takes no inputs.
+ * @returns A promise that settles after caching the available illustrations.
  */
-export async function preloadWebIcons() {
-   const sources = Object.values(icons).filter((source) => !webIcons.has(source));
+export async function preloadIcons() {
+   const assets = new Set([...Object.values(illustrations), ...genreIcons.values()]);
+   const sources = [...assets].filter((source) => !loadedIcons.has(source));
    const results = await Promise.allSettled(sources.map((source) => Image.loadAsync(source)));
    results.forEach((result, index) => {
-      if (result.status === 'fulfilled') webIcons.set(sources[index], result.value);
+      if (result.status === 'fulfilled') loadedIcons.set(sources[index], result.value);
    });
 }
 
@@ -217,7 +207,7 @@ export async function preloadWebIcons() {
  * @param props.onReady Optional callback when the icon displays or fails to load.
  * @returns A fixed-size icon.
  */
-export function Icon({
+export const Icon = memo(function Icon({
    name,
    genre,
    color,
@@ -231,20 +221,25 @@ export function Icon({
    onReady?: () => void;
 }) {
    const width = size ?? widths[name] ?? 21;
-   const asset =
-      name === 'genreGlass' && genre ? (genreIcons.get(genre) ?? icons[name]) : icons[name];
-   const source = webIcons.get(asset) ?? asset;
+   const Glyph = icons[name];
+   useEffect(() => {
+      if (typeof Glyph === 'function') onReady?.();
+   }, [Glyph, onReady]);
+   if (typeof Glyph === 'function') {
+      return <Glyph width={width} height={width} color={color} />;
+   }
+   const asset = name === 'genreGlass' && genre ? (genreIcons.get(genre) ?? Glyph) : Glyph;
    return (
       <Image
-         source={source}
+         source={loadedIcons.get(asset) ?? asset}
          tintColor={color}
          style={{ width, height: width }}
-         loading={onReady ? 'eager' : undefined}
+         loading="eager"
          onDisplay={onReady}
          onError={onReady}
       />
    );
-}
+});
 
 /**
  * Places a low-contrast icon behind a statistic.
