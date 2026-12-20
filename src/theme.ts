@@ -12,9 +12,6 @@ export const ink = {
 };
 export const previewWidth = 430;
 export const previewHeight = 860;
-export const previewMinWidth = 320;
-export const previewGutter = 24;
-export const previewMaxZoom = 1.12;
 export const selectionDuration = 180;
 export const statsDuration = 450;
 export const shade = {
