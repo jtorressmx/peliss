@@ -90,21 +90,25 @@ function FilterSheet({
    const [draft, setDraft] = useState(initial);
    const entries = useMemo(() => entriesFor(list), [entriesFor, list]);
    const count = filterTitles(entries, draft).length;
+   const hasFilters = list !== 'Todo' || draft.genres.length > 0 || draft.rating !== 'Todas';
    return (
       <Sheet
          title="Filtros"
          close={close}
          footer={
             <View style={l.row}>
-               <Button
-                  title="Limpiar"
-                  variant="quiet"
-                  onPress={() => {
-                     setList('Todo');
-                     setDraft(defaults);
-                  }}
-                  disabled={list === 'Todo' && !draft.genres.length && draft.rating === 'Todas'}
-               />
+               {hasFilters && (
+                  <View style={l.filterReset}>
+                     <Button
+                        title="Limpiar"
+                        variant="soft"
+                        onPress={() => {
+                           setList('Todo');
+                           setDraft(defaults);
+                        }}
+                     />
+                  </View>
+               )}
                <Button
                   title={count ? 'Ver ' + titleCount(count) : 'Sin resultados'}
                   disabled={!count}
@@ -113,13 +117,17 @@ function FilterSheet({
             </View>
          }
       >
-         <View style={l.group}>
+         <View style={l.filterSections}>
             <View style={l.feedback}>
-               <T kind="item">Lista</T>
-               <Segments options={lists} value={list} onChange={setList} prominent />
+               <T kind="item" accessibilityRole="header">
+                  Lista
+               </T>
+               <Segments options={lists} value={list} onChange={setList} />
             </View>
             <View style={l.feedback}>
-               <T kind="item">Mi calificación</T>
+               <T kind="item" accessibilityRole="header">
+                  Mi calificación
+               </T>
                <Segments
                   options={ratings}
                   value={draft.rating}
@@ -128,7 +136,7 @@ function FilterSheet({
             </View>
             {!!genres.length && (
                <GenreChoices
-                  compact
+                  illustrated
                   genres={genres}
                   value={draft.genres}
                   onChange={(selection) => setDraft({ ...draft, genres: selection })}
@@ -308,6 +316,7 @@ export function LibraryPage({
             </View>
          )}
          <CategoryTags
+            compact
             names={tags}
             removeLabel="Quitar filtro"
             onRemove={(tag) =>

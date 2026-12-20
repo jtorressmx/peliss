@@ -440,32 +440,35 @@ export function Explore() {
  * @param props Genre choices.
  * @param props.genres Available labels.
  * @param props.value Selected labels.
- * @param props.compact Whether to group choices more tightly on a sheet.
+ * @param props.illustrated Whether to use compact chips with the library's genre icons.
  * @param props.onChange Receives the updated selection.
  * @returns A group of genre filters.
  */
 export function GenreChoices({
    genres,
    value,
-   compact,
+   illustrated,
    onChange,
 }: {
    genres: string[];
    value: string[];
-   compact?: boolean;
+   illustrated?: boolean;
    onChange: (selection: string[]) => void;
 }) {
    return (
       <View style={l.feedback}>
-         <T kind="item">Géneros</T>
+         <T kind="item" accessibilityRole="header">
+            Géneros
+         </T>
          <View style={l.wrap}>
             {genres.map((genre) => (
                <Chip
                   key={genre}
                   title={genre}
+                  icon={illustrated ? 'genreGlass' : undefined}
                   active={value.includes(genre)}
-                  compact={compact}
-                  onSurface={compact}
+                  compact={illustrated}
+                  onSurface={illustrated}
                   onPress={() =>
                      onChange(
                         value.includes(genre)

@@ -718,6 +718,7 @@ export function Chip({
 }) {
    const c = useColors();
    const color = active ? c.accent : c.muted;
+   const genre = icon === 'genreGlass';
    return (
       <Tap
          label={label}
@@ -727,11 +728,16 @@ export function Chip({
             l.chip,
             compact && l.chipCompact,
             icon && [l.row, { gap: l.feedback.gap }],
+            genre && l.genreChip,
             { backgroundColor: active ? c.soft : onSurface ? c.bg : c.surface },
          ]}
       >
-         {icon && <Icon name={icon} size={16} color={color} />}
-         <T kind="small" color={color}>
+         {genre ? (
+            <Icon name="genreGlass" genre={title} size={l.genreChipIcon.width} />
+         ) : (
+            icon && <Icon name={icon} size={16} color={color} />
+         )}
+         <T kind="small" color={color} style={{ flexShrink: 1 }}>
             {title}
          </T>
       </Tap>
@@ -744,19 +750,16 @@ export function Chip({
  * @param props.options Available labels.
  * @param props.value Selected label.
  * @param props.onChange Receives the new label.
- * @param props.prominent Whether to emphasize the active selection with solid color.
  * @returns A segmented control.
  */
 export function Segments<S extends string>({
    options,
    value,
    onChange,
-   prominent,
 }: {
    options: readonly S[];
    value: S;
    onChange: (value: S) => void;
-   prominent?: boolean;
 }) {
    const c = useColors();
    return (
@@ -772,15 +775,11 @@ export function Segments<S extends string>({
                   {
                      minHeight: 36,
                      borderRadius: 13,
-                     backgroundColor:
-                        item === value ? (prominent ? c.primary : c.surface) : undefined,
+                     backgroundColor: item === value ? c.surface : undefined,
                   },
                ]}
             >
-               <T
-                  kind="small"
-                  color={item === value ? (prominent ? ink.white : c.accent) : c.muted}
-               >
+               <T kind="small" color={item === value ? c.accent : c.muted} style={l.centerText}>
                   {item}
                </T>
             </Tap>
