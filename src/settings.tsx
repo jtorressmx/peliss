@@ -1,0 +1,485 @@
+import { Image } from 'expo-image';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, TextInput, View } from 'react-native';
+
+import { keyName, sessionKey, writeCredential } from '@/src/credentials';
+import {
+   disconnectDrive,
+   driveAvailable,
+   driveErrorMessage,
+   isDriveLinked,
+   sync,
+} from '@/src/drive';
+import { notify } from '@/src/notice';
+import { useSession } from '@/src/session';
+import { Sheet } from '@/src/sheets';
+import { ViewingStats } from '@/src/stats';
+import { layout as l, useColors } from '@/src/theme';
+import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
+import { tmdbMessages } from '@/src/tmdb-feedback';
+import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
+import { Button, Icon, type IconName, Page, StatusIcon, T, Tap } from '@/src/ui';
+
+/**
+ * Shows a setting or an account feature.
+ * @param props Row options.
+ * @param props.name Optional leading icon.
+ * @param props.label Item title.
+ * @param props.note Optional status.
+ * @param props.action Optional navigation action.
+ * @returns A settings row.
+ */
+function Row({
+   name,
+   label,
+   note,
+   action,
+}: {
+   name?: IconName;
+   label: string;
+   note?: string;
+   action?: () => void;
+}) {
+   const c = useColors();
+   const content = (
+      <View
+         style={[
+            l.row,
+            { minHeight: name ? 68 : l.circle.height, paddingHorizontal: name ? 12 : 0 },
+         ]}
+      >
+         {name && (
+            <View
+               style={[
+                  l.center,
+                  { width: 40, height: 40, backgroundColor: c.subtle, borderRadius: 14 },
+               ]}
+            >
+               <Icon name={name} color={c.muted} />
+            </View>
+         )}
+         <View style={[l.fill, { gap: 3 }]}>
+            <T kind="label">{label}</T>
+            {note && (
+               <T kind="small" color={c.muted}>
+                  {note}
+               </T>
+            )}
+         </View>
+         {action && <Icon name="more" />}
+      </View>
+   );
+   return action ? <Tap onPress={action}>{content}</Tap> : content;
+}
+
+/**
+ * Shows viewing activity and account options. Takes no inputs.
+ * @returns The profile page.
+ */
+export function Profile() {
+   const s = useSession();
+   return (
+      <Page title="Perfil">
+         <ViewingStats library={s.library} />
+         <View style={{ paddingTop: l.pad.paddingHorizontal }}>
+            <T kind="item" style={{ marginBottom: 12 }}>
+               Cuenta y datos
+            </T>
+            <Row
+               name="data"
+               label="Catálogo de TMDB"
+               note={!s.connected ? 'Sin conexión' : undefined}
+               action={() => s.open({ name: 'TMDB' })}
+            />
+            <Row
+               name="library"
+               label="Importar y exportar datos"
+               action={() => s.open({ name: 'Copias' })}
+            />
+            {driveAvailable && (
+               <Row
+                  name="cloud"
+                  label="Google Drive"
+                  note={isDriveLinked() ? 'Vinculado' : 'Sin vincular'}
+                  action={() => s.open({ name: 'Drive' })}
+               />
+            )}
+         </View>
+      </Page>
+   );
+}
+
+/**
+ * Manages access to TMDB and checks the existing key on entry. Takes no inputs.
+ * @returns The connection status and credential management screen.
+ */
+export function Connection() {
+   const s = useSession();
+   const { connected, credential } = s;
+   const c = useColors();
+   const account = useTmdbRating();
+   const [key, setKey] = useState('');
+   const [busy, setBusy] = useState(false);
+   const [manage, setManage] = useState(false);
+   const [formProblem, setFormProblem] = useState<TmdbProblem | 'storage'>();
+   const [attempt, setAttempt] = useState(0);
+   const [check, setCheck] = useState<{
+      credential: string;
+      attempt: number;
+      problem?: TmdbProblem;
+   }>();
+   const change = useRef<{ credential: string; attempt: number } | null>(null);
+   const firstRun = !credential;
+   const current =
+      check?.credential === credential && check.attempt === attempt ? check : undefined;
+   const testing = connected && !current;
+   const problem = connected ? current?.problem : 'offline';
+
+   useEffect(() => {
+      if (!credential || !connected) return;
+      if (change.current?.credential === credential && change.current.attempt === attempt) {
+         change.current = null;
+         return;
+      }
+      let active = true;
+      verify(credential).then(
+         () => {
+            if (active) setCheck({ credential, attempt });
+         },
+         (error: unknown) => {
+            if (active) setCheck({ credential, attempt, problem: tmdbProblem(error, true) });
+         }
+      );
+      return () => {
+         active = false;
+      };
+   }, [attempt, connected, credential]);
+
+   /**
+    * Validates and stores the supplied replacement key. Takes no inputs.
+    * @returns A promise for the requested change.
+    */
+   async function save() {
+      const value = key.trim();
+      if (busy || !value) return;
+      setBusy(true);
+      setFormProblem(undefined);
+      try {
+         await verify(value);
+         try {
+            if (value !== credential) {
+               await writeCredential(keyName, value);
+               try {
+                  await writeCredential(sessionKey, '');
+               } catch (error) {
+                  await writeCredential(keyName, credential);
+                  throw error;
+               }
+               change.current = { credential: value, attempt };
+               s.setCredential(value);
+            }
+         } catch {
+            setFormProblem('storage');
+            return;
+         }
+         setCheck({ credential: value, attempt });
+         setKey('');
+         setManage(false);
+      } catch (error) {
+         setFormProblem(tmdbProblem(error, connected));
+      } finally {
+         setBusy(false);
+      }
+   }
+
+   /**
+    * Removes the saved key and account link. Takes no inputs.
+    * @returns A promise for disconnection.
+    */
+   async function disconnect() {
+      if (busy || account.busy) return;
+      setBusy(true);
+      setFormProblem(undefined);
+      try {
+         await writeCredential(sessionKey, '');
+         await writeCredential(keyName, '');
+         s.setCredential('');
+         s.back();
+      } catch {
+         setFormProblem('storage');
+      } finally {
+         setBusy(false);
+      }
+   }
+
+   const keyForm = (
+      <View style={l.feedback}>
+         <T kind="label">Clave de TMDB</T>
+         <TextInput
+            accessibilityLabel="Clave de TMDB"
+            placeholder={firstRun ? 'Pega tu clave o token' : 'Pega otra clave'}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="go"
+            secureTextEntry
+            value={key}
+            onChangeText={(text) => {
+               setKey(text);
+               setFormProblem(undefined);
+            }}
+            editable={!busy}
+            onSubmitEditing={save}
+            placeholderTextColor={c.muted}
+            style={[l.field, { color: c.text, backgroundColor: c.bg }]}
+         />
+         {formProblem && (
+            <T accessibilityRole="alert" color={c.danger}>
+               {formProblem === 'storage'
+                  ? 'No se pudo actualizar el acceso a TMDB. Inténtalo de nuevo.'
+                  : formProblem === 'key'
+                    ? 'Revisa que hayas copiado la clave o el token completo.'
+                    : tmdbMessages[formProblem].join('. ')}
+            </T>
+         )}
+      </View>
+   );
+
+   if (firstRun) {
+      return (
+         <Page contentStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+            <View style={l.group}>
+               <View style={l.row}>
+                  <Image
+                     source={require('@/assets/mark.png')}
+                     tintColor={c.accent}
+                     style={l.connectionMark}
+                     contentFit="contain"
+                  />
+                  <T kind="section">Peliss</T>
+               </View>
+               <View style={l.feedback}>
+                  <T kind="page" accessibilityRole="header">
+                     Conecta TMDB
+                  </T>
+                  <T color={c.muted}>
+                     Usa tu clave de TMDB para buscar películas y series y llevar tu registro.
+                  </T>
+               </View>
+               <View style={[l.panel, l.group, { backgroundColor: c.surface }]}>
+                  {keyForm}
+                  <Button
+                     title={busy ? 'Comprobando…' : 'Entrar a Peliss'}
+                     disabled={busy || !key.trim()}
+                     onPress={save}
+                  />
+                  <Button
+                     variant="quiet"
+                     icon="arrow"
+                     title="Obtener una clave en TMDB"
+                     onPress={() =>
+                        Linking.openURL('https://www.themoviedb.org/settings/api').catch(() =>
+                           notify('No pudimos abrir TMDB. Inténtalo más tarde.')
+                        )
+                     }
+                  />
+               </View>
+               <Row
+                  name="library"
+                  label="Importar y exportar datos"
+                  action={() => s.open({ name: 'Copias' })}
+               />
+            </View>
+         </Page>
+      );
+   }
+
+   return (
+      <Page title="TMDB" back={s.back}>
+         <View
+            style={[l.center, { paddingVertical: 36, gap: 14 }]}
+            accessibilityLiveRegion="polite"
+         >
+            {testing ? (
+               <View style={l.statusIcon}>
+                  <ActivityIndicator color={c.muted} size="small" />
+               </View>
+            ) : (
+               <StatusIcon
+                  name={
+                     problem
+                        ? problem === 'offline' || problem === 'network'
+                           ? 'offline'
+                           : 'close'
+                        : 'check'
+                  }
+                  prominent
+               />
+            )}
+            <T kind="section" style={{ textAlign: 'center' }}>
+               {testing
+                  ? 'Comprobando conexión…'
+                  : problem
+                    ? tmdbMessages[problem][0]
+                    : 'Catálogo de TMDB disponible'}
+            </T>
+            {problem && (
+               <T color={c.muted} style={{ textAlign: 'center' }}>
+                  {tmdbMessages[problem][1]}
+               </T>
+            )}
+            {problem && problem !== 'offline' && problem !== 'key' && (
+               <Button
+                  title="Reintentar"
+                  variant="soft"
+                  onPress={() => setAttempt((value) => value + 1)}
+               />
+            )}
+         </View>
+         <View style={{ paddingTop: 8, borderTopWidth: 1, borderColor: c.line }}>
+            {!testing &&
+               !problem &&
+               (account.problem ? (
+                  <Row
+                     label="No pudimos comprobar tu cuenta"
+                     note="Reintentar"
+                     action={account.retry}
+                  />
+               ) : account.linked ? (
+                  <Row label="Cuenta de TMDB vinculada" />
+               ) : account.linked !== undefined ? (
+                  <Row
+                     label={
+                        account.busy
+                           ? 'Vinculando cuenta…'
+                           : account.expired
+                             ? 'Volver a vincular mi cuenta'
+                             : 'Vincular mi cuenta'
+                     }
+                     action={account.busy ? undefined : () => account.submit()}
+                  />
+               ) : null)}
+            <Row label="Gestionar clave" action={() => setManage(true)} />
+         </View>
+         <View
+            style={{
+               marginTop: 28,
+               paddingTop: 18,
+               borderTopWidth: 1,
+               borderColor: c.line,
+               gap: 8,
+            }}
+         >
+            <Image
+               source={require('@/assets/tmdb.svg')}
+               accessibilityLabel="The Movie Database"
+               contentFit="contain"
+               style={{ width: 84, height: 12 }}
+            />
+            <T kind="small" color={c.muted}>
+               Peliss utiliza la API de TMDB. TMDB no avala ni certifica esta aplicación.
+            </T>
+         </View>
+         {manage && (
+            <Sheet
+               title="Gestionar clave"
+               close={() => {
+                  if (busy) return;
+                  setKey('');
+                  setFormProblem(undefined);
+                  setManage(false);
+               }}
+            >
+               <View style={{ gap: 10 }}>
+                  {keyForm}
+                  <Button
+                     title={busy ? 'Un momento…' : 'Probar y guardar'}
+                     disabled={busy || !key.trim()}
+                     onPress={save}
+                  />
+                  <Button
+                     title="Desconectar TMDB"
+                     variant="quiet"
+                     danger
+                     disabled={busy || account.busy}
+                     onPress={disconnect}
+                  />
+               </View>
+            </Sheet>
+         )}
+         <TmdbApproval rating={account} />
+      </Page>
+   );
+}
+
+/**
+ * Links Google Drive and synchronizes the library. Takes no inputs.
+ * @returns The linked account and sync controls.
+ */
+export function Drive() {
+   const s = useSession();
+   const c = useColors();
+   const [linked, setLinked] = useState(isDriveLinked);
+   const [busy, setBusy] = useState(false);
+   /**
+    * Updates the linked account and its journal.
+    * @param disconnect Whether to unlink instead of syncing.
+    * @returns A promise for the account operation.
+    */
+   async function manage(disconnect = false) {
+      if (busy) return;
+      setBusy(true);
+      try {
+         if (disconnect) {
+            await disconnectDrive();
+            setLinked(false);
+            return;
+         }
+         const library = await sync(s.library);
+         if (library) {
+            await s.commit(library);
+            setLinked(true);
+            notify('Biblioteca sincronizada');
+         }
+      } catch (error) {
+         notify(
+            disconnect
+               ? 'No pudimos desvincular tu cuenta'
+               : 'No pudimos sincronizar con Google Drive',
+            driveErrorMessage(error)
+         );
+      } finally {
+         setBusy(false);
+      }
+   }
+   return (
+      <Page
+         title="Google Drive"
+         back={s.back}
+         footer={
+            <Button
+               title={busy ? 'Un momento…' : linked ? 'Sincronizar ahora' : 'Vincular Google Drive'}
+               onPress={() => manage()}
+            />
+         }
+      >
+         <View style={[l.panel, { backgroundColor: c.soft, marginVertical: 34, gap: 16 }]}>
+            <View style={l.row}>
+               <Icon name="drive" color={c.accent} />
+               <T kind="small" color={c.accent}>
+                  Estado de la cuenta
+               </T>
+            </View>
+            <T kind="sheet">{linked ? 'Vinculada' : 'Sin vincular'}</T>
+         </View>
+         <T kind="section" style={{ marginBottom: 16 }}>
+            Datos que se sincronizan
+         </T>
+         <Row name="bookmark" label="Listas y favoritas" />
+         <Row name="home" label="Fechas, notas y reseñas" />
+         <Row name="library" label="Categorías personales" />
+         {linked && (
+            <Button variant="quiet" title="Desvincular cuenta" onPress={() => manage(true)} />
+         )}
+      </Page>
+   );
+}

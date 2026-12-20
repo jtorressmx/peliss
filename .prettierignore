@@ -1,0 +1,4 @@
+android/
+.expo/
+package-lock.json
+assets/

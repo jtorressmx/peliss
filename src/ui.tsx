@@ -1,0 +1,591 @@
+import { Image } from 'expo-image';
+import { type ComponentRef, type ReactNode, useRef } from 'react';
+import {
+   Keyboard,
+   KeyboardAvoidingView,
+   Pressable,
+   ScrollView,
+   StyleSheet,
+   Text,
+   View,
+   type TextProps,
+   type StyleProp,
+   type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ink, layout as l, type, useColors } from '@/src/theme';
+
+const icons: Record<string, number> = {
+   arrow: require('@/assets/icons/ArrowUpRight.svg'),
+   bookmark: require('@/assets/icons/Bookmark.svg'),
+   homeOn: require('@/assets/icons/BookOpen.svg'),
+   home: require('@/assets/icons/BookOpen102.svg'),
+   calendar: require('@/assets/icons/CalendarDays.svg'),
+   selected: require('@/assets/icons/CategoriaElegida.svg'),
+   check: require('@/assets/icons/Check.svg'),
+   backLight: require('@/assets/icons/ChevronLeft.svg'),
+   back: require('@/assets/icons/ChevronLeft104.svg'),
+   next: require('@/assets/icons/ChevronRight.svg'),
+   more: require('@/assets/icons/ChevronRight111.svg'),
+   cloud: require('@/assets/icons/Cloud.svg'),
+   drive: require('@/assets/icons/Cloud114.svg'),
+   data: require('@/assets/icons/Database.svg'),
+   catalog: require('@/assets/icons/Database113.svg'),
+   gold: require('@/assets/icons/Gold.svg'),
+   heartFilled: require('@/assets/icons/HeartFilled.svg'),
+   heartLight: require('@/assets/icons/Heart.svg'),
+   heart: require('@/assets/icons/Heart105.svg'),
+   library: require('@/assets/icons/Library.svg'),
+   libraryOn: require('@/assets/icons/Library107.svg'),
+   plus: require('@/assets/icons/Plus.svg'),
+   search: require('@/assets/icons/Search.svg'),
+   find: require('@/assets/icons/Search101.svg'),
+   searchOn: require('@/assets/icons/Search102.svg'),
+   profile: require('@/assets/icons/UserRound.svg'),
+   profileOn: require('@/assets/icons/UserRoundOn.svg'),
+   film: require('@/assets/icons/Clapperboard.svg'),
+   genre: require('@/assets/icons/Drama.svg'),
+   series: require('@/assets/icons/TvMinimalPlay.svg'),
+   timer: require('@/assets/icons/Timer.svg'),
+   shuffle: require('@/assets/icons/Shuffle.svg'),
+   smallEmpty: require('@/assets/icons/SmallOutline.svg'),
+   score: require('@/assets/icons/Star.svg'),
+   personal: require('@/assets/icons/Star105.svg'),
+   goldEmpty: require('@/assets/icons/Star106.svg'),
+   small: require('@/assets/icons/Star9106.svg'),
+   offline: require('@/assets/icons/WifiOff.svg'),
+   close: require('@/assets/icons/X.svg'),
+};
+export type IconName =
+   | 'arrow'
+   | 'bookmark'
+   | 'homeOn'
+   | 'home'
+   | 'calendar'
+   | 'selected'
+   | 'check'
+   | 'backLight'
+   | 'back'
+   | 'next'
+   | 'more'
+   | 'cloud'
+   | 'drive'
+   | 'data'
+   | 'catalog'
+   | 'gold'
+   | 'heartFilled'
+   | 'heartLight'
+   | 'heart'
+   | 'library'
+   | 'libraryOn'
+   | 'plus'
+   | 'search'
+   | 'find'
+   | 'searchOn'
+   | 'profile'
+   | 'profileOn'
+   | 'film'
+   | 'genre'
+   | 'series'
+   | 'timer'
+   | 'shuffle'
+   | 'smallEmpty'
+   | 'score'
+   | 'personal'
+   | 'goldEmpty'
+   | 'small'
+   | 'offline'
+   | 'close';
+const widths: Partial<Record<IconName, number>> = {
+   home: 20,
+   homeOn: 20,
+   library: 20,
+   libraryOn: 20,
+   profile: 20,
+   profileOn: 20,
+   search: 20,
+   searchOn: 20,
+   data: 20,
+   cloud: 20,
+   bookmark: 20,
+   drive: 26,
+   catalog: 22,
+   next: 18,
+   more: 17,
+   personal: 16,
+   score: 16,
+   small: 14,
+   smallEmpty: 14,
+   gold: 12,
+   goldEmpty: 12,
+   shuffle: 19,
+};
+
+/**
+ * Renders an exported symbol.
+ * @param props Icon options.
+ * @param props.name Design symbol.
+ * @param props.color Optional tint.
+ * @param props.size Optional icon size.
+ * @returns A fixed-size icon.
+ */
+export function Icon({ name, color, size }: { name: IconName; color?: string; size?: number }) {
+   const width = size ?? widths[name] ?? 21;
+   return <Image source={icons[name]} tintColor={color} style={{ width, height: width }} />;
+}
+
+/**
+ * Displays an existing score on the ten-point scale.
+ * @param props Score options.
+ * @param props.score The score out of ten.
+ * @returns A compact rating label.
+ */
+export function RatingValue({ score }: { score: number }) {
+   const c = useColors();
+   const value = score.toLocaleString('es-MX', { maximumFractionDigits: 1 });
+   return (
+      <T kind="label" color={c.accent} accessibilityLabel={`${value} de 10`} numberOfLines={1}>
+         {value} / 10
+      </T>
+   );
+}
+
+/**
+ * Applies a typography preset.
+ * @param props Text options.
+ * @param props.kind Typography role.
+ * @param props.color Foreground override.
+ * @param props.style Additional text style.
+ * @param props.children Label content.
+ * @param props.rest Native text options.
+ * @returns A themed label.
+ */
+export function T({
+   kind = 'body',
+   color,
+   style,
+   children,
+   ...rest
+}: TextProps & { kind?: keyof typeof type; color?: string }) {
+   const c = useColors();
+   return (
+      <Text
+         {...rest}
+         style={[type[kind], { color: color ?? c.text, includeFontPadding: false }, style]}
+      >
+         {children}
+      </Text>
+   );
+}
+
+/**
+ * Presents a touch target.
+ * @param props Action properties.
+ * @param props.onPress Handler invoked on activation.
+ * @param props.label Accessible name.
+ * @param props.selected Current selection state.
+ * @param props.disabled Whether activation is unavailable.
+ * @param props.children Action content.
+ * @param props.style Layout overrides.
+ * @returns A button with press feedback.
+ */
+export function Tap({
+   onPress,
+   label,
+   selected,
+   disabled,
+   children,
+   style,
+}: {
+   onPress: () => void;
+   label?: string;
+   selected?: boolean;
+   disabled?: boolean;
+   children?: ReactNode;
+   style?: StyleProp<ViewStyle>;
+}) {
+   return (
+      <Pressable
+         accessibilityRole="button"
+         accessibilityLabel={label}
+         accessibilityState={{ selected, disabled }}
+         disabled={disabled}
+         onPress={onPress}
+         style={({ pressed }) => [
+            style,
+            (pressed || disabled) && { opacity: disabled ? 0.5 : 0.72 },
+         ]}
+      >
+         {children}
+      </Pressable>
+   );
+}
+
+/**
+ * Renders a circular control.
+ * @param props Control settings.
+ * @param props.name Symbol.
+ * @param props.label Accessible action.
+ * @param props.onPress Activated action.
+ * @param props.appearance Background and foreground treatment.
+ * @param props.active Whether the action is selected.
+ * @param props.disabled Whether the action is unavailable.
+ * @returns An icon button.
+ */
+export function Round({
+   name,
+   label,
+   onPress,
+   appearance,
+   active,
+   disabled,
+}: {
+   name: IconName;
+   label: string;
+   onPress: () => void;
+   appearance?: 'translucent' | 'bare' | 'plain';
+   active?: boolean;
+   disabled?: boolean;
+}) {
+   const c = useColors();
+   return (
+      <Tap
+         label={label}
+         onPress={onPress}
+         selected={active}
+         disabled={disabled}
+         style={[
+            l.circle,
+            {
+               backgroundColor:
+                  appearance === 'bare' || appearance === 'plain'
+                     ? 'transparent'
+                     : appearance === 'translucent'
+                       ? ink.scrim
+                       : active
+                         ? c.primary
+                         : name === 'close'
+                           ? c.subtle
+                           : c.surface,
+            },
+         ]}
+      >
+         <Icon
+            name={name}
+            color={
+               active || appearance === 'bare' || appearance === 'translucent'
+                  ? ink.white
+                  : name === 'plus'
+                    ? c.accent
+                    : name === 'close'
+                      ? c.muted
+                      : c.text
+            }
+         />
+      </Tap>
+   );
+}
+
+/**
+ * Shows a call to action.
+ * @param props Button options.
+ * @param props.title Visible action.
+ * @param props.onPress Action to perform.
+ * @param props.variant Button emphasis.
+ * @param props.danger Whether the action removes data.
+ * @param props.icon Optional action symbol.
+ * @param props.disabled Whether activation is unavailable.
+ * @returns A flexible button.
+ */
+export function Button({
+   title,
+   onPress,
+   variant = 'primary',
+   danger,
+   icon,
+   disabled,
+}: {
+   title: string;
+   onPress: () => void;
+   variant?: 'primary' | 'soft' | 'quiet';
+   danger?: boolean;
+   icon?: IconName;
+   disabled?: boolean;
+}) {
+   const c = useColors();
+   const color =
+      variant === 'primary'
+         ? ink.white
+         : danger
+           ? c.danger
+           : variant === 'soft'
+             ? c.accent
+             : c.text;
+   return (
+      <Tap
+         onPress={onPress}
+         disabled={disabled}
+         style={[
+            l.action,
+            icon && l.row,
+            {
+               flexGrow: variant === 'quiet' ? 0 : 1,
+               flexShrink: 1,
+               backgroundColor:
+                  variant === 'primary'
+                     ? danger
+                        ? c.dangerSurface
+                        : c.primary
+                     : variant === 'soft'
+                       ? c.soft
+                       : undefined,
+            },
+         ]}
+      >
+         {icon && <Icon name={icon} size={18} color={color} />}
+         <T kind="label" style={{ flexShrink: 1, textAlign: 'center' }} color={color}>
+            {title}
+         </T>
+      </Tap>
+   );
+}
+
+/**
+ * Marks an empty state or a connection outcome.
+ * @param props Icon options.
+ * @param props.name State symbol.
+ * @param props.prominent Whether the icon introduces the screen.
+ * @returns A centered state icon.
+ */
+export function StatusIcon({ name, prominent }: { name: IconName; prominent?: boolean }) {
+   const c = useColors();
+   return (
+      <View style={l.statusIcon}>
+         <Icon name={name} color={c.muted} size={prominent ? 46 : 34} />
+      </View>
+   );
+}
+
+/**
+ * Renders a filter choice.
+ * @param props Choice settings.
+ * @param props.title Label.
+ * @param props.active Selected state.
+ * @param props.onPress Selection action.
+ * @param props.icon Optional leading symbol.
+ * @param props.compact Whether to reduce horizontal padding.
+ * @param props.label Optional accessible name.
+ * @returns A rounded choice.
+ */
+export function Chip({
+   title,
+   active,
+   onPress,
+   icon,
+   compact,
+   label,
+}: {
+   title: string;
+   active: boolean;
+   onPress: () => void;
+   icon?: IconName;
+   compact?: boolean;
+   label?: string;
+}) {
+   const c = useColors();
+   const color = active ? c.accent : c.muted;
+   return (
+      <Tap
+         label={label}
+         selected={active}
+         onPress={onPress}
+         style={[
+            l.chip,
+            compact && l.chipCompact,
+            icon && [l.row, { gap: l.feedback.gap }],
+            { backgroundColor: active ? c.soft : c.surface },
+         ]}
+      >
+         {icon && <Icon name={icon} size={16} color={color} />}
+         <T kind="small" color={color}>
+            {title}
+         </T>
+      </Tap>
+   );
+}
+
+/**
+ * Renders mutually exclusive options.
+ * @param props Selector settings.
+ * @param props.options Available labels.
+ * @param props.value Selected label.
+ * @param props.onChange Receives the new label.
+ * @returns A segmented control.
+ */
+export function Segments<S extends string>({
+   options,
+   value,
+   onChange,
+}: {
+   options: readonly S[];
+   value: S;
+   onChange: (value: S) => void;
+}) {
+   const c = useColors();
+   return (
+      <View style={[l.row, { backgroundColor: c.subtle, padding: 4, borderRadius: 16, gap: 0 }]}>
+         {options.map((item) => (
+            <Tap
+               key={item}
+               selected={item === value}
+               onPress={() => onChange(item)}
+               style={[
+                  l.fill,
+                  l.center,
+                  {
+                     minHeight: 36,
+                     borderRadius: 13,
+                     backgroundColor: item === value ? c.surface : undefined,
+                  },
+               ]}
+            >
+               <T kind="small" color={item === value ? c.accent : c.muted}>
+                  {item}
+               </T>
+            </Tap>
+         ))}
+      </View>
+   );
+}
+
+/**
+ * Displays text tags with optional removal controls.
+ * @param props Tag options.
+ * @param props.names Labels to display.
+ * @param props.onRemove Receives the selected label and its position.
+ * @param props.removeLabel Prefix for the accessible removal action.
+ * @returns A wrapping group of category tags.
+ */
+export function CategoryTags({
+   names,
+   onRemove,
+   removeLabel = 'Quitar categoría',
+}: {
+   names: string[];
+   onRemove?: (name: string, index: number) => void;
+   removeLabel?: string;
+}) {
+   const c = useColors();
+   if (!names.length) return null;
+   return (
+      <View style={l.wrap}>
+         {names.map((name, index) => {
+            const style = [l.chip, l.chipCompact, { backgroundColor: c.soft }];
+            return onRemove ? (
+               <Tap
+                  key={`${index}-${name}`}
+                  label={`${removeLabel} ${name}`}
+                  style={[...style, l.row, { minHeight: l.circle.height, gap: l.feedback.gap }]}
+                  onPress={() => onRemove(name, index)}
+               >
+                  <T kind="small" color={c.accent} style={{ flexShrink: 1 }}>
+                     {name}
+                  </T>
+                  <Icon name="close" color={c.accent} size={16} />
+               </Tap>
+            ) : (
+               <View key={name} style={style}>
+                  <T kind="small" color={c.accent}>
+                     {name}
+                  </T>
+               </View>
+            );
+         })}
+      </View>
+   );
+}
+
+/**
+ * Arranges a screen and its persistent actions.
+ * @param props Screen settings.
+ * @param props.title Page heading.
+ * @param props.back Optional return action.
+ * @param props.children Scrollable content.
+ * @param props.footer Fixed actions.
+ * @param props.bleed Whether content starts edge to edge.
+ * @param props.endInput Whether the last control is the active text editor.
+ * @param props.contentStyle Additional layout for scrollable content.
+ * @returns The page layout.
+ */
+export function Page({
+   title,
+   back,
+   children,
+   footer,
+   bleed,
+   endInput,
+   contentStyle,
+}: {
+   title?: string;
+   back?: () => void;
+   children: ReactNode;
+   footer?: ReactNode;
+   bleed?: boolean;
+   endInput?: boolean;
+   contentStyle?: StyleProp<ViewStyle>;
+}) {
+   const c = useColors();
+   const safe = useSafeAreaInsets();
+   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+   return (
+      <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
+         <ScrollView
+            ref={scroll}
+            onLayout={() => {
+               if (endInput && Keyboard.isVisible())
+                  scroll.current?.scrollToEnd({ animated: false });
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+               !bleed && l.pad,
+               {
+                  paddingTop: bleed ? 0 : safe.top + (back ? 18 : title ? 29 : 13),
+                  paddingBottom: 24 + (bleed ? safe.bottom : 0),
+               },
+               contentStyle,
+            ]}
+         >
+            {back && <Round name="back" onPress={back} label="Volver" />}
+            {title && (
+               <T
+                  kind="page"
+                  accessibilityRole="header"
+                  style={{ marginTop: back ? 20 : 0, marginBottom: back ? 6 : 22 }}
+               >
+                  {title}
+               </T>
+            )}
+            {children}
+         </ScrollView>
+         {footer && (
+            <View
+               style={[
+                  l.row,
+                  l.pad,
+                  {
+                     backgroundColor: c.surface,
+                     borderTopColor: c.line,
+                     borderTopWidth: StyleSheet.hairlineWidth,
+                     paddingTop: 14,
+                     paddingBottom: safe.bottom + 10,
+                  },
+               ]}
+            >
+               {footer}
+            </View>
+         )}
+      </KeyboardAvoidingView>
+   );
+}

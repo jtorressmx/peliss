@@ -1,0 +1,39 @@
+import { createContext, useContext } from 'react';
+
+import type { Entry, Film, Library } from '@/src/model';
+
+export const lists = ['Vistas', 'Por ver', 'Favoritas'] as const;
+export type List = (typeof lists)[number];
+export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
+export type Route =
+   | { name: 'TMDB' | 'Drive' | 'Copias' }
+   | { name: 'Ficha'; movie: Film; random?: boolean }
+   | { name: 'Diario'; movie: Film; initialRating?: number };
+export interface Session {
+   library: Library;
+   cover: number;
+   credential: string;
+   connected: boolean;
+   list: List;
+   selectList: (list: List) => void;
+   selectTab: (tab: Tab) => void;
+   open: (route: Route) => void;
+   back: () => void;
+   registerBackGuard: (guard: () => boolean) => () => void;
+   commit: (library: Library | ((current: Library) => Library)) => Promise<void>;
+   update: (
+      movie: Film,
+      change: Partial<Pick<Entry, 'favorite' | 'pending' | 'viewing' | 'progress'>>
+   ) => Promise<boolean>;
+   setCredential: (key: string) => void;
+}
+export const Context = createContext<Session | null>(null);
+/**
+ * Accesses the active journal. Takes no inputs.
+ * @returns The current application session.
+ */
+export function useSession() {
+   const session = useContext(Context);
+   if (!session) throw new Error('Missing session');
+   return session;
+}

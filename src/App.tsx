@@ -1,0 +1,382 @@
+import { Manrope_500Medium } from '@expo-google-fonts/manrope/500Medium';
+import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
+import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
+import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
+import { useNetInfo } from '@react-native-community/netinfo';
+import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+   AccessibilityInfo,
+   ActivityIndicator,
+   Animated,
+   Easing,
+   BackHandler,
+   Platform,
+   StatusBar,
+   View,
+} from 'react-native';
+import {
+   initialWindowMetrics,
+   SafeAreaProvider,
+   useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+
+import { Backup } from '@/src/backup';
+import { Explore, Home, LibraryPage } from '@/src/browse';
+import { Diary } from '@/src/diary';
+import { Detail } from '@/src/films';
+import { type Library, libraryKey } from '@/src/model';
+import { notify } from '@/src/notice';
+import { Opening } from '@/src/opening';
+import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
+import { Connection, Drive, Profile } from '@/src/settings';
+import { load, saveLibrary } from '@/src/storage';
+import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
+import { Button, Icon, type IconName, T, Tap } from '@/src/ui';
+
+const tabs: Record<Tab, [IconName, IconName]> = {
+   Portada: ['home', 'homeOn'],
+   Explorar: ['search', 'searchOn'],
+   Biblioteca: ['library', 'libraryOn'],
+   Perfil: ['profile', 'profileOn'],
+};
+const tabNames: Tab[] = ['Portada', 'Explorar', 'Biblioteca', 'Perfil'];
+const webFonts =
+   Platform.OS === 'web'
+      ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
+      : {};
+
+/**
+ * Renders the bottom navigation bar.
+ * @param props Navigation options.
+ * @param props.tab Selected section.
+ * @returns A four-tab bar.
+ */
+function Navigation({ tab }: { tab: Tab }) {
+   const s = useSession();
+   const c = useColors();
+   const safe = useSafeAreaInsets();
+   return (
+      <View
+         style={[
+            l.between,
+            {
+               backgroundColor: c.surface,
+               borderColor: c.line,
+               borderTopWidth: 1,
+               paddingTop: 6,
+               paddingHorizontal: 10,
+               paddingBottom: safe.bottom + 5,
+            },
+         ]}
+      >
+         {tabNames.map((item) => {
+            const active = item === tab;
+            const color = active ? c.accent : c.muted;
+            return (
+               <Tap
+                  key={item}
+                  style={[
+                     l.fill,
+                     l.center,
+                     { gap: 5, minHeight: 54, borderRadius: l.action.borderRadius },
+                  ]}
+                  selected={active}
+                  onPress={() => s.selectTab(item)}
+               >
+                  <View
+                     key={active ? 'active' : 'idle'}
+                     collapsable={false}
+                     style={[
+                        l.center,
+                        {
+                           height: 30,
+                           width: 54,
+                           borderRadius: 15,
+                           overflow: 'hidden',
+                           backgroundColor: active ? c.soft : 'transparent',
+                        },
+                     ]}
+                  >
+                     <Icon name={tabs[item][active ? 1 : 0]} color={color} />
+                  </View>
+                  <T kind="tab" color={color}>
+                     {item === 'Portada' ? 'Inicio' : item}
+                  </T>
+               </Tap>
+            );
+         })}
+      </View>
+   );
+}
+
+/**
+ * Resolves a nested screen.
+ * @param route Active navigation target.
+ * @returns The requested screen.
+ */
+function screen(route: Route) {
+   switch (route.name) {
+      case 'Ficha':
+         return <Detail movie={route.movie} random={route.random} />;
+      case 'Diario':
+         return <Diary movie={route.movie} initialRating={route.initialRating} />;
+      case 'TMDB':
+         return <Connection />;
+      case 'Drive':
+         return <Drive />;
+      case 'Copias':
+         return <Backup />;
+   }
+}
+
+/**
+ * Hosts the journal and navigation stack.
+ * @param props Startup options.
+ * @param props.initial Restored journal and cover index.
+ * @param props.opening Whether the opening animation is visible.
+ * @returns The active app view.
+ */
+function Journal({
+   initial,
+   opening,
+}: {
+   initial: Awaited<ReturnType<typeof load>>;
+   opening: boolean;
+}) {
+   const [library, setLibrary] = useState(initial.library);
+   const latestLibrary = useRef(initial.library);
+   const pendingWrite = useRef(Promise.resolve());
+   const [credential, setCredential] = useState(initial.key);
+   const [list, selectList] = useState<List>('Vistas');
+   const [tab, setTab] = useState<Tab>('Portada');
+   const [stack, setStack] = useState<Route[]>([]);
+   const route = stack.at(-1);
+   const backGuard = useRef<(() => boolean) | null>(null);
+   const [progress] = useState(() => new Animated.Value(1));
+   const reduced = useRef(false);
+   useEffect(() => {
+      AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+         reduced.current = value;
+      });
+      const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
+         reduced.current = value;
+      });
+      return () => sub.remove();
+   }, []);
+   useEffect(() => {
+      if (reduced.current) return;
+      progress.setValue(0);
+      const transition = Animated.timing(progress, {
+         toValue: 1,
+         duration: 185,
+         easing: Easing.out(Easing.cubic),
+         useNativeDriver: true,
+      });
+      transition.start();
+      return () => transition.stop();
+   }, [tab, route, progress, credential]);
+   const motion = {
+      opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
+      transform: [
+         {
+            translateY: progress.interpolate({
+               inputRange: [0, 1],
+               outputRange: [route ? 12 : 5, 0],
+            }),
+         },
+      ],
+   };
+   const net = useNetInfo();
+   const c = useColors();
+   useEffect(() => {
+      const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+         if (stack.length) {
+            if (!backGuard.current?.()) setStack((items) => items.slice(0, -1));
+            return true;
+         }
+         if (tab !== 'Portada') {
+            setTab('Portada');
+            return true;
+         }
+         return false;
+      });
+      return () => listener.remove();
+   }, [stack.length, tab]);
+   /**
+    * Attaches an exit guard for the active screen.
+    * @param guard Returns true when the screen handled the back request.
+    * @returns A function that removes this guard.
+    */
+   const registerBackGuard = useCallback((guard: () => boolean) => {
+      backGuard.current = guard;
+      return () => {
+         if (backGuard.current === guard) backGuard.current = null;
+      };
+   }, []);
+   /**
+    * Replaces the active journal after a successful write.
+    * @param next Updated journal or a function receiving the last committed library.
+    * @returns A promise for the journal update.
+    */
+   function commit(next: Library | ((current: Library) => Library)) {
+      const write = pendingWrite.current.then(async () => {
+         const updated = typeof next === 'function' ? next(latestLibrary.current) : next;
+         await saveLibrary(updated);
+         latestLibrary.current = updated;
+         setLibrary(updated);
+      });
+      pendingWrite.current = write.then(
+         () => undefined,
+         () => undefined
+      );
+      return write;
+   }
+   const session: Session = {
+      library,
+      cover: initial.cover,
+      credential,
+      list,
+      selectList,
+      commit,
+      setCredential,
+      connected: net.isConnected !== false && net.isInternetReachable !== false,
+      selectTab: (next) => {
+         setTab(next);
+         setStack([]);
+      },
+      open: (next) => setStack((items) => [...items, next]),
+      back: () => setStack((items) => items.slice(0, -1)),
+      registerBackGuard,
+      update: async (movie, change) => {
+         const key = libraryKey(movie);
+         try {
+            await commit((current) => ({
+               ...current,
+               [key]: {
+                  ...(current[key] ?? { favorite: false, pending: false }),
+                  ...change,
+                  movie,
+                  updated: Date.now(),
+               },
+            }));
+            return true;
+         } catch {
+            notify('No se pudieron guardar los cambios', 'Vuelve a intentarlo.');
+            return false;
+         }
+      },
+   };
+   return (
+      <Context.Provider value={session}>
+         <StatusBar
+            barStyle={!opening && route?.name === 'Ficha' ? 'light-content' : 'dark-content'}
+         />
+         <View style={[l.fill, { backgroundColor: c.bg }]}>
+            {!credential ? (
+               route?.name === 'Copias' ? (
+                  <Backup />
+               ) : (
+                  <Connection />
+               )
+            ) : (
+               <>
+                  <View style={[l.fill, route && { display: 'none' }]}>
+                     <Animated.View style={[l.fill, motion]}>
+                        {tab === 'Portada' ? (
+                           <Home active={!route} />
+                        ) : tab === 'Explorar' ? (
+                           <Explore />
+                        ) : tab === 'Biblioteca' ? (
+                           <LibraryPage />
+                        ) : (
+                           <Profile />
+                        )}
+                     </Animated.View>
+                     <Navigation tab={tab} />
+                  </View>
+                  {route && (
+                     <Animated.View key={stack.length} style={[l.fill, motion]}>
+                        {screen(route)}
+                     </Animated.View>
+                  )}
+               </>
+            )}
+         </View>
+      </Context.Provider>
+   );
+}
+
+/**
+ * Restores saved content before revealing the first screen. Takes no inputs.
+ * @returns The application root.
+ */
+export default function App() {
+   useFonts(webFonts);
+   const c = useColors();
+   const [initial, setInitial] = useState<Awaited<ReturnType<typeof load>>>();
+   const [failed, setFailed] = useState(false);
+   const [attempt, setAttempt] = useState(0);
+   const [opening, setOpening] = useState(true);
+   const finishOpening = useCallback(() => setOpening(false), []);
+   useEffect(() => {
+      load().then(setInitial, () => setFailed(true));
+   }, [attempt]);
+   return (
+      <SafeAreaProvider
+         initialMetrics={initialWindowMetrics}
+         style={
+            Platform.OS === 'web' ? { backgroundColor: ink.black, alignItems: 'center' } : undefined
+         }
+      >
+         <View
+            onLayout={() => SplashScreen.hide()}
+            style={[
+               l.fill,
+               { backgroundColor: c.bg },
+               Platform.OS === 'web' && {
+                  width: '100%',
+                  maxWidth: previewWidth,
+                  overflow: 'hidden',
+               },
+            ]}
+         >
+            <View
+               style={l.fill}
+               pointerEvents={opening ? 'none' : 'auto'}
+               importantForAccessibility={opening ? 'no-hide-descendants' : 'auto'}
+               aria-hidden={opening}
+            >
+               {!initial && <StatusBar barStyle="dark-content" />}
+               {initial ? (
+                  <Journal initial={initial} opening={opening} />
+               ) : failed ? (
+                  <View style={[l.fill, l.center, l.pad, l.feedback]}>
+                     <T kind="section" accessibilityRole="alert">
+                        No pudimos abrir tu biblioteca.
+                     </T>
+                     <View>
+                        <Button
+                           title="Reintentar"
+                           onPress={() => {
+                              setFailed(false);
+                              setAttempt((n) => n + 1);
+                           }}
+                        />
+                     </View>
+                  </View>
+               ) : (
+                  <View style={[l.fill, l.center, l.pad, l.feedback]}>
+                     <ActivityIndicator color={c.accent} />
+                     <T color={c.muted} accessibilityLiveRegion="polite">
+                        Abriendo tu biblioteca…
+                     </T>
+                  </View>
+               )}
+            </View>
+            {opening && <Opening onFinish={finishOpening} />}
+         </View>
+      </SafeAreaProvider>
+   );
+}

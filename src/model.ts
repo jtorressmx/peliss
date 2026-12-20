@@ -1,0 +1,182 @@
+import { z } from 'zod';
+
+const path = z
+   .string()
+   .regex(/^\/[\w.-]+$/)
+   .optional();
+export const filmSchema = z.object({
+   id: z.number().int().positive(),
+   media: z.literal('tv').optional(),
+   seasons: z
+      .array(
+         z.object({
+            number: z.number().int().positive(),
+            episodes: z.number().int().nonnegative(),
+         })
+      )
+      .optional(),
+   title: z.string(),
+   year: z.string(),
+   genre: z.string(),
+   genres: z.array(z.string()).optional(),
+   language: z.string().optional(),
+   score: z.number(),
+   poster: path,
+   backdrop: path,
+   director: z.string(),
+   cast: z.string(),
+   minutes: z.number(),
+   synopsis: z.string(),
+});
+export type Film = z.infer<typeof filmSchema>;
+export const catalogs = ['Películas', 'Series'] as const;
+export type Catalog = (typeof catalogs)[number];
+
+/**
+ * Identifies a title within the shared library.
+ * @param movie Catalog title.
+ * @returns A legacy movie key or a namespaced series key.
+ */
+export function libraryKey(movie: Film) {
+   return movie.media === 'tv' ? `tv:${movie.id}` : String(movie.id);
+}
+
+export const ratingSchema = z.number().min(0).max(10).multipleOf(0.1);
+const viewingFields = z.object({
+   date: z.iso.date().nullable(),
+   rewatches: z
+      .array(z.iso.date())
+      .default([])
+      .transform((days) => days.sort()),
+   categories: z.array(z.string()),
+   review: z.string(),
+   saved: z.number(),
+});
+const viewingSchema = z.union([
+   viewingFields.extend({ rating: ratingSchema.nullable() }),
+   viewingFields
+      .extend({ ratings: z.array(z.number().int().min(0).max(5)).length(5).nullable() })
+      .transform(({ ratings, ...viewing }) => ({
+         ...viewing,
+         rating: ratings
+            ? (ratings.reduce((sum, value) => sum + value, 0) * 2) / ratings.length
+            : null,
+      })),
+]);
+const entrySchema = z.object({
+   movie: filmSchema,
+   favorite: z.boolean(),
+   pending: z.boolean(),
+   updated: z.number(),
+   viewing: viewingSchema.optional(),
+   progress: z
+      .object({
+         season: z.number().int().positive(),
+         episode: z.number().int().positive(),
+         rating: ratingSchema.nullable(),
+         saved: z.number(),
+      })
+      .optional(),
+});
+export type Entry = z.infer<typeof entrySchema>;
+export type Viewing = NonNullable<Entry['viewing']>;
+export type Progress = NonNullable<Entry['progress']>;
+export const librarySchema = z
+   .record(z.string().regex(/^(?:tv:)?\d+$/), entrySchema)
+   .refine((entries) =>
+      Object.entries(entries).every(
+         ([id, entry]) =>
+            id === libraryKey(entry.movie) &&
+            (entry.movie.media === 'tv' ? !entry.viewing : !entry.progress)
+      )
+   );
+export type Library = z.infer<typeof librarySchema>;
+export const preferencesSchema = z.object({
+   cover: z.number().int().nonnegative(),
+});
+
+/**
+ * Describes a saved stopping point.
+ * @param progress Last watched episode.
+ * @param compact Whether to shorten the season label for narrow rows.
+ * @returns A compact season and episode label.
+ */
+export function progressLabel(progress: Progress, compact = false) {
+   return `${compact ? 'T' : 'Temporada '}${progress.season} · Capítulo ${progress.episode}`;
+}
+
+/**
+ * Formats a local calendar day.
+ * @param day Local date, defaulting to today.
+ * @returns A sortable date key.
+ */
+export function dayKey(day = new Date()) {
+   return [
+      day.getFullYear(),
+      String(day.getMonth() + 1).padStart(2, '0'),
+      String(day.getDate()).padStart(2, '0'),
+   ].join('-');
+}
+
+/**
+ * Gets a recent date.
+ * @param offset Number of days before today.
+ * @returns The local day key.
+ */
+export function recent(offset: number) {
+   const date = new Date();
+   date.setDate(date.getDate() - offset);
+   return dayKey(date);
+}
+
+/**
+ * Describes a viewing date.
+ * @param day Exact day or an unspecified past date.
+ * @returns A Spanish date label.
+ */
+export function dateLabel(day: string | null) {
+   if (!day) return 'Hace mucho';
+   if (day === recent(0)) return 'Hoy';
+   if (day === recent(1)) return 'Ayer';
+   return new Date(day + 'T12:00:00').toLocaleDateString('es-MX', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+   });
+}
+
+/**
+ * Summarizes the watch count and most recent date.
+ * @param viewing Saved movie record.
+ * @returns A compact Spanish history label.
+ */
+export function viewingLabel(viewing: Viewing) {
+   const { date, rewatches } = viewing;
+   if (!rewatches.length) return dateLabel(date);
+   return `${rewatches.length + 1} veces · Última vez: ${dateLabel(rewatches.at(-1) ?? date)}`;
+}
+
+/**
+ * Formats a movie or viewing duration.
+ * @param minutes Known running time in minutes.
+ * @returns Hours and minutes, or an empty label for unknown durations.
+ */
+export function durationLabel(minutes: number) {
+   const hours = Math.floor(minutes / 60);
+   return [hours ? hours + ' h' : '', minutes % 60 ? (minutes % 60) + ' min' : '']
+      .filter(Boolean)
+      .join(' ');
+}
+
+/**
+ * Normalizes text for catalog matching.
+ * @param text Input to compare.
+ * @returns Lowercase text without accents.
+ */
+export function normalize(text: string) {
+   return text
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+}
