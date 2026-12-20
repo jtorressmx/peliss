@@ -239,12 +239,6 @@ export const layout = StyleSheet.create({
    choiceIndex: { minWidth: 32, textAlign: 'center' },
    widgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
    posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
-   movieCard: { padding: 12, borderRadius: 20, gap: 8 },
-   catalogSpacing: { gap: 14 },
-   cardPoster: { width: 86, height: 129 },
-   libraryCard: { padding: 10, borderRadius: 16, gap: 4 },
-   libraryPoster: { width: 46, height: 69, borderRadius: 9 },
-   libraryCardPoster: { width: 68, height: 102, borderRadius: 10 },
    posterMarks: { position: 'absolute', top: 6, left: 6, right: 6, gap: 4, flexWrap: 'wrap' },
    posterMark: {
       backgroundColor: ink.posterScrim,
@@ -254,7 +248,6 @@ export const layout = StyleSheet.create({
       gap: 4,
    },
    favoriteMark: { marginLeft: 'auto' },
-   scoreLabel: { gap: 4 },
    widget: {
       flexGrow: 1,
       flexBasis: '45%',

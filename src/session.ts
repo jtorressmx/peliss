@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 import type { ProfileHighlights } from '@/src/activity';
-import type { Catalog, Display, Entry, Film, Library } from '@/src/model';
+import type { Catalog, Entry, Film, Library } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
 export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas'] as const;
@@ -19,8 +19,6 @@ export interface Session {
    setProfileHighlights: (highlights: ProfileHighlights) => void;
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
-   display: Display;
-   setDisplay: (display: Display) => void;
    cover: number;
    credential: string;
    tmdbSync: TmdbSync;

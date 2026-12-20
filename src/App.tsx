@@ -202,7 +202,6 @@ function Journal({
    const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
       initial.profileHighlights
    );
-   const [display, setDisplay] = useState(initial.display);
    const latestLibrary = useRef(initial.library);
    const pendingWrite = useRef(Promise.resolve());
    const [recentSearches, setRecentSearches] = useState(initial.recentSearches);
@@ -355,8 +354,6 @@ function Journal({
    const session: Session = {
       appearance,
       setAppearance,
-      display,
-      setDisplay,
       library,
       profileHighlights,
       setProfileHighlights,

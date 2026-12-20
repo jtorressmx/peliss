@@ -280,27 +280,19 @@ export function Watermark({
  * Displays an existing score on the ten-point scale.
  * @param props Score options.
  * @param props.score The score out of ten.
- * @param props.appearance Optional star label for a row or poster.
+ * @param props.poster Whether to show the score over a poster.
  * @returns A compact rating label.
  */
-export function RatingValue({
-   score,
-   appearance,
-}: {
-   score: number;
-   appearance?: 'compact' | 'poster';
-}) {
+export function RatingValue({ score, poster }: { score: number; poster?: boolean }) {
    const c = useColors();
    const value = score.toLocaleString('es-MX', { maximumFractionDigits: 1 });
-   if (appearance) {
-      const poster = appearance === 'poster';
-      const color = poster ? ink.white : c.accent;
+   if (poster) {
       return (
-         <View style={[l.row, l.scoreLabel, poster && l.posterMark]}>
-            <Icon name="personal" color={color} />
+         <View style={[l.row, l.posterMark]}>
+            <Icon name="personal" color={ink.white} />
             <T
-               kind={poster ? 'small' : 'label'}
-               color={color}
+               kind="small"
+               color={ink.white}
                accessibilityLabel={`Tu calificación, ${value} de 10`}
             >
                {value}

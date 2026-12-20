@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { type CollectionSection, FilmRow, Hero } from '@/src/films';
+import { type CollectionSection, FilmTile, Hero } from '@/src/films';
 import { type Catalog, catalogs, type Film, gridColumns, libraryKey, normalize } from '@/src/model';
 import { recommendationsFor } from '@/src/recommendations';
 import { useSession } from '@/src/session';
@@ -37,7 +37,7 @@ import {
  * @param props.movie Title to display.
  * @param props.watchWidth Optional poster width for a horizontal watchlist.
  * @param props.onOpen Optional action before opening the title.
- * @returns An interactive title in the selected layout.
+ * @returns An interactive poster tile.
  */
 export const CollectionItem = memo(function CollectionItem({
    section,
@@ -52,11 +52,7 @@ export const CollectionItem = memo(function CollectionItem({
 }) {
    const s = useSession();
    const c = useColors();
-   const mode = watchWidth !== undefined ? 'Cuadrícula' : s.display.mode;
-   const grid = mode === 'Cuadrícula';
-   const card = mode === 'Fichas';
    const library = section === 'Biblioteca';
-   const homeList = section === 'Inicio' && mode === 'Lista';
    const id = libraryKey(movie);
    const entry = s.library[id];
    const viewing = entry?.viewing;
@@ -66,37 +62,23 @@ export const CollectionItem = memo(function CollectionItem({
          style={
             watchWidth !== undefined
                ? { width: watchWidth }
-               : grid
-                 ? {
-                      width: `${100 / gridColumns}%`,
-                      paddingHorizontal: -l.gridRow.marginHorizontal,
-                   }
-                 : card
-                   ? [library ? l.libraryCard : l.movieCard, { backgroundColor: c.surface }]
-                   : l.row
+               : {
+                    width: `${100 / gridColumns}%`,
+                    paddingHorizontal: -l.gridRow.marginHorizontal,
+                 }
          }
       >
          <Tap
-            style={[
-               !grid && !card && l.fill,
-               homeList && [
-                  l.row,
-                  { paddingBottom: l.group.gap, borderBottomWidth: 1, borderColor: c.line },
-               ],
-            ]}
             onPress={() => {
                onOpen?.();
                s.open({ name: 'Ficha', movie });
             }}
          >
-            <View style={homeList && l.fill}>
-               <FilmRow movie={movie} entry={entry} section={section} mode={mode} />
-            </View>
-            {homeList && <Icon name="next" color={c.muted} />}
+            <FilmTile movie={movie} entry={entry} section={section} />
          </Tap>
          {library && (viewing?.rating === null || progress?.rating === null) && (
             <Tap
-               style={[l.center, { minHeight: grid ? l.chip.minHeight : l.circle.height }]}
+               style={[l.center, { minHeight: l.chip.minHeight }]}
                label={`Calificar ${movie.title}`}
                onPress={() =>
                   s.open(
@@ -106,7 +88,7 @@ export const CollectionItem = memo(function CollectionItem({
                   )
                }
             >
-               <T kind={grid ? 'small' : 'label'} color={c.accent}>
+               <T kind="small" color={c.accent}>
                   Calificar
                </T>
             </Tap>
@@ -116,18 +98,15 @@ export const CollectionItem = memo(function CollectionItem({
 });
 
 /**
- * Displays a short catalog collection in the selected layout.
+ * Displays a short catalog collection in a grid.
  * @param props Collection options.
  * @param props.section Catalog providing the titles.
  * @param props.movies Ordered titles.
  * @returns A collection of interactive titles.
  */
 function Collection({ section, movies }: { section: 'Inicio' | 'Explorar'; movies: Film[] }) {
-   const { display } = useSession();
-   const grid = display.mode === 'Cuadrícula';
-   const gap = display.mode === 'Fichas' ? l.panel.padding : l.group.gap;
    return (
-      <View style={grid ? [l.wrap, l.gridRow, { columnGap: 0, rowGap: l.row.gap }] : { gap }}>
+      <View style={[l.wrap, l.gridRow, { columnGap: 0, rowGap: l.row.gap }]}>
          {movies.map((movie) => (
             <CollectionItem key={libraryKey(movie)} movie={movie} section={section} />
          ))}

@@ -20,12 +20,12 @@ import {
    isDriveLinked,
    sync,
 } from '@/src/drive';
-import { type Display, gridColumns, layouts, mergeLibraries } from '@/src/model';
+import { mergeLibraries } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ViewingStats } from '@/src/stats';
-import { saveAutoRatings, saveDisplay, saveTmdbSync } from '@/src/storage';
+import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
 import { appearances, ink, layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
@@ -369,23 +369,12 @@ export function Profile() {
  */
 export function Settings() {
    const s = useSession();
-   const [appearanceSheet, setAppearanceSheet] = useState<'theme' | 'layout'>();
+   const [themeOpen, setThemeOpen] = useState(false);
    return (
       <Page title="Ajustes" back={s.back}>
          <View style={{ gap: l.pad.paddingHorizontal, paddingTop: l.group.gap }}>
             <SettingsGroup title="Apariencia">
-               <Row
-                  inline
-                  label="Tema"
-                  note={s.appearance}
-                  action={() => setAppearanceSheet('theme')}
-               />
-               <Row
-                  inline
-                  label="Distribución de títulos"
-                  note={s.display.mode}
-                  action={() => setAppearanceSheet('layout')}
-               />
+               <Row inline label="Tema" note={s.appearance} action={() => setThemeOpen(true)} />
             </SettingsGroup>
             <SettingsGroup title={s.connected ? 'Datos y sincronización' : 'Datos'}>
                <Row
@@ -418,158 +407,19 @@ export function Settings() {
                )}
             </SettingsGroup>
          </View>
-         {appearanceSheet === 'theme' && (
-            <Sheet title="Tema" close={() => setAppearanceSheet(undefined)}>
+         {themeOpen && (
+            <Sheet title="Tema" close={() => setThemeOpen(false)}>
                <Segments
                   options={appearances}
                   value={s.appearance}
                   onChange={(appearance) => {
                      s.setAppearance(appearance);
-                     setAppearanceSheet(undefined);
+                     setThemeOpen(false);
                   }}
                />
             </Sheet>
          )}
-         {appearanceSheet === 'layout' && (
-            <DisplaySettings close={() => setAppearanceSheet(undefined)} />
-         )}
       </Page>
-   );
-}
-
-/**
- * Previews a title arrangement using placeholder covers and text.
- * @param props Preview options.
- * @param props.mode The title layout to illustrate.
- * @param props.selected Whether the layout is selected.
- * @returns A decorative miniature of the selected arrangement.
- */
-function LayoutPreview({ mode, selected }: { mode: Display['mode']; selected: boolean }) {
-   const c = useColors();
-   const grid = mode === 'Cuadrícula';
-   const card = mode === 'Fichas';
-   const spacing = l.feedback.gap / 2;
-   const items = Array.from({ length: grid ? gridColumns : card ? 1 : 2 }, (_, index) => index);
-   return (
-      <View
-         aria-hidden
-         importantForAccessibility="no-hide-descendants"
-         style={[
-            grid ? l.row : l.center,
-            {
-               width: '100%',
-               minHeight: l.loadingPoster.height,
-               borderRadius: l.action.borderRadius,
-               gap: spacing,
-               padding: l.feedback.gap,
-               backgroundColor: selected ? c.soft : c.bg,
-            },
-         ]}
-      >
-         {items.map((index) => (
-            <View
-               key={index}
-               style={[
-                  grid ? l.fill : [l.row, { width: '100%' }],
-                  card && { backgroundColor: c.surface, borderRadius: spacing, padding: spacing },
-                  { gap: spacing },
-               ]}
-            >
-               <View
-                  style={[
-                     l.posterTile,
-                     {
-                        width: grid ? '100%' : card ? '37%' : l.group.gap,
-                        borderRadius: spacing,
-                        backgroundColor: c.faint,
-                        opacity: 0.55,
-                     },
-                  ]}
-               />
-               <View style={[!grid && l.fill, { gap: spacing, opacity: 0.4 }]}>
-                  <View
-                     style={{ height: spacing, borderRadius: spacing, backgroundColor: c.muted }}
-                  />
-                  <View
-                     style={{
-                        width: '68%',
-                        height: spacing,
-                        borderRadius: spacing,
-                        backgroundColor: c.muted,
-                     }}
-                  />
-               </View>
-            </View>
-         ))}
-      </View>
-   );
-}
-
-/**
- * Edits the layout shared by the title collections.
- * @param props Sheet controls.
- * @param props.close Dismisses the sheet without committing further changes.
- * @returns The layout preferences sheet.
- */
-function DisplaySettings({ close }: { close: () => void }) {
-   const s = useSession();
-   const c = useColors();
-   const [draft, setDraft] = useState(s.display.mode);
-   const [saving, setSaving] = useState(false);
-   /**
-    * Persists and applies the draft. Takes no inputs.
-    * @returns A promise for the local update.
-    */
-   async function save() {
-      if (saving || draft === s.display.mode) return;
-      setSaving(true);
-      try {
-         const display = { mode: draft };
-         await saveDisplay(display);
-         s.setDisplay(display);
-         close();
-      } catch {
-         setSaving(false);
-         notify('No se pudo guardar la vista', 'Vuelve a intentarlo.');
-      }
-   }
-   return (
-      <Sheet
-         title="Distribución de títulos"
-         close={() => {
-            if (!saving) close();
-         }}
-      >
-         <View style={l.group} pointerEvents={saving ? 'none' : 'auto'}>
-            <T color={c.muted}>Se aplica a Inicio, Explorar y Biblioteca.</T>
-            <View style={l.row}>
-               {layouts.map((mode) => (
-                  <Tap
-                     key={mode}
-                     label={mode}
-                     selected={draft === mode}
-                     disabled={saving}
-                     style={[l.fill, l.center, l.feedback]}
-                     onPress={() => setDraft(mode)}
-                  >
-                     <LayoutPreview mode={mode} selected={draft === mode} />
-                     <T
-                        kind="label"
-                        color={draft === mode ? c.accent : c.muted}
-                        style={{ textAlign: 'center' }}
-                     >
-                        {mode}
-                     </T>
-                  </Tap>
-               ))}
-            </View>
-            <Button
-               title={saving ? 'Guardando…' : 'Guardar cambios'}
-               disabled={saving || draft === s.display.mode}
-               onPress={save}
-            />
-         </View>
-      </Sheet>
    );
 }
 

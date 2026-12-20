@@ -3,13 +3,7 @@ import { z } from 'zod';
 
 import type { ProfileHighlights } from '@/src/activity';
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
-import {
-   type Display,
-   displaySchema,
-   type Library,
-   librarySchema,
-   preferencesSchema,
-} from '@/src/model';
+import { type Library, librarySchema, preferencesSchema } from '@/src/model';
 import type { TmdbSync } from '@/src/session';
 import { type AppearancePreference, appearances } from '@/src/theme';
 
@@ -87,7 +81,6 @@ export async function load() {
       session,
       paused,
       automatic,
-      display,
       recentSearches,
       appearance,
       film,
@@ -101,7 +94,6 @@ export async function load() {
       readCredential(sessionKey),
       AsyncStorage.getItem('tmdbSyncPaused'),
       AsyncStorage.getItem('tmdbAutoRatings'),
-      AsyncStorage.getItem('display'),
       loadRecentLibrarySearches(),
       AsyncStorage.getItem(appearanceKey),
       AsyncStorage.getItem('profileFavoriteFilm'),
@@ -120,7 +112,6 @@ export async function load() {
       !key || !session ? 'unlinked' : paused === 'true' ? 'paused' : 'active';
    return {
       appearance: appearanceSchema.safeParse(appearance).data ?? 'Sistema',
-      display: displaySchema.parse(display ? JSON.parse(display) : {}),
       cover,
       profileHighlights: { movieTier, seriesTier: rankedSeries },
       library,
@@ -147,15 +138,6 @@ export function saveAppearance(appearance: AppearancePreference) {
  */
 export function saveRecentLibrarySearches(searches: string[]) {
    return AsyncStorage.setItem(recentLibrarySearchesKey, JSON.stringify(searches));
-}
-
-/**
- * Stores the local title layout preference.
- * @param display Selected layout.
- * @returns A promise for the preference write.
- */
-export function saveDisplay(display: Display) {
-   return AsyncStorage.setItem('display', JSON.stringify(display));
 }
 
 /**

@@ -3,6 +3,7 @@ import {
    catalogs,
    type Entry,
    type Film,
+   gridColumns,
    type Library,
    normalize,
 } from '@/src/model';
@@ -218,11 +219,10 @@ type ShelfRow =
 /**
  * Builds independently paged rows for a virtualized library.
  * @param shelves Ordered groups of library titles.
- * @param columns Number of titles per row.
  * @param limits Visible title counts keyed by shelf.
- * @returns The ordered rows for the current layout.
+ * @returns The ordered rows for the grid.
  */
-export function shelfRows(shelves: Shelf[], columns: number, limits: ReadonlyMap<string, number>) {
+export function shelfRows(shelves: Shelf[], limits: ReadonlyMap<string, number>) {
    const rows: ShelfRow[] = [];
    for (const { title, pending, movies, viewedFilms } of shelves) {
       if (pending) {
@@ -230,13 +230,13 @@ export function shelfRows(shelves: Shelf[], columns: number, limits: ReadonlyMap
          continue;
       }
       rows.push({ key: title, kind: 'heading', title });
-      const initial = shelfPageSize + (viewedFilms ? 2 * columns : 0);
+      const initial = shelfPageSize + (viewedFilms ? 2 * gridColumns : 0);
       const limit = Math.min(limits.get(title) ?? initial, movies.length);
-      for (let i = 0; i < limit; i += columns) {
+      for (let i = 0; i < limit; i += gridColumns) {
          rows.push({
             key: title + i,
             kind: 'titles',
-            movies: movies.slice(i, Math.min(i + columns, limit)),
+            movies: movies.slice(i, Math.min(i + gridColumns, limit)),
          });
       }
       if (limit < movies.length)

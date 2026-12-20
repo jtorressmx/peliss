@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { personalRating } from '@/src/activity';
 import { androidPreviewEnabled } from '@/src/android-preview';
 import {
-   type Display,
    durationLabel,
    type Entry,
    type Film,
@@ -254,44 +253,32 @@ export type CollectionSection = 'Inicio' | 'Explorar' | 'Biblioteca';
 
 /**
  * Shows a title with catalog details or library indicators.
- * @param props Row options.
+ * @param props Tile options.
  * @param props.movie Selected movie.
  * @param props.entry Saved journal record, when available.
- * @param props.section Collection determining the metadata and density.
- * @param props.mode Layout used by the parent collection.
- * @returns A film summary.
+ * @param props.section Collection determining the metadata.
+ * @returns A film summary in a poster tile.
  */
-export function FilmRow({
+export function FilmTile({
    movie,
    entry,
    section,
-   mode,
 }: {
    movie: Film;
    entry?: Entry;
    section: CollectionSection;
-   mode: Display['mode'];
 }) {
    const c = useColors();
-   const grid = mode === 'Cuadrícula';
-   const card = mode === 'Fichas';
    const library = section === 'Biblioteca';
    const viewed = Boolean(entry?.viewing || entry?.progress);
    const score = library && entry ? personalRating(entry) : undefined;
-   const size = library
-      ? card
-         ? l.libraryCardPoster
-         : l.libraryPoster
-      : card
-        ? l.cardPoster
-        : l.loadingPoster;
    return (
-      <View style={grid ? l.filmStatus : [l.row, !library && l.catalogSpacing]}>
+      <View style={l.filmStatus}>
          <View>
-            <Poster movie={movie} tile={grid} {...size} />
-            {library && (entry?.favorite || (grid && score !== undefined)) && (
+            <Poster movie={movie} tile />
+            {library && (entry?.favorite || score !== undefined) && (
                <View style={[l.row, l.posterMarks]}>
-                  {grid && score !== undefined && <RatingValue score={score} appearance="poster" />}
+                  {score !== undefined && <RatingValue score={score} poster />}
                   {entry?.favorite && (
                      <View
                         style={[l.center, l.posterMark, l.favoriteMark]}
@@ -304,8 +291,8 @@ export function FilmRow({
                </View>
             )}
          </View>
-         <View style={[!grid && l.fill, l.filmStatus]}>
-            <T kind={grid ? 'label' : 'item'} numberOfLines={2}>
+         <View style={l.filmStatus}>
+            <T kind="label" numberOfLines={2}>
                {movie.title}
             </T>
             {!library && (
@@ -317,11 +304,6 @@ export function FilmRow({
                   ]
                      .filter(Boolean)
                      .join(' · ')}
-               </T>
-            )}
-            {!library && card && !!movie.synopsis && (
-               <T kind="small" color={c.muted} numberOfLines={3}>
-                  {movie.synopsis}
                </T>
             )}
             {!library && (viewed || entry?.pending) && (
@@ -337,11 +319,7 @@ export function FilmRow({
                </View>
             )}
          </View>
-         {!grid && score !== undefined ? (
-            <RatingValue score={score} appearance="compact" />
-         ) : section === 'Explorar' && movie.score > 0 ? (
-            <Badge value={movie.score} plain />
-         ) : null}
+         {section === 'Explorar' && movie.score > 0 && <Badge value={movie.score} plain />}
       </View>
    );
 }

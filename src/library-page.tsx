@@ -260,7 +260,6 @@ export function LibraryPage({
       setFilters(defaults);
    }
 
-   const grid = s.display.mode === 'Cuadrícula';
    const results = useRef<FlatList<Entry>>(null);
    useLayoutEffect(() => {
       results.current?.scrollToOffset({ offset: 0, animated: false });
@@ -367,11 +366,10 @@ export function LibraryPage({
                />
             ) : (
                <FlatList
-                  key={s.display.mode}
                   ref={results}
                   data={matches}
-                  numColumns={grid ? gridColumns : 1}
-                  columnWrapperStyle={grid ? l.gridRow : undefined}
+                  numColumns={gridColumns}
+                  columnWrapperStyle={l.gridRow}
                   contentContainerStyle={[l.pad, l.libraryResults]}
                   keyboardShouldPersistTaps="handled"
                   keyboardDismissMode="on-drag"

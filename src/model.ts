@@ -108,16 +108,7 @@ export function mergeLibraries(current: Library, incoming: Library): Library {
    return merged;
 }
 
-export const layouts = ['Lista', 'Cuadrícula', 'Fichas'] as const;
 export const gridColumns = 3;
-const presentation = z.enum(layouts).optional();
-export const displaySchema = z
-   .object({
-      mode: presentation,
-      Biblioteca: presentation,
-   })
-   .transform(({ mode, Biblioteca }) => ({ mode: mode ?? Biblioteca ?? 'Lista' }));
-export type Display = z.infer<typeof displaySchema>;
 export const preferencesSchema = z.object({
    cover: z.number().int().nonnegative(),
 });

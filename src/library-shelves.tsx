@@ -3,7 +3,7 @@ import { FlatList, Platform, View } from 'react-native';
 
 import { CollectionItem } from '@/src/browse';
 import { libraryShelves, shelfRows } from '@/src/library';
-import { type Catalog, type Entry, type Film, gridColumns, libraryKey } from '@/src/model';
+import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
 import { layout as l, useColors } from '@/src/theme';
 import { Button, Round, T } from '@/src/ui';
@@ -86,12 +86,10 @@ export function LibraryShelves({
    media?: Catalog;
    controls: ReactElement;
 }) {
-   const { display } = useSession();
    const c = useColors();
-   const columns = display.mode === 'Cuadrícula' ? gridColumns : 1;
    const [limits, setLimits] = useState(new Map<string, number>());
    const shelves = useMemo(() => libraryShelves(entries, media), [entries, media]);
-   const rows = useMemo(() => shelfRows(shelves, columns, limits), [shelves, columns, limits]);
+   const rows = useMemo(() => shelfRows(shelves, limits), [shelves, limits]);
    return (
       <FlatList
          data={rows}
@@ -118,7 +116,7 @@ export function LibraryShelves({
                   );
                case 'titles':
                   return (
-                     <View style={columns > 1 && [l.libraryRow, l.gridRow]}>
+                     <View style={[l.libraryRow, l.gridRow]}>
                         {item.movies.map((movie) => (
                            <CollectionItem
                               section="Biblioteca"
