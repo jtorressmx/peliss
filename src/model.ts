@@ -16,6 +16,7 @@ export const filmSchema = z.object({
       )
       .optional(),
    title: z.string(),
+   originalTitle: z.string().optional(),
    year: z.string(),
    genre: z.string(),
    genres: z.array(z.string()).optional(),

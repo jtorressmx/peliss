@@ -7,15 +7,10 @@ import { personalRating, type ProfileHighlights } from '@/src/activity';
 import { OrderList } from '@/src/favorite-order';
 import { Poster } from '@/src/films';
 import { ImageShare } from '@/src/image-share';
-import {
-   favoriteGroups,
-   indexLibrary,
-   searchLibrary,
-   searchPhrase,
-   shelfPageSize,
-} from '@/src/library';
+import { favoriteGroups, indexLibrary, searchLibrary, shelfPageSize } from '@/src/library';
 import { type Catalog, catalogs, type Entry, gridColumns, libraryKey } from '@/src/model';
 import { notify } from '@/src/notice';
+import { searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { saveTier } from '@/src/storage';
@@ -135,7 +130,7 @@ function PickPoster({
             </View>
             {score !== undefined && (
                <View style={l.favoriteScore}>
-                  <RatingValue score={score} poster />
+                  <RatingValue score={score} poster="personal" />
                </View>
             )}
          </View>

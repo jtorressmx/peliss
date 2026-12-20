@@ -1,11 +1,11 @@
 import { type ReactElement, useMemo, useState } from 'react';
 import { FlatList, Platform, View } from 'react-native';
 
-import { CollectionItem } from '@/src/browse';
+import { CollectionItem, ShelfHeading, ShelfSeparator } from '@/src/collection';
 import { libraryShelves, shelfRows } from '@/src/library';
 import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
-import { layout as l, useColors } from '@/src/theme';
+import { layout as l } from '@/src/theme';
 import { Button, Round, T } from '@/src/ui';
 
 /**
@@ -86,7 +86,6 @@ export function LibraryShelves({
    media?: Catalog;
    controls: ReactElement;
 }) {
-   const c = useColors();
    const [limits, setLimits] = useState(new Map<string, number>());
    const shelves = useMemo(() => libraryShelves(entries, media), [entries, media]);
    const rows = useMemo(() => shelfRows(shelves, limits), [shelves, limits]);
@@ -106,14 +105,7 @@ export function LibraryShelves({
                      <Watchlist title={item.title} catalog={item.catalog} movies={item.movies} />
                   );
                case 'heading':
-                  return (
-                     <View style={[l.row, l.shelfHeading]}>
-                        <T kind="section" accessibilityRole="header">
-                           {item.title}
-                        </T>
-                        <View style={[l.shelfRule, { backgroundColor: c.line }]} />
-                     </View>
-                  );
+                  return <ShelfHeading title={item.title} />;
                case 'titles':
                   return (
                      <View style={[l.libraryRow, l.gridRow]}>
@@ -146,12 +138,4 @@ export function LibraryShelves({
          }}
       />
    );
-}
-
-/**
- * Separates consecutive library rows. Takes no inputs.
- * @returns The space between rows.
- */
-export function ShelfSeparator() {
-   return <View style={l.librarySeparator} />;
 }

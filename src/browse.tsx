@@ -1,101 +1,33 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, View } from 'react-native';
 
-import { type CollectionSection, FilmTile, Hero } from '@/src/films';
-import { type Catalog, catalogs, type Film, gridColumns, libraryKey, normalize } from '@/src/model';
+import {
+   CatalogControls,
+   CollectionGrid,
+   CollectionItem,
+   CollectionPreview,
+   GenreChoices,
+   ShelfHeading,
+   titleCount,
+} from '@/src/collection';
+import { Hero } from '@/src/films';
+import { indexLibrary, searchLibrary } from '@/src/library';
+import { type Catalog, catalogs, type Film, libraryKey } from '@/src/model';
 import { recommendationsFor } from '@/src/recommendations';
+import { rankTitles, searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
 import {
-   cachedMovies,
+   allGenres,
    catalogGenres,
    defaultCatalogFilters,
-   findMovies,
    matchesCatalogFilters,
    type TmdbProblem,
-   tmdbProblem,
 } from '@/src/tmdb';
 import { TmdbFeedback, TmdbLoading } from '@/src/tmdb-feedback';
-import {
-   Button,
-   CategoryTags,
-   Chip,
-   Icon,
-   Page,
-   Round,
-   SearchField,
-   Segments,
-   T,
-   Tap,
-} from '@/src/ui';
-
-/**
- * Displays one title and its available actions.
- * @param props Collection item options.
- * @param props.section Section providing the title and actions.
- * @param props.movie Title to display.
- * @param props.watchWidth Optional poster width for a horizontal watchlist.
- * @param props.onOpen Optional action before opening the title.
- * @returns An interactive poster tile.
- */
-export const CollectionItem = memo(function CollectionItem({
-   section,
-   movie,
-   watchWidth,
-   onOpen,
-}: {
-   section: CollectionSection;
-   movie: Film;
-   watchWidth?: number;
-   onOpen?: () => void;
-}) {
-   const s = useSession();
-   const c = useColors();
-   const library = section === 'Biblioteca';
-   const id = libraryKey(movie);
-   const entry = s.library[id];
-   const viewing = entry?.viewing;
-   const progress = entry?.progress;
-   return (
-      <View
-         style={
-            watchWidth !== undefined
-               ? { width: watchWidth }
-               : {
-                    width: `${100 / gridColumns}%`,
-                    paddingHorizontal: -l.gridRow.marginHorizontal,
-                 }
-         }
-      >
-         <Tap
-            onPress={() => {
-               onOpen?.();
-               s.open({ name: 'Ficha', movie });
-            }}
-         >
-            <FilmTile movie={movie} entry={entry} section={section} />
-         </Tap>
-         {library && (viewing?.rating === null || progress?.rating === null) && (
-            <Tap
-               style={[l.center, { minHeight: l.chip.minHeight }]}
-               label={`Calificar ${movie.title}`}
-               onPress={() =>
-                  s.open(
-                     progress
-                        ? { name: 'Ficha', movie, editProgress: true }
-                        : { name: 'Diario', movie }
-                  )
-               }
-            >
-               <T kind="small" color={c.accent}>
-                  Calificar
-               </T>
-            </Tap>
-         )}
-      </View>
-   );
-});
+import { Button, CategoryTags, Icon, Page, Round, SearchField, T, Tap } from '@/src/ui';
+import { useCatalog } from '@/src/use-catalog';
 
 /**
  * Displays a short catalog collection in a grid.
@@ -115,76 +47,6 @@ function Collection({ section, movies }: { section: 'Inicio' | 'Explorar'; movie
 }
 
 /**
- * Loads a catalog query and keeps its last results available during retry.
- * @param term Search phrase.
- * @param filters Active genre filters.
- * @param delay Delay before sending a request, in milliseconds.
- * @param catalog Selected media catalog.
- * @returns Results, request status and retry controls.
- */
-function useCatalog(
-   term: string,
-   filters: string[],
-   delay: number,
-   catalog: Catalog = 'Películas'
-) {
-   const { credential, connected } = useSession();
-   const [attempt, setAttempt] = useState(0);
-   const refreshQuery = useRef<string | null>(null);
-   const [result, setResult] = useState<{
-      query: string;
-      attempt: number;
-      movies: Film[];
-      problem?: TmdbProblem;
-   }>();
-   const query = JSON.stringify([credential, term, filters, catalog]);
-   const current = result?.query === query ? result : undefined;
-   const cached = useMemo(
-      () => cachedMovies(credential, term, filters, catalog),
-      [credential, term, filters, catalog]
-   );
-   useEffect(() => {
-      if (!credential || !connected) return;
-      let active = true;
-      const timer = setTimeout(() => {
-         const refresh = refreshQuery.current === query;
-         refreshQuery.current = null;
-         findMovies(credential, term, filters, catalog, refresh).then(
-            (movies) => {
-               if (active) setResult({ query, attempt, movies });
-            },
-            (error: unknown) => {
-               if (active) {
-                  setResult((previous) => ({
-                     query,
-                     attempt,
-                     movies: previous?.query === query ? previous.movies : (cached ?? []),
-                     problem: tmdbProblem(error, true),
-                  }));
-               }
-            }
-         );
-      }, delay);
-      return () => {
-         active = false;
-         clearTimeout(timer);
-      };
-   }, [credential, connected, term, filters, delay, query, attempt, cached, catalog]);
-   const loading = !!credential && connected && current?.attempt !== attempt;
-   const problem = loading ? undefined : current?.problem;
-   return {
-      movies: current?.movies ?? cached ?? [],
-      loading,
-      problem,
-      attempt,
-      retry: () => {
-         refreshQuery.current = query;
-         setAttempt((n) => n + 1);
-      },
-   };
-}
-
-/**
  * Presents the cover and personalized suggestions.
  * @param props Home options.
  * @param props.active Whether the home screen is visible.
@@ -195,7 +57,7 @@ export function Home({ active }: { active: boolean }) {
    const s = useSession();
    const { connected, credential, library } = s;
    const syncEnabled = s.tmdbSync === 'active';
-   const feed = useCatalog('', defaultCatalogFilters, 0);
+   const feed = useCatalog('', defaultCatalogFilters, 'Películas', false);
    const catalog = feed.movies;
    const hasCatalog = catalog.length > 0;
    const [recommended, setRecommended] = useState<{
@@ -320,6 +182,110 @@ export function Home({ active }: { active: boolean }) {
 }
 
 /**
+ * Edits the genre selection without changing the active results.
+ * @param props Filter sheet options.
+ * @param props.catalog Optional media restriction.
+ * @param props.initial Applied genres.
+ * @param props.close Dismisses pending changes.
+ * @param props.apply Receives the confirmed genre selection.
+ * @returns A scrollable selection sheet.
+ */
+function ExploreFilters({
+   catalog,
+   initial,
+   close,
+   apply,
+}: {
+   catalog?: Catalog;
+   initial: string[];
+   close: () => void;
+   apply: (genres: string[]) => void;
+}) {
+   const [draft, setDraft] = useState(initial);
+   return (
+      <Sheet
+         title="Filtros"
+         close={close}
+         footer={
+            <View style={l.row}>
+               {!!draft.length && (
+                  <View style={l.filterReset}>
+                     <Button
+                        title="Limpiar"
+                        variant="soft"
+                        onPress={() => setDraft(defaultCatalogFilters)}
+                     />
+                  </View>
+               )}
+               <Button title="Ver resultados" onPress={() => apply(draft)} />
+            </View>
+         }
+      >
+         <GenreChoices
+            genres={catalog ? catalogGenres[catalog] : allGenres}
+            value={draft}
+            onChange={setDraft}
+         />
+      </Sheet>
+   );
+}
+
+/**
+ * Displays pagination and recovery controls below the current results.
+ * @param props Page controls.
+ * @param props.empty Whether the loaded pages have no matching titles.
+ * @param props.loading Whether another page is being requested.
+ * @param props.problem Failure of the most recent page request.
+ * @param props.load Requests the next page.
+ * @returns The grid footer.
+ */
+function MoreResults({
+   empty,
+   loading,
+   problem,
+   load,
+}: {
+   empty: boolean;
+   loading?: boolean;
+   problem?: TmdbProblem;
+   load: () => void;
+}) {
+   const c = useColors();
+   const s = useSession();
+   return (
+      <View style={l.libraryTools}>
+         {problem ? (
+            <TmdbFeedback
+               problem={problem}
+               search="page"
+               retry={problem !== 'key' ? load : undefined}
+               settings={problem === 'limit' ? undefined : () => s.open({ name: 'TMDB' })}
+            />
+         ) : loading ? (
+            <TmdbLoading
+               label="Cargando más títulos…"
+               slowLabel="La siguiente página está tardando más de lo habitual…"
+            />
+         ) : (
+            <View style={[l.moreTitles, l.feedback]}>
+               {empty && (
+                  <T
+                     kind="label"
+                     color={c.muted}
+                     style={l.centerText}
+                     accessibilityLiveRegion="polite"
+                  >
+                     No hay coincidencias en los títulos cargados.
+                  </T>
+               )}
+               <Button compact variant="soft" title="Ver más" onPress={load} />
+            </View>
+         )}
+      </View>
+   );
+}
+
+/**
  * Searches local and connected film and series catalogs. Takes no inputs.
  * @returns The discovery screen.
  */
@@ -327,158 +293,213 @@ export function Explore() {
    const c = useColors();
    const s = useSession();
    const [query, setQuery] = useState('');
-   const [catalog, setCatalog] = useState<Catalog>('Películas');
-   const tv = catalog === 'Series';
-   const searchLabel = tv ? 'Buscar series' : 'Buscar películas';
+   const [catalog, setCatalog] = useState<Catalog>();
    const [selection, setSelection] = useState(defaultCatalogFilters);
-   const [draft, setDraft] = useState<string[] | null>(null);
-   const term = query.trim();
-   const feed = useCatalog(term, selection, term ? 450 : selection.length ? 260 : 0, catalog);
-   const local = Object.values(s.library)
-      .map(({ movie }) => movie)
-      .filter(
-         (movie) =>
-            (movie.media === 'tv') === tv &&
-            matchesCatalogFilters(movie, selection) &&
-            normalize(movie.title).includes(normalize(term))
-      );
-   const matches = new Map(feed.movies.map((movie) => [movie.id, movie]));
-   if (term || feed.problem) {
-      for (const movie of local) if (!matches.has(movie.id)) matches.set(movie.id, movie);
+   const [filtering, setFiltering] = useState(false);
+   const term = query.trim().replace(/\s+/g, ' ');
+   const feed = useCatalog(term, selection, catalog);
+   const index = useMemo(() => indexLibrary(s.library), [s.library]);
+   const local = useMemo(() => {
+      if (!term && !feed.problem) return [];
+      const phrase = searchPhrase(term);
+      if (term && !phrase) return [];
+      return searchLibrary(index.titles, phrase, 'Todo', catalog)
+         .map(({ movie }) => movie)
+         .filter((movie) => matchesCatalogFilters(movie, selection));
+   }, [index, term, catalog, selection, feed.problem]);
+   /**
+    * Checks whether a title is eligible for discovery or a search.
+    * @param movie Catalog title.
+    * @returns Whether to display the title.
+    */
+   const visible = useCallback(
+      (movie: Film) => {
+         if (term) return true;
+         const entry = s.library[libraryKey(movie)];
+         return !entry?.viewing && !entry?.progress && !entry?.pending;
+      },
+      [term, s.library]
+   );
+
+   const results = useMemo(() => {
+      if (term)
+         return local.length ? rankTitles(term, [...feed.movies, ...local], []) : feed.movies;
+      return (feed.movies.length ? feed.movies : local).filter(visible);
+   }, [term, feed.movies, local, visible]);
+
+   /**
+    * Loads the next batch for the current results. Takes no inputs.
+    * @returns Nothing.
+    */
+   function loadMore() {
+      void feed.loadMore?.(visible);
    }
-   const results = [...matches.values()];
-   if (!term)
-      results.sort((a, b) => {
-         const first = s.library[libraryKey(a)];
-         const second = s.library[libraryKey(b)];
-         return (
-            Number(!!(first?.viewing || first?.progress)) -
-            Number(!!(second?.viewing || second?.progress))
-         );
-      });
+
+   const filtered = !!catalog || !!selection.length;
+   const searchLabel = catalog ? 'Buscar ' + catalog.toLowerCase() : 'Buscar películas y series';
+   const summarizeGenres = selection.length > 2;
+   const resetKey = JSON.stringify([term, catalog, selection]);
+   const loadingLabel = feed.refreshing
+      ? 'Actualizando títulos…'
+      : !term
+        ? 'Cargando títulos…'
+        : feed.stage === 'similar'
+          ? 'Buscando títulos similares…'
+          : results.length
+            ? 'Buscando más resultados…'
+            : 'Buscando…';
+   const controls = (
+      <View style={l.libraryTools}>
+         <CatalogControls
+            options={catalogs}
+            media={catalog}
+            onChange={(media) => {
+               setCatalog(media);
+               if (media)
+                  setSelection(selection.filter((genre) => catalogGenres[media].includes(genre)));
+            }}
+            openFilters={() => setFiltering(true)}
+         />
+         <CategoryTags
+            compact
+            names={summarizeGenres ? [`${selection.length} géneros`] : selection}
+            removeLabel="Quitar filtro"
+            onRemove={(genre) =>
+               setSelection(
+                  summarizeGenres
+                     ? defaultCatalogFilters
+                     : selection.filter((item) => item !== genre)
+               )
+            }
+         />
+         {feed.problem && (
+            <TmdbFeedback
+               problem={feed.problem}
+               search={results.length ? 'partial' : 'empty'}
+               retry={s.connected && feed.problem !== 'key' ? feed.retry : undefined}
+               settings={
+                  s.connected && feed.problem !== 'limit'
+                     ? () => s.open({ name: 'TMDB' })
+                     : undefined
+               }
+               local={!!results.length && !feed.movies.length}
+            />
+         )}
+         {feed.loading ? (
+            <View style={l.shelfHeading}>
+               <TmdbLoading
+                  key={resetKey}
+                  label={loadingLabel}
+                  slowLabel="El catálogo está tardando más de lo habitual…"
+               />
+            </View>
+         ) : (
+            !!results.length && (
+               <ShelfHeading
+                  title={
+                     feed.problem && !feed.movies.length
+                        ? 'Mi biblioteca'
+                        : term || selection.length
+                          ? 'Resultados'
+                          : 'Populares'
+                  }
+               />
+            )
+         )}
+      </View>
+   );
+
+   const footer = feed.loadMore ? (
+      <MoreResults
+         empty={!results.length}
+         loading={feed.expanding}
+         problem={feed.pageProblem}
+         load={loadMore}
+      />
+   ) : undefined;
+   const empty = feed.loading ? (
+      <CollectionPreview />
+   ) : feed.problem || footer ? null : (
+      <View style={[l.center, l.emptyLibrary]}>
+         <T kind="label" color={c.muted} style={l.centerText} accessibilityLiveRegion="polite">
+            {filtered
+               ? 'No hay títulos con estos filtros.'
+               : term
+                 ? 'No encontramos coincidencias. Prueba con otra palabra del título.'
+                 : 'No hay títulos disponibles por ahora.'}
+         </T>
+         {filtered ? (
+            <Button
+               compact
+               variant="soft"
+               title={term ? 'Buscar en todo el catálogo' : 'Quitar filtros'}
+               onPress={() => {
+                  setCatalog(undefined);
+                  setSelection(defaultCatalogFilters);
+               }}
+            />
+         ) : term ? (
+            <Button compact variant="soft" title="Limpiar búsqueda" onPress={() => setQuery('')} />
+         ) : (
+            <Button compact variant="soft" title="Reintentar" onPress={feed.retry} />
+         )}
+      </View>
+   );
 
    return (
-      <Page title="Explorar">
-         <Segments
-            options={catalogs}
-            value={catalog}
-            onChange={(value) => {
-               setCatalog(value);
-               setSelection(defaultCatalogFilters);
-            }}
-         />
-         <View style={[l.row, { marginTop: l.group.gap }]}>
-            <View style={l.fill}>
-               <SearchField
-                  label={searchLabel}
-                  placeholder={searchLabel}
-                  value={query}
-                  onChange={setQuery}
-               />
-            </View>
-            <Button title="Filtros" variant="quiet" onPress={() => setDraft(selection)} />
-         </View>
-         {!!selection.length && (
-            <View style={{ marginTop: 10 }}>
-               <CategoryTags
-                  names={selection}
-                  onRemove={(genre) =>
-                     setSelection((current) => current.filter((item) => item !== genre))
-                  }
-                  removeLabel="Quitar filtro"
-               />
-            </View>
-         )}
-         <View style={[l.between, { marginTop: 16, marginBottom: 18 }]}>
-            <T kind="section" style={l.fill}>
-               {term
-                  ? 'Resultados de «' + term + '»'
-                  : selection.length
-                    ? 'Resultados'
-                    : 'Populares'}
-            </T>
-         </View>
-         <View style={{ gap: 20 }}>
-            {feed.loading && !results.length && (
-               <TmdbLoading label={term ? 'Buscando…' : 'Cargando…'} preview="list" />
-            )}
-            {feed.problem && (
-               <TmdbFeedback
-                  problem={feed.problem}
-                  retry={s.connected && feed.problem !== 'key' ? feed.retry : undefined}
-                  settings={s.connected ? () => s.open({ name: 'TMDB' }) : undefined}
-                  local={!!local.length && !feed.movies.length}
-               />
-            )}
-            {!!results.length && <Collection section="Explorar" movies={results} />}
-            {!feed.loading && !feed.problem && !results.length && (
-               <T color={c.muted}>
-                  No encontramos resultados. Prueba otro título o ajusta los filtros.
-               </T>
-            )}
-         </View>
-         {draft && (
-            <Sheet title="Filtros" close={() => setDraft(null)}>
-               <View style={{ gap: 12 }}>
-                  <GenreChoices genres={catalogGenres[catalog]} value={draft} onChange={setDraft} />
+      <Page
+         title="Explorar"
+         headerAction={
+            <View style={l.row}>
+               {!!results.length && (
+                  <T kind="label" color={c.muted} accessibilityLiveRegion="polite">
+                     {titleCount(results.length)}
+                  </T>
+               )}
+               {Platform.OS === 'web' && (
                   <Button
-                     title={tv ? 'Ver series' : 'Ver películas'}
-                     onPress={() => {
-                        setSelection(draft);
-                        setDraft(null);
-                     }}
+                     compact
+                     title="Actualizar"
+                     variant="soft"
+                     disabled={feed.loading}
+                     onPress={feed.refresh}
                   />
-               </View>
-            </Sheet>
+               )}
+            </View>
+         }
+         list={
+            <CollectionGrid
+               section="Explorar"
+               movies={results}
+               controls={controls}
+               empty={empty}
+               footer={footer}
+               resetKey={resetKey}
+               onEndReached={feed.loadMore && feed.autoPaging ? loadMore : undefined}
+               onRefresh={feed.refresh}
+               refreshing={feed.refreshing}
+            />
+         }
+      >
+         <SearchField
+            compact
+            label={searchLabel}
+            placeholder={searchLabel}
+            value={query}
+            onChange={setQuery}
+            onSubmit={feed.submit}
+         />
+         {filtering && (
+            <ExploreFilters
+               catalog={catalog}
+               initial={selection}
+               close={() => setFiltering(false)}
+               apply={(genres) => {
+                  setSelection(genres);
+                  setFiltering(false);
+               }}
+            />
          )}
       </Page>
-   );
-}
-
-/**
- * Selects multiple genres from a catalog or library.
- * @param props Genre choices.
- * @param props.genres Available labels.
- * @param props.value Selected labels.
- * @param props.illustrated Whether to use compact chips with the library's genre icons.
- * @param props.onChange Receives the updated selection.
- * @returns A group of genre filters.
- */
-export function GenreChoices({
-   genres,
-   value,
-   illustrated,
-   onChange,
-}: {
-   genres: string[];
-   value: string[];
-   illustrated?: boolean;
-   onChange: (selection: string[]) => void;
-}) {
-   return (
-      <View style={l.feedback}>
-         <T kind="item" accessibilityRole="header">
-            Géneros
-         </T>
-         <View style={l.wrap}>
-            {genres.map((genre) => (
-               <Chip
-                  key={genre}
-                  title={genre}
-                  icon={illustrated ? 'genreGlass' : undefined}
-                  active={value.includes(genre)}
-                  compact={illustrated}
-                  onSurface={illustrated}
-                  onPress={() =>
-                     onChange(
-                        value.includes(genre)
-                           ? value.filter((item) => item !== genre)
-                           : [...value, genre]
-                     )
-                  }
-               />
-            ))}
-         </View>
-      </View>
    );
 }

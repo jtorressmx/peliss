@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ink, layout as l, type, useColors } from '@/src/theme';
+import { ink, layout as l, posterIconSize, type, useColors } from '@/src/theme';
 
 const icons: Record<IconName, number> = {
    arrow: require('@/assets/icons/ArrowUpRight.svg'),
@@ -285,22 +285,25 @@ export function Watermark({
  * Displays an existing score on the ten-point scale.
  * @param props Score options.
  * @param props.score The score out of ten.
- * @param props.poster Whether to show the score over a poster.
+ * @param props.poster Source of a score displayed over a poster.
  * @returns A compact rating label.
  */
-export function RatingValue({ score, poster }: { score: number; poster?: boolean }) {
+export function RatingValue({ score, poster }: { score: number; poster?: 'personal' | 'catalog' }) {
    const c = useColors();
-   const value = score.toLocaleString('es-MX', { maximumFractionDigits: 1 });
+   const catalog = poster === 'catalog';
+   const value = catalog
+      ? score.toFixed(1)
+      : score.toLocaleString('es-MX', { maximumFractionDigits: 1 });
    if (poster) {
       return (
-         <View style={[l.row, l.posterMark]}>
-            <Icon name="personal" color={ink.white} />
+         <View style={[l.row, l.posterMark, catalog && l.posterCatalogMark]}>
+            {!catalog && <Icon name="personal" size={posterIconSize} color={ink.white} />}
             <T
-               kind="small"
+               kind={catalog ? 'tab' : 'small'}
                color={ink.white}
-               accessibilityLabel={`Tu calificación, ${value} de 10`}
+               accessibilityLabel={`${catalog ? 'TMDB' : 'Tu calificación'}, ${value} de 10`}
             >
-               {value}
+               {catalog ? `TMDB · ${value}` : value}
             </T>
          </View>
       );

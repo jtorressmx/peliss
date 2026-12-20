@@ -1,29 +1,19 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, StyleSheet, View } from 'react-native';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { personalRating, summarize } from '@/src/activity';
-import { CollectionItem, GenreChoices } from '@/src/browse';
+import { CatalogControls, CollectionGrid, GenreChoices, titleCount } from '@/src/collection';
 import { Poster } from '@/src/films';
-import { indexLibrary, searchLibrary, searchPhrase } from '@/src/library';
-import { LibraryShelves, ShelfSeparator } from '@/src/library-shelves';
-import { type Catalog, catalogs, type Entry, gridColumns, libraryKey } from '@/src/model';
+import { indexLibrary, searchLibrary } from '@/src/library';
+import { LibraryShelves } from '@/src/library-shelves';
+import { type Catalog, catalogs, type Entry } from '@/src/model';
+import { searchPhrase } from '@/src/search';
 import { type List, lists, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ink, layout as l, shade, useColors } from '@/src/theme';
 import { matchesCatalogFilters } from '@/src/tmdb';
-import {
-   Button,
-   CategoryTags,
-   Chip,
-   Icon,
-   Page,
-   Round,
-   SearchField,
-   Segments,
-   T,
-   Tap,
-} from '@/src/ui';
+import { Button, CategoryTags, Icon, Page, Round, SearchField, Segments, T, Tap } from '@/src/ui';
 
 const recentSearchLimit = 5;
 const ratings = ['Todas', 'Calificadas', 'Sin calificar'] as const;
@@ -35,15 +25,6 @@ const emptyLists = {
    'Por ver': 'No hay títulos pendientes.',
    Favoritas: 'Aún no has elegido favoritas.',
 };
-
-/**
- * Counts titles with Spanish singular and plural labels.
- * @param count Result count.
- * @returns A localized count.
- */
-function titleCount(count: number) {
-   return count === 1 ? '1 título' : `${count} títulos`;
-}
 
 /**
  * Applies the genre and personal rating filters.
@@ -136,7 +117,6 @@ function FilterSheet({
             </View>
             {!!genres.length && (
                <GenreChoices
-                  illustrated
                   genres={genres}
                   value={draft.genres}
                   onChange={(selection) => setDraft({ ...draft, genres: selection })}
@@ -268,52 +248,26 @@ export function LibraryPage({
       setFilters(defaults);
    }
 
-   const results = useRef<FlatList<Entry>>(null);
-   useLayoutEffect(() => {
-      results.current?.scrollToOffset({ offset: 0, animated: false });
-   }, [term, filters, media, s.list]);
+   const movies = useMemo(() => matches.map(({ movie }) => movie), [matches]);
 
    const controls = (
       <View style={l.libraryTools}>
          {!!index.titles.length && (
-            <View style={l.libraryFilters}>
-               <View style={[l.fill, l.wrap]}>
-                  {showCatalogs &&
-                     catalogs
-                        .filter((item) => index.media.has(item))
-                        .map((item) => (
-                           <Chip
-                              key={item}
-                              title={item}
-                              icon={item === 'Series' ? 'series' : 'film'}
-                              active={media === item}
-                              onPress={() => setCatalog(media === item ? undefined : item)}
-                              compact
-                           />
-                        ))}
-                  {s.list !== 'Todo' && (
-                     <CategoryTags
-                        compact
-                        names={[s.list]}
-                        removeLabel="Quitar filtro"
-                        onRemove={() => s.selectList('Todo')}
-                     />
-                  )}
-               </View>
-               <Tap
-                  style={[l.row, l.filterLink]}
-                  label="Filtros"
-                  onPress={() => {
-                     Keyboard.dismiss();
-                     setSheet('filters');
-                  }}
-               >
-                  <T kind="label" color={c.accent}>
-                     Filtros
-                  </T>
-                  <Icon name="next" color={c.accent} />
-               </Tap>
-            </View>
+            <CatalogControls
+               options={showCatalogs ? catalogs.filter((item) => index.media.has(item)) : []}
+               media={media}
+               onChange={setCatalog}
+               openFilters={() => setSheet('filters')}
+            >
+               {s.list !== 'Todo' && (
+                  <CategoryTags
+                     compact
+                     names={[s.list]}
+                     removeLabel="Quitar filtro"
+                     onRemove={() => s.selectList('Todo')}
+                  />
+               )}
+            </CatalogControls>
          )}
          <CategoryTags
             compact
@@ -374,26 +328,13 @@ export function LibraryPage({
                   controls={controls}
                />
             ) : (
-               <FlatList
-                  ref={results}
-                  data={matches}
-                  numColumns={gridColumns}
-                  columnWrapperStyle={l.gridRow}
-                  contentContainerStyle={[l.pad, l.libraryResults]}
-                  keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode="on-drag"
-                  showsVerticalScrollIndicator={false}
-                  ListHeaderComponent={controls}
-                  ListEmptyComponent={empty}
-                  ItemSeparatorComponent={ShelfSeparator}
-                  keyExtractor={({ movie }) => libraryKey(movie)}
-                  renderItem={({ item }) => (
-                     <CollectionItem
-                        section="Biblioteca"
-                        movie={item.movie}
-                        onOpen={rememberResult}
-                     />
-                  )}
+               <CollectionGrid
+                  section="Biblioteca"
+                  movies={movies}
+                  controls={controls}
+                  empty={empty}
+                  resetKey={JSON.stringify([term, filters, media, s.list])}
+                  onOpen={rememberResult}
                />
             )
          }

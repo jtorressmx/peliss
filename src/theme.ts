@@ -125,6 +125,8 @@ export const layout = StyleSheet.create({
    loadingCover: { height: 146, borderRadius: 20 },
    loadingPoster: { width: 58, height: 82, borderRadius: 13 },
    loadingLine: { height: 10, borderRadius: 5 },
+   loadingTitle: { width: '85%' },
+   loadingSubtitle: { width: '58%' },
    between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
    center: { alignItems: 'center', justifyContent: 'center' },
    statusIcon: {
@@ -275,6 +277,7 @@ export const layout = StyleSheet.create({
    widgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
    posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
    posterMarks: { position: 'absolute', top: 6, left: 6, right: 6, gap: 4, flexWrap: 'wrap' },
+   posterStatus: { position: 'absolute', bottom: 6, right: 6 },
    posterMark: {
       backgroundColor: ink.posterScrim,
       borderRadius: 8,
@@ -282,6 +285,7 @@ export const layout = StyleSheet.create({
       paddingHorizontal: 5,
       gap: 4,
    },
+   posterCatalogMark: { minHeight: 18, borderRadius: 6, paddingHorizontal: 4 },
    favoriteMark: { marginLeft: 'auto' },
    widget: {
       flexGrow: 1,

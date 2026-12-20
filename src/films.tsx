@@ -232,11 +232,9 @@ export function Poster({
  * Shows a score badge.
  * @param props Score options.
  * @param props.value Numeric rating.
- * @param props.tmdb Whether to label the source and scale.
- * @param props.plain Whether to render the score without a background.
- * @returns A star and a score.
+ * @returns A catalog rating.
  */
-function Badge({ value, tmdb, plain }: { value: number; tmdb?: boolean; plain?: boolean }) {
+function Badge({ value }: { value: number }) {
    const c = useColors();
    return (
       <View
@@ -244,16 +242,15 @@ function Badge({ value, tmdb, plain }: { value: number; tmdb?: boolean; plain?: 
             l.row,
             l.center,
             {
-               backgroundColor: plain ? 'transparent' : c.subtle,
-               paddingHorizontal: plain ? 0 : 10,
+               backgroundColor: c.subtle,
+               paddingHorizontal: 10,
                borderRadius: 18,
                minHeight: 32,
                gap: 4,
             },
          ]}
       >
-         {!tmdb && <Icon name="score" color={c.muted} />}
-         <T kind="small">{tmdb ? `TMDB · ${value.toFixed(1)} / 10` : value.toFixed(1)}</T>
+         <T kind="small">{`TMDB · ${value.toFixed(1)} / 10`}</T>
       </View>
    );
 }
@@ -279,16 +276,48 @@ export function FilmTile({
 }) {
    const c = useColors();
    const library = section === 'Biblioteca';
+   const exploring = section === 'Explorar';
    const viewed = Boolean(entry?.viewing || entry?.progress);
-   const score = library && entry ? personalRating(entry) : undefined;
+   const status = entry?.progress
+      ? progressLabel(entry.progress, true)
+      : viewed
+        ? 'Vista'
+        : entry?.pending
+          ? 'Por ver'
+          : undefined;
+   const score =
+      library && entry
+         ? personalRating(entry)
+         : exploring && movie.score > 0
+           ? movie.score
+           : undefined;
+   const medium = movie.media === 'tv' ? 'Serie' : 'Película';
+   const caption = [exploring && medium, movie.year, !exploring && movie.genre]
+      .filter(Boolean)
+      .join(' · ');
    return (
       <View style={l.filmStatus}>
          <View>
             <Poster movie={movie} tile />
-            {library && (entry?.favorite || score !== undefined) && (
+            {exploring && status && (
+               <View
+                  style={[l.center, l.favoritePick, l.posterStatus]}
+                  accessible
+                  accessibilityLabel={entry?.progress ? 'En curso' : status}
+               >
+                  <Icon
+                     name={viewed ? 'check' : 'bookmark'}
+                     size={posterIconSize}
+                     color={ink.white}
+                  />
+               </View>
+            )}
+            {(score !== undefined || (library && entry?.favorite)) && (
                <View style={[l.row, l.posterMarks]}>
-                  {score !== undefined && <RatingValue score={score} poster />}
-                  {entry?.favorite && (
+                  {score !== undefined && (
+                     <RatingValue score={score} poster={library ? 'personal' : 'catalog'} />
+                  )}
+                  {library && entry?.favorite && (
                      <View
                         style={[l.center, l.posterMark, l.favoriteMark]}
                         accessible
@@ -305,30 +334,24 @@ export function FilmTile({
                {movie.title}
             </T>
             {!library && (
-               <T kind="small" color={c.muted}>
-                  {[
-                     movie.media === 'tv' && movie.genre !== 'Serie' && 'Serie',
-                     movie.year,
-                     movie.genre,
-                  ]
-                     .filter(Boolean)
-                     .join(' · ')}
+               <T kind="small" color={c.muted} numberOfLines={exploring ? 2 : undefined}>
+                  {caption}
+                  {exploring &&
+                     movie.genre !== 'Serie' &&
+                     movie.genre !== 'Cine' &&
+                     '\n' + movie.genre}
                </T>
             )}
-            {!library && (viewed || entry?.pending) && (
+            {!library && !exploring && status && (
                <View style={[l.row, l.filmStatus]}>
                   <Icon name={viewed ? 'check' : 'bookmark'} color={c.muted} />
                   <T kind="small" style={l.fill}>
-                     {entry?.progress
-                        ? progressLabel(entry.progress, true)
-                        : viewed
-                          ? 'Vista'
-                          : 'Por ver'}
+                     {status}
                   </T>
                </View>
             )}
+            {exploring && entry?.progress && <T kind="small">{status}</T>}
          </View>
-         {section === 'Explorar' && movie.score > 0 && <Badge value={movie.score} plain />}
       </View>
    );
 }
@@ -505,7 +528,7 @@ export function Detail({
                <T kind="item" style={l.fill}>
                   {film.director || film.genre}
                </T>
-               {film.score > 0 && <Badge value={film.score} tmdb />}
+               {film.score > 0 && <Badge value={film.score} />}
                <FavoriteButton
                   favorite={!!entry?.favorite}
                   onPress={() => s.update(film, { favorite: !entry?.favorite })}

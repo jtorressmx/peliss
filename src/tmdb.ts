@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
+import { restoreCatalogPages, saveCatalogPage, savedCatalogPage } from '@/src/catalog-cache';
 import { readCredential, sessionKey, writeCredential } from '@/src/credentials';
-import { type Catalog, type Film, filmSchema, normalize } from '@/src/model';
+import { type Catalog, catalogs, type Film, filmSchema, libraryKey } from '@/src/model';
+import { rankTitles, searchAlternatives } from '@/src/search';
 import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
 
 const genres: Record<number, string> = {
@@ -69,6 +71,7 @@ const seriesSummary = summary
       release_date: first_air_date ?? undefined,
    }));
 const movieList = z.object({ results: z.array(z.unknown()) });
+const pageCount = z.object({ total_pages: z.number().int().nonnegative() });
 const ratedMovie = z.object({
    id: z.number().int().positive(),
    rating: z.number().min(0.5).max(10),
@@ -131,7 +134,8 @@ export class TmdbError extends Error {
    }
 }
 
-export type TmdbProblem = 'offline' | 'key' | 'timeout' | 'service' | 'network' | 'response';
+export type TmdbProblem =
+   'offline' | 'key' | 'timeout' | 'limit' | 'service' | 'network' | 'response';
 
 /**
  * Identifies the recovery category for a catalog or account request.
@@ -150,14 +154,32 @@ export function tmdbProblem(error: unknown, connected: boolean): TmdbProblem {
          (error.status === 401 && (error.code == null || error.code === 3 || error.code === 14))
       )
          return 'key';
-      if (error.status === 429 || (error.status ?? 0) >= 500) return 'service';
+      if (error.status === 429) return 'limit';
+      if ((error.status ?? 0) >= 500) return 'service';
    }
    return 'response';
 }
 
-type CachedRequest = { data?: unknown; expires: number; pending?: Promise<unknown> };
+type PendingRead = {
+   promise: Promise<unknown>;
+   controller: AbortController;
+   readers: number;
+};
+type CachedRequest = {
+   data?: unknown;
+   expires: number;
+   pending?: PendingRead;
+   titles?: { key: string; catalog: Catalog; movies: Film[] };
+};
 const cache = new Map<string, CachedRequest>();
-const catalogLifetime = 5 * 60_000;
+const searchTimeout = 7000;
+const catalogPageLimit = 500;
+const siblingWait = 300;
+const catalogLifetime = 15 * 60_000;
+const requestSpacing = 200;
+const defaultCooldown = 30_000;
+let nextRequestAt = 0;
+let blockedUntil = 0;
 const detailLifetime = 20 * 60_000;
 const accountLifetime = 2 * 60_000;
 const mexicoReleases = 'region=MX&with_release_type=2%7C3%7C4';
@@ -165,7 +187,33 @@ const discover = 'discover/movie?include_adult=false&sort_by=popularity.desc';
 const popularInMexico = discover + '&vote_count.gte=500&' + mexicoReleases;
 const brazilianMovies = discover + '&with_origin_country=BR&vote_count.gte=50';
 export const catalogGenres = { Películas: Object.values(genres), Series: Object.values(tvGenres) };
+export const allGenres = [...new Set([...catalogGenres.Películas, ...catalogGenres.Series])].sort(
+   (a, b) => a.localeCompare(b, 'es')
+);
 export const defaultCatalogFilters: string[] = [];
+
+/**
+ * Keeps a shared fetch alive while at least one consumer needs it.
+ * @param pending Active request.
+ * @param signal Optional cancellation signal for this consumer.
+ * @returns A promise for the shared response.
+ */
+function readPending(pending: PendingRead, signal?: AbortSignal) {
+   pending.readers++;
+   if (!signal) return pending.promise;
+   /**
+    * Releases this consumer when cancelled. Takes no inputs.
+    * @returns Nothing.
+    */
+   function release() {
+      pending.readers--;
+      if (!pending.readers) pending.controller.abort();
+   }
+   signal.addEventListener('abort', release, { once: true });
+   return pending.promise.finally(() => signal.removeEventListener('abort', release));
+}
+
+type ReadOptions = { signal?: AbortSignal; deadline?: number };
 
 /**
  * Reuses successful reads and shares identical requests already in progress.
@@ -173,18 +221,39 @@ export const defaultCatalogFilters: string[] = [];
  * @param route Read-only TMDB endpoint.
  * @param lifetime Cache lifetime in milliseconds.
  * @param refresh Whether to bypass completed cached results.
+ * @param options Optional request limits.
+ * @param options.signal Cancellation signal for this consumer.
+ * @param options.deadline Latest completion time in milliseconds since the epoch.
  * @returns A promise for the resource.
  */
-function cachedRequest(key: string, route: string, lifetime: number, refresh = false) {
+function cachedRequest(
+   key: string,
+   route: string,
+   lifetime: number,
+   refresh = false,
+   options: ReadOptions = {}
+) {
+   const { signal, deadline } = options;
+   if (signal?.aborted) return Promise.reject(new TmdbError(undefined, undefined, 'network'));
    const id = JSON.stringify([key, route]);
    const previous = cache.get(id);
-   if (previous?.pending) return previous.pending;
+   if (previous?.pending && !previous.pending.controller.signal.aborted)
+      return readPending(previous.pending, signal);
    if (!refresh && previous && previous.expires > Date.now()) return Promise.resolve(previous.data);
-   const entry: CachedRequest = { data: previous?.data, expires: previous?.expires ?? 0 };
-   const pending = request(key, route)
+   const remaining = deadline === undefined ? undefined : deadline - Date.now();
+   if (remaining !== undefined && remaining <= 0)
+      return Promise.reject(new TmdbError(undefined, undefined, 'timeout'));
+   const entry: CachedRequest = {
+      data: previous?.data,
+      expires: previous?.expires ?? 0,
+      titles: previous?.titles,
+   };
+   const controller = new AbortController();
+   const promise = request(key, route, undefined, controller, remaining)
       .then(
          (data) => {
             entry.data = data;
+            entry.titles = undefined;
             entry.expires = Date.now() + lifetime;
             return data;
          },
@@ -196,14 +265,14 @@ function cachedRequest(key: string, route: string, lifetime: number, refresh = f
       .finally(() => {
          entry.pending = undefined;
       });
-   entry.pending = pending;
+   entry.pending = { promise, controller, readers: 0 };
    cache.delete(id);
    cache.set(id, entry);
    if (cache.size > 64) {
       const oldest = [...cache].find(([, item]) => !item.pending);
       if (oldest) cache.delete(oldest[0]);
    }
-   return pending;
+   return readPending(entry.pending, signal);
 }
 
 /**
@@ -213,10 +282,32 @@ function cachedRequest(key: string, route: string, lifetime: number, refresh = f
  * @returns A promise for the decoded response.
  */
 async function fetchTmdb(url: string, options: RequestInit): Promise<unknown> {
+   if (options.signal?.aborted) throw new TmdbError(undefined, undefined, 'network');
+   const now = Date.now();
+   if (blockedUntil > now) throw new TmdbError(undefined, 429);
+   const wait = Math.max(0, nextRequestAt - now);
+   nextRequestAt = now + wait + requestSpacing;
+   if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+   if (options.signal?.aborted) throw new TmdbError(undefined, undefined, 'network');
+   if (blockedUntil > Date.now()) throw new TmdbError(undefined, 429);
    const response = await fetch(url, options).catch(() => {
       throw new TmdbError(undefined, undefined, 'network');
    });
    if (!response.ok) {
+      if (response.status === 429) {
+         const retryAfter = response.headers.get('Retry-After');
+         const seconds = Number(retryAfter);
+         const now = Date.now();
+         const resumeAt = !retryAfter
+            ? now + defaultCooldown
+            : Number.isFinite(seconds)
+              ? now + seconds * 1000
+              : Date.parse(retryAfter);
+         blockedUntil = Math.max(
+            blockedUntil,
+            Number.isFinite(resumeAt) && resumeAt > now ? resumeAt : now + defaultCooldown
+         );
+      }
       const error = z
          .object({ status_code: z.number() })
          .safeParse(await response.json().catch(() => undefined));
@@ -232,12 +323,16 @@ async function fetchTmdb(url: string, options: RequestInit): Promise<unknown> {
  * @param key Personal read token or API key.
  * @param route Relative endpoint with query parameters.
  * @param payload Optional POST body.
+ * @param controller Controller shared with active readers.
+ * @param timeoutMs Maximum time to wait in milliseconds.
  * @returns A promise for the response payload.
  */
 async function request(
    key: string,
    route: string,
-   payload?: Record<string, string | number>
+   payload?: Record<string, string | number>,
+   controller = new AbortController(),
+   timeoutMs = 10000
 ): Promise<unknown> {
    const token = key.includes('.');
    const url =
@@ -245,13 +340,12 @@ async function request(
       route +
       '&language=es-MX' +
       (token ? '' : '&api_key=' + encodeURIComponent(key));
-   const controller = new AbortController();
    let timeout: ReturnType<typeof setTimeout> | undefined;
    const interruption = new Promise<never>((_, reject) => {
       timeout = setTimeout(() => {
          reject(new TmdbError(undefined, undefined, 'timeout'));
          controller.abort();
-      }, 10000);
+      }, timeoutMs);
    });
    try {
       return await Promise.race([
@@ -294,6 +388,7 @@ function catalogFilm(movie: z.infer<typeof summary>, catalog: Catalog) {
       id: movie.id,
       media: tv ? 'tv' : undefined,
       title: movie.title,
+      originalTitle: movie.original_title,
       year: movie.release_date?.slice(0, 4) ?? '',
       genre: names[movie.genre_ids[0]] ?? (tv ? 'Serie' : 'Cine'),
       genres: movie.genre_ids.map((id) => names[id]).filter(Boolean),
@@ -317,7 +412,7 @@ function catalogFilm(movie: z.infer<typeof summary>, catalog: Catalog) {
  */
 function catalogMovies(
    data: unknown,
-   eligible: (movie: Film, originalTitle?: string) => boolean = () => true,
+   eligible: (movie: Film) => boolean = () => true,
    catalog: Catalog = 'Películas'
 ): Film[] {
    const { results } = movieList.parse(data);
@@ -325,40 +420,43 @@ function catalogMovies(
       const summaryResult = (catalog === 'Series' ? seriesSummary : summary).safeParse(item);
       if (!summaryResult.success) return [];
       const film = catalogFilm(summaryResult.data, catalog);
-      return film.success
-         ? [{ film: film.data, originalTitle: summaryResult.data.original_title }]
-         : [];
+      return film.success ? [film.data] : [];
    });
    if (results.length && !movies.length) throw new TmdbError(undefined, undefined, 'response');
-   return movies
-      .filter(({ film, originalTitle }) => eligible(film, originalTitle))
-      .map((movie) => movie.film);
+   return movies.filter(eligible);
 }
 
+type CatalogRoute = { route: string; catalog: Catalog };
+
 /**
- * Resolves the regional discovery or title search routes.
+ * Resolves regional discovery feeds or unrestricted title searches.
  * @param query Search phrase.
- * @param filters Requested catalog filters.
- * @param catalog Selected media catalog.
- * @returns TMDB endpoints in regional priority order.
+ * @param filters Requested genres.
+ * @param media Optional media restriction.
+ * @returns Endpoints paired with their media type.
  */
-function catalogRoutes(query: string, filters: string[], catalog: Catalog) {
-   const tv = catalog === 'Series';
-   if (query) {
-      const root = tv
-         ? 'search/tv?include_adult=false'
-         : 'search/movie?include_adult=false&region=MX';
-      return [root + '&query=' + encodeURIComponent(query)];
-   }
-   const names = tv ? tvGenres : genres;
-   const selected = Object.keys(names).filter((id) => filters.includes(names[Number(id)]));
-   const suffix = selected.length ? '&with_genres=' + selected.join('%7C') : '';
-   if (tv) return ['discover/tv?include_adult=false&sort_by=popularity.desc' + suffix];
-   return [
-      discover + '&with_original_language=es' + suffix,
-      popularInMexico + suffix,
-      brazilianMovies + suffix,
-   ];
+function catalogRoutes(query: string, filters: string[], media?: Catalog): CatalogRoute[] {
+   return (media ? [media] : catalogs).flatMap((catalog) => {
+      const tv = catalog === 'Series';
+      const names = tv ? tvGenres : genres;
+      const selected = Object.keys(names).filter((id) => filters.includes(names[Number(id)]));
+      if (filters.length && !selected.length) return [];
+      if (query) {
+         const root = tv ? 'search/tv' : 'search/movie';
+         return [
+            {
+               catalog,
+               route:
+                  root + '?include_adult=false&query=' + encodeURIComponent(query.toLowerCase()),
+            },
+         ];
+      }
+      const suffix = selected.length ? '&with_genres=' + selected.join('%7C') : '';
+      const feeds = tv
+         ? ['discover/tv?include_adult=false&sort_by=popularity.desc']
+         : [discover + '&with_original_language=es', popularInMexico, brazilianMovies];
+      return feeds.map((feed) => ({ catalog, route: feed + suffix }));
+   });
 }
 
 /**
@@ -402,99 +500,277 @@ function regionalMovieIds(key: string) {
 }
 
 /**
- * Applies regional discovery rules and interleaves independently ranked feeds.
- * @param key Catalog credential.
- * @param query Search phrase.
- * @param filters Selected catalog filters.
- * @param pages Available response pages.
- * @param catalog Selected media catalog.
- * @returns A combined list without duplicates.
+ * Interleaves feeds and removes duplicates without conflating movies and series.
+ * @param pages Lists of titles in provider order.
+ * @param filters Selected genres.
+ * @returns Distinct titles matching the active filters.
  */
-function combinedMovies(
-   key: string,
-   query: string,
-   filters: string[],
-   pages: unknown[],
-   catalog: Catalog
-) {
-   const regionalHits = query && catalog === 'Películas' ? regionalMovieIds(key) : undefined;
-   const title = normalize(query);
-   const lists = pages.map((page) =>
-      catalogMovies(
-         page,
-         (movie, originalTitle) =>
-            !query ||
-            (matchesCatalogFilters(movie, filters) &&
-               (!regionalHits ||
-                  movie.language === 'es' ||
-                  regionalHits.has(movie.id) ||
-                  normalize(movie.title) === title ||
-                  normalize(originalTitle ?? '') === title)),
-         catalog
-      )
-   );
-   const result = new Map<number, Film>();
-   for (let index = 0; index < Math.max(0, ...lists.map((movies) => movies.length)); index++) {
-      for (const movies of lists) {
+function combinedMovies(pages: Film[][], filters: string[]) {
+   const result = new Map<string, Film>();
+   for (let index = 0; index < Math.max(0, ...pages.map((movies) => movies.length)); index++) {
+      for (const movies of pages) {
          const movie = movies[index];
-         if (movie && !result.has(movie.id)) result.set(movie.id, movie);
+         if (!movie || !matchesCatalogFilters(movie, filters)) continue;
+         const id = libraryKey(movie);
+         if (!result.has(id)) result.set(id, movie);
       }
    }
    return [...result.values()];
 }
 
 /**
- * Retrieves the last successful results for a catalog query, if present.
+ * Collects possible matches from recent requests for the same catalog.
  * @param key Catalog credential.
  * @param query Search phrase.
- * @param filters Selected catalog filters.
- * @param catalog Selected media catalog.
- * @returns Cached titles or undefined when the query has no usable result.
+ * @param filters Selected genres.
+ * @param catalog Optional media restriction.
+ * @returns Titles available for local comparison.
  */
-export function cachedMovies(key: string, query: string, filters: string[], catalog: Catalog) {
-   const pages = catalogRoutes(query, filters, catalog)
-      .map((route) => cachedData(key, route))
-      .filter((data) => data !== undefined);
-   if (!pages.length) return undefined;
-   try {
-      return combinedMovies(key, query, filters, pages, catalog);
-   } catch {
-      return undefined;
+function recentTitles(key: string, query: string, filters: string[], catalog?: Catalog) {
+   const candidates: Film[] = [];
+   if (query.length < 3) return candidates;
+   const now = Date.now();
+   for (const { titles, expires } of cache.values()) {
+      if (!titles || titles.key !== key || expires <= now) continue;
+      if (catalog && titles.catalog !== catalog) continue;
+      candidates.push(...titles.movies.filter((movie) => matchesCatalogFilters(movie, filters)));
    }
+   return candidates;
 }
 
 /**
- * Fetches matching titles or the popular list.
+ * Looks up direct results and related titles from recent catalog requests.
  * @param key Catalog credential.
  * @param query Search phrase.
- * @param filters Selected catalog filters.
- * @param catalog Selected media catalog.
- * @param refresh Whether to request fresh results.
- * @returns A promise for titles in catalog order.
+ * @param filters Selected genres.
+ * @param catalog Optional media restriction.
+ * @returns Cached titles or undefined when no usable result is available.
+ */
+export function cachedMovies(key: string, query: string, filters: string[], catalog?: Catalog) {
+   const pages = catalogRoutes(query, filters, catalog).flatMap(({ route }) => {
+      const movies =
+         savedCatalogPage(route, true)?.movies ??
+         cache.get(JSON.stringify([key, route]))?.titles?.movies;
+      return movies ? [movies] : [];
+   });
+   const direct = combinedMovies(pages, filters);
+   if (!query) return pages.length ? direct : undefined;
+   const related = direct.length
+      ? []
+      : searchAlternatives(query).flatMap((term) =>
+           catalogRoutes(term, filters, catalog).flatMap(({ route }) =>
+              (savedCatalogPage(route, true)?.movies ?? []).filter((movie) =>
+                 matchesCatalogFilters(movie, filters)
+              )
+           )
+        );
+   const matches = rankTitles(query, direct, [
+      ...recentTitles(key, query, filters, catalog),
+      ...related,
+   ]);
+   return pages.length || matches.length ? matches : undefined;
+}
+
+/**
+ * Checks whether an active catalog query has expired pages.
+ * @param query Search phrase or an empty string for discovery.
+ * @param filters Selected genres.
+ * @param catalog Optional media restriction.
+ * @returns Whether the query needs to be revalidated.
+ */
+export function catalogNeedsRefresh(query: string, filters: string[], catalog?: Catalog) {
+   return catalogRoutes(query, filters, catalog).some(({ route }) => !savedCatalogPage(route));
+}
+
+/**
+ * Decodes one catalog page and retains its titles for subsequent searches.
+ * @param key Catalog credential.
+ * @param target Endpoint to read.
+ * @param target.route Catalog route without pagination.
+ * @param target.catalog Media type for decoding.
+ * @param refresh Whether to bypass a completed request.
+ * @param limits Request limits.
+ * @param limits.signal Optional consumer cancellation signal.
+ * @param limits.deadline Optional latest completion time in epoch milliseconds.
+ * @param page Optional additional results page.
+ * @param newerThan Earliest acceptable cached page timestamp.
+ * @returns A promise for the decoded titles.
+ */
+async function catalogPage(
+   key: string,
+   target: CatalogRoute,
+   refresh: boolean,
+   limits: ReadOptions,
+   page?: number,
+   newerThan = 0
+) {
+   const { catalog } = target;
+   const route = page ? target.route + '&page=' + page : target.route;
+   if (limits.signal?.aborted) throw new TmdbError(undefined, undefined, 'network');
+   const saved = !refresh && savedCatalogPage(route, false, newerThan);
+   if (saved) return saved.movies;
+   const data = await cachedRequest(key, route, catalogLifetime, refresh || newerThan > 0, limits);
+   const id = JSON.stringify([key, route]);
+   const entry = cache.get(id);
+   if (entry?.data === data && entry?.titles) return entry.titles.movies;
+   try {
+      const movies = catalogMovies(data, undefined, catalog);
+      if (!page && entry && entry.data === data) entry.titles = { key, catalog, movies };
+      saveCatalogPage(route, movies, pageCount.safeParse(data).data?.total_pages ?? 1);
+      return movies;
+   } catch {
+      if (entry && entry.data === data) cache.delete(id);
+      throw new TmdbError(undefined, undefined, 'response');
+   }
+}
+
+export type CatalogStage = 'searching' | 'similar';
+type CatalogOptions = {
+   signal?: AbortSignal;
+   refresh?: boolean;
+   onProgress?: (movies: Film[], stage: CatalogStage) => void;
+};
+
+/**
+ * Publishes each available set of titles without waiting for slower catalogs.
+ * @param key Catalog credential.
+ * @param query Search phrase or an empty string for discovery.
+ * @param filters Selected genres.
+ * @param catalog Optional media restriction.
+ * @param options Request settings.
+ * @param options.signal Cancels obsolete reads.
+ * @param options.refresh Whether to bypass completed requests.
+ * @param options.onProgress Receives current titles and the active search stage.
+ * @returns A promise for unique matching titles in relevance order.
  */
 export async function findMovies(
    key: string,
    query: string,
    filters: string[],
-   catalog: Catalog,
-   refresh = false
+   catalog?: Catalog,
+   options: CatalogOptions = {}
 ): Promise<Film[]> {
+   const { signal, refresh = false, onProgress } = options;
+   await restoreCatalogPages();
+   if (signal?.aborted) return [];
+   const routes = catalogRoutes(query, filters, catalog);
+   const limits = { signal, deadline: query ? Date.now() + searchTimeout : undefined };
+   const saved = cachedMovies(key, query, filters, catalog);
+   if (saved?.length) onProgress?.(saved, 'searching');
+   const pages: Film[][] = routes.map(() => []);
+   const requests = routes.map((target) => catalogPage(key, target, refresh, limits));
+   const directDone = Promise.allSettled(requests);
+   const candidates = query
+      ? rankTitles(query, [], recentTitles(key, query, filters, catalog))
+      : [];
+   let movies = candidates;
+   let matched = false;
+   let broadening = false;
+
+   /**
+    * Merges incoming titles with other finished pages.
+    * @param index Position of the feed in the original request.
+    * @param titles Matching titles from that feed.
+    * @returns Nothing.
+    */
+   function publish(index: number, titles: Film[]) {
+      if (signal?.aborted || !titles.length) return;
+      pages[index] = titles;
+      matched = true;
+      const direct = combinedMovies(pages, filters);
+      movies = query ? rankTitles(query, direct, candidates) : direct;
+      onProgress?.(movies, 'searching');
+   }
+
    const responses = await Promise.allSettled(
-      catalogRoutes(query, filters, catalog).map(async (route) => {
-         const data = await cachedRequest(key, route, catalogLifetime, refresh);
-         const page = movieList.safeParse(data);
-         if (page.success) return page.data;
-         cache.delete(JSON.stringify([key, route]));
-         throw new TmdbError(undefined, undefined, 'response');
+      requests.map(async (request, index) => {
+         const direct = await request;
+         if (signal?.aborted) return;
+         const titles = direct.filter((movie) => matchesCatalogFilters(movie, filters));
+         if (titles.length || !query) {
+            publish(index, titles);
+            return;
+         }
+         if (matched || query.trim().length < 4) return;
+         const alternatives = searchAlternatives(query);
+         if (!alternatives.length) return;
+         if (routes.length > 1) {
+            await Promise.race([
+               directDone,
+               new Promise((resolve) => setTimeout(resolve, siblingWait)),
+            ]);
+         }
+         for (const term of alternatives) {
+            if (signal?.aborted || matched) return;
+            if (!broadening) {
+               broadening = true;
+               onProgress?.(movies, 'similar');
+            }
+            const [broader] = catalogRoutes(term, filters, routes[index].catalog);
+            const page = await catalogPage(key, broader, refresh, limits);
+            if (signal?.aborted) return;
+            const eligible = page.filter((movie) => matchesCatalogFilters(movie, filters));
+            publish(index, rankTitles(query, [], eligible));
+         }
       })
    );
-   const pages = responses.flatMap((result) =>
-      result.status === 'fulfilled' ? [result.value] : []
-   );
-   const failed = responses.find((result) => result.status === 'rejected');
-   const movies = combinedMovies(key, query, filters, pages, catalog);
-   if (failed && !movies.length) throw failed.reason;
+   const failed =
+      responses.find(
+         (result): result is PromiseRejectedResult =>
+            result.status === 'rejected' && tmdbProblem(result.reason, true) === 'limit'
+      ) ?? responses.find((result) => result.status === 'rejected');
+   if (failed && (!matched || onProgress)) throw failed.reason;
    return movies;
+}
+
+export type NextSearchPage = (
+   signal?: AbortSignal
+) => Promise<{ movies: Film[]; next?: NextSearchPage }>;
+
+/**
+ * Prepares on-demand requests for additional discovery or search pages.
+ * @param key Catalog credential.
+ * @param query Search phrase.
+ * @param filters Selected genres.
+ * @param catalog Optional media restriction.
+ * @param newerThan Earliest acceptable save time for subsequent pages.
+ * @returns A loader for the next page, or undefined at the end of the results.
+ */
+export function nextSearchPage(
+   key: string,
+   query: string,
+   filters: string[],
+   catalog?: Catalog,
+   newerThan = 0
+): NextSearchPage | undefined {
+   const feeds = catalogRoutes(query, filters, catalog).map(({ route, catalog }) => ({
+      route,
+      catalog,
+      pages: Math.min(
+         catalogPageLimit,
+         savedCatalogPage(route, true)?.total ??
+            pageCount.safeParse(cachedData(key, route)).data?.total_pages ??
+            1
+      ),
+   }));
+
+   /**
+    * Selects the feeds that still have titles to load.
+    * @param number Requested page number.
+    * @returns A page loader or undefined when all feeds are exhausted.
+    */
+   function loader(number: number): NextSearchPage | undefined {
+      const routes = feeds.filter(({ pages }) => pages >= number);
+      if (!routes.length) return undefined;
+      return async (signal) => {
+         const limits = { signal, deadline: Date.now() + searchTimeout };
+         const pages = await Promise.all(
+            routes.map((target) => catalogPage(key, target, false, limits, number, newerThan))
+         );
+         return { movies: combinedMovies(pages, filters), next: loader(number + 1) };
+      };
+   }
+   return loader(2);
 }
 
 /**
