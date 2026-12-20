@@ -252,7 +252,6 @@ export function Connection() {
                <View style={l.row}>
                   <Image
                      source={require('@/assets/mark.png')}
-                     tintColor={c.accent}
                      style={l.connectionMark}
                      contentFit="contain"
                   />

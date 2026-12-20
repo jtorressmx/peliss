@@ -64,18 +64,14 @@ export function Opening({ onFinish }: { onFinish: () => void }) {
    }, [onFinish, opacity, wordmark]);
 
    return (
-      <Animated.View
-         style={[StyleSheet.absoluteFill, l.center, l.group, styles.surface, { opacity }]}
-      >
-         <Image
-            source={require('@/assets/mark.png')}
-            style={styles.mark}
-            tintColor={ink.cobalt}
-            contentFit="contain"
-         />
+      <Animated.View style={[StyleSheet.absoluteFill, l.center, styles.surface, { opacity }]}>
+         <Image source={require('@/assets/mark.png')} style={styles.mark} contentFit="contain" />
          <Animated.View
             style={[
                {
+                  position: 'absolute',
+                  top: '50%',
+                  marginTop: styles.mark.height / 2,
                   opacity: wordmark,
                   transform: [
                      {
