@@ -61,6 +61,7 @@ export const layout = StyleSheet.create({
    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
    filmStatus: { gap: 5 },
    feedback: { gap: 8 },
+   offlineNotice: { paddingVertical: 8 },
    loadingCover: { height: 146, borderRadius: 20 },
    loadingPoster: { width: 58, height: 82, borderRadius: 13 },
    loadingLine: { height: 10, borderRadius: 5 },

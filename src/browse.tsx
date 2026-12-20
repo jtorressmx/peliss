@@ -213,7 +213,7 @@ function useCatalog(
       };
    }, [credential, connected, term, filters, delay, query, attempt, cached, catalog]);
    const loading = !!credential && connected && current?.attempt !== attempt;
-   const problem = !connected ? 'offline' : loading ? undefined : current?.problem;
+   const problem = loading ? undefined : current?.problem;
    return {
       movies: current?.movies ?? cached ?? [],
       loading,
@@ -629,18 +629,6 @@ export function LibraryPage({
                      compact
                   />
                ))}
-            </View>
-         )}
-         {!s.connected && (
-            <View
-               style={[l.row, { paddingVertical: 22, borderBottomWidth: 1, borderColor: c.line }]}
-            >
-               <Icon name="offline" color={c.accent} />
-               <View style={l.fill}>
-                  <T kind="label" color={c.accent}>
-                     Sin conexión
-                  </T>
-               </View>
             </View>
          )}
          <T kind="section" style={{ marginTop: 24, marginBottom: 18 }}>

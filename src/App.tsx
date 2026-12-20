@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import {
    initialWindowMetrics,
+   SafeAreaInsetsContext,
    SafeAreaProvider,
    useSafeAreaInsets,
 } from 'react-native-safe-area-context';
@@ -34,7 +35,7 @@ import { Connection, Drive, LinkAccount, Profile } from '@/src/settings';
 import { load, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
 import { ink, layout as l, previewWidth, selectionDuration, useColors } from '@/src/theme';
 import { useRatingSync } from '@/src/tmdb-rating';
-import { Button, Icon, type IconName, T, Tap } from '@/src/ui';
+import { Button, Icon, type IconName, preloadWebIcons, T, Tap } from '@/src/ui';
 
 const tabs: Record<Tab, [IconName, IconName]> = {
    Portada: ['home', 'homeOn'],
@@ -42,7 +43,8 @@ const tabs: Record<Tab, [IconName, IconName]> = {
    Biblioteca: ['library', 'libraryOn'],
    Perfil: ['profile', 'profileOn'],
 };
-const tabNames: Tab[] = ['Portada', 'Explorar', 'Biblioteca', 'Perfil'];
+const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
+const tabNames: Tab[] = ['Portada', 'Explorar', ...localTabs];
 const webFonts =
    Platform.OS === 'web'
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
@@ -72,7 +74,7 @@ function Navigation({ tab }: { tab: Tab }) {
             },
          ]}
       >
-         {tabNames.map((item) => {
+         {(s.connected ? tabNames : localTabs).map((item) => {
             const active = item === tab;
             const color = active ? c.accent : c.muted;
             return (
@@ -164,6 +166,19 @@ function Journal({
    const [tab, setTab] = useState<Tab>('Portada');
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
+   const safe = useSafeAreaInsets();
+   const net = useNetInfo();
+   const connected = net.isConnected !== false && net.isInternetReachable !== false;
+   useRatingSync(library, credential, tmdbSync === 'active' && autoRatings, connected);
+   const rootTab = connected ? 'Portada' : 'Biblioteca';
+   useEffect(() => {
+      if (Platform.OS === 'web' && connected) void preloadWebIcons();
+   }, [connected]);
+   if (!connected) {
+      if (!localTabs.includes(tab)) setTab('Biblioteca');
+      if (route?.name === 'TMDB' || route?.name === 'Vincular' || route?.name === 'Drive')
+         setStack(stack.slice(0, -1));
+   }
    const backGuard = useRef<(() => boolean) | null>(null);
    const [progress] = useState(() => new Animated.Value(1));
    const [motionEnabled, setMotionEnabled] = useState(false);
@@ -211,9 +226,6 @@ function Journal({
          },
       ],
    };
-   const net = useNetInfo();
-   const connected = net.isConnected !== false && net.isInternetReachable !== false;
-   useRatingSync(library, credential, tmdbSync === 'active' && autoRatings, connected);
    const c = useColors();
    useEffect(() => {
       const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -221,14 +233,14 @@ function Journal({
             if (!backGuard.current?.()) setStack((items) => items.slice(0, -1));
             return true;
          }
-         if (tab !== 'Portada') {
-            setTab('Portada');
+         if (tab !== rootTab) {
+            setTab(rootTab);
             return true;
          }
          return false;
       });
       return () => listener.remove();
-   }, [stack.length, tab]);
+   }, [stack.length, tab, rootTab]);
    /**
     * Attaches an exit guard for the active screen.
     * @param guard Returns true when the screen handled the back request.
@@ -324,17 +336,25 @@ function Journal({
    return (
       <Context.Provider value={session}>
          <StatusBar
-            barStyle={!opening && route?.name === 'Ficha' ? 'light-content' : 'dark-content'}
+            barStyle={
+               connected && !opening && route?.name === 'Ficha' ? 'light-content' : 'dark-content'
+            }
          />
          <View style={[l.fill, { backgroundColor: c.bg }]}>
-            {!credential ? (
-               route?.name === 'Copias' ? (
-                  <Backup />
+            {!connected && (
+               <View style={{ paddingTop: safe.top, backgroundColor: c.soft }}>
+                  <View style={[l.row, l.center, l.offlineNotice]}>
+                     <Icon name="offline" size={16} color={c.accent} />
+                     <T kind="small" color={c.accent} accessibilityLiveRegion="polite">
+                        Sin conexión a internet
+                     </T>
+                  </View>
+               </View>
+            )}
+            <SafeAreaInsetsContext.Provider value={connected ? safe : { ...safe, top: 0 }}>
+               {!credential && connected ? (
+                  !route && <Connection />
                ) : (
-                  <Connection />
-               )
-            ) : (
-               <>
                   <View style={[l.fill, route && { display: 'none' }]}>
                      <Animated.View style={[l.fill, motion]}>
                         {tab === 'Portada' ? (
@@ -353,13 +373,13 @@ function Journal({
                      </Animated.View>
                      <Navigation tab={tab} />
                   </View>
-                  {route && (
-                     <Animated.View key={stack.length} style={[l.fill, motion]}>
-                        {screen(route)}
-                     </Animated.View>
-                  )}
-               </>
-            )}
+               )}
+               {route && (
+                  <Animated.View key={stack.length} style={[l.fill, motion]}>
+                     {screen(route)}
+                  </Animated.View>
+               )}
+            </SafeAreaInsetsContext.Provider>
          </View>
       </Context.Provider>
    );

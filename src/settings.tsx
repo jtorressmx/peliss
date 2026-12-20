@@ -98,28 +98,28 @@ export function Profile() {
          {customizing && <DisplaySettings close={() => setCustomizing(false)} />}
          <View style={{ paddingTop: l.pad.paddingHorizontal }}>
             <T kind="item" style={{ marginBottom: 12 }}>
-               Cuenta y datos
+               {s.connected ? 'Cuenta y datos' : 'Datos'}
             </T>
-            <Row
-               name="data"
-               label="Catálogo de TMDB"
-               note={
-                  !s.connected
-                     ? 'Sin conexión'
-                     : s.tmdbSync === 'paused'
-                       ? 'Sincronización pausada'
-                       : s.tmdbSync === 'active'
-                         ? 'Sincronización activa'
-                         : 'Vincular mi cuenta'
-               }
-               action={() => s.open({ name: 'TMDB' })}
-            />
+            {s.connected && (
+               <Row
+                  name="data"
+                  label="Catálogo de TMDB"
+                  note={
+                     s.tmdbSync === 'paused'
+                        ? 'Sincronización pausada'
+                        : s.tmdbSync === 'active'
+                          ? 'Sincronización activa'
+                          : 'Vincular mi cuenta'
+                  }
+                  action={() => s.open({ name: 'TMDB' })}
+               />
+            )}
             <Row
                name="library"
                label="Importar y exportar datos"
                action={() => s.open({ name: 'Copias' })}
             />
-            {driveAvailable && (
+            {s.connected && driveAvailable && (
                <Row
                   name="cloud"
                   label="Google Drive"

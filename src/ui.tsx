@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { Image, type ImageRef } from 'expo-image';
 import { type ComponentRef, type ReactNode, useLayoutEffect, useRef } from 'react';
 import {
    Keyboard,
@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ink, layout as l, type, useColors } from '@/src/theme';
 
-const icons: Record<string, number> = {
+const icons: Record<IconName, number> = {
    arrow: require('@/assets/icons/ArrowUpRight.svg'),
    bookmark: require('@/assets/icons/Bookmark.svg'),
    homeOn: require('@/assets/icons/BookOpen.svg'),
@@ -124,6 +124,20 @@ const widths: Partial<Record<IconName, number>> = {
    shuffle: 19,
 };
 
+const webIcons = new Map<number, ImageRef>();
+
+/**
+ * Keeps the web preview's local controls available after a disconnect. Takes no inputs.
+ * @returns A promise that settles after caching the available symbols.
+ */
+export async function preloadWebIcons() {
+   const sources = Object.values(icons).filter((source) => !webIcons.has(source));
+   const results = await Promise.allSettled(sources.map((source) => Image.loadAsync(source)));
+   results.forEach((result, index) => {
+      if (result.status === 'fulfilled') webIcons.set(sources[index], result.value);
+   });
+}
+
 /**
  * Renders an exported symbol.
  * @param props Icon options.
@@ -134,7 +148,8 @@ const widths: Partial<Record<IconName, number>> = {
  */
 export function Icon({ name, color, size }: { name: IconName; color?: string; size?: number }) {
    const width = size ?? widths[name] ?? 21;
-   return <Image source={icons[name]} tintColor={color} style={{ width, height: width }} />;
+   const source = webIcons.get(icons[name]) ?? icons[name];
+   return <Image source={source} tintColor={color} style={{ width, height: width }} />;
 }
 
 /**
