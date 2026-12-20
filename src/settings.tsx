@@ -10,6 +10,7 @@ import {
    isDriveLinked,
    sync,
 } from '@/src/drive';
+import { mergeLibraries } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -436,7 +437,7 @@ export function Drive() {
          }
          const library = await sync(s.library);
          if (library) {
-            await s.commit(library);
+            await s.commit((current) => mergeLibraries(current, library));
             setLinked(true);
             notify('Biblioteca sincronizada');
          }
@@ -458,6 +459,7 @@ export function Drive() {
          footer={
             <Button
                title={busy ? 'Un momento…' : linked ? 'Sincronizar ahora' : 'Vincular Google Drive'}
+               disabled={busy}
                onPress={() => manage()}
             />
          }
@@ -478,7 +480,12 @@ export function Drive() {
          <Row name="home" label="Fechas, notas y reseñas" />
          <Row name="library" label="Categorías personales" />
          {linked && (
-            <Button variant="quiet" title="Desvincular cuenta" onPress={() => manage(true)} />
+            <Button
+               variant="quiet"
+               title="Desvincular cuenta"
+               disabled={busy}
+               onPress={() => manage(true)}
+            />
          )}
       </Page>
    );

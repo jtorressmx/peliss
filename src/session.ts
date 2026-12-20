@@ -20,7 +20,7 @@ export interface Session {
    open: (route: Route) => void;
    back: () => void;
    registerBackGuard: (guard: () => boolean) => () => void;
-   commit: (library: Library | ((current: Library) => Library)) => Promise<void>;
+   commit: (update: (current: Library) => Library) => Promise<void>;
    update: (
       movie: Film,
       change: Partial<Pick<Entry, 'favorite' | 'pending' | 'viewing' | 'progress'>>

@@ -4,9 +4,8 @@ import { useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
-import { type Library, librarySchema } from '@/src/model';
+import { type Library, librarySchema, mergeLibraries } from '@/src/model';
 import { useSession } from '@/src/session';
-import { mergeLibraries } from '@/src/storage';
 import { layout as l, useColors } from '@/src/theme';
 import { Button, Icon, type IconName, Page, T } from '@/src/ui';
 
@@ -50,7 +49,7 @@ function summarizeLibrary(library: Library) {
  * @param contents The selected backup's text.
  * @returns The validated library, or null for an invalid backup.
  */
-export function parseBackup(contents: string): Library | null {
+function parseBackup(contents: string): Library | null {
    try {
       const result = backupSchema.safeParse(JSON.parse(contents.replace(/^\uFEFF/, '')));
       return result.success ? result.data : null;

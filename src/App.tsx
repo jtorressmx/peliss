@@ -10,8 +10,8 @@ import {
    AccessibilityInfo,
    ActivityIndicator,
    Animated,
-   Easing,
    BackHandler,
+   Easing,
    Platform,
    StatusBar,
    View,
@@ -217,12 +217,12 @@ function Journal({
    }, []);
    /**
     * Replaces the active journal after a successful write.
-    * @param next Updated journal or a function receiving the last committed library.
+    * @param update Computes the next library from the last committed state.
     * @returns A promise for the journal update.
     */
-   function commit(next: Library | ((current: Library) => Library)) {
+   function commit(update: (current: Library) => Library) {
       const write = pendingWrite.current.then(async () => {
-         const updated = typeof next === 'function' ? next(latestLibrary.current) : next;
+         const updated = update(latestLibrary.current);
          await saveLibrary(updated);
          latestLibrary.current = updated;
          setLibrary(updated);

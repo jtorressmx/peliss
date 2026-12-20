@@ -1,8 +1,7 @@
 import { Platform, type TurboModule, TurboModuleRegistry } from 'react-native';
 import { z } from 'zod';
 
-import { type Library, librarySchema } from '@/src/model';
-import { mergeLibraries } from '@/src/storage';
+import { type Library, librarySchema, mergeLibraries } from '@/src/model';
 
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
 const filesUrl = 'https://www.googleapis.com/drive/v3/files';

@@ -91,6 +91,21 @@ export const librarySchema = z
       )
    );
 export type Library = z.infer<typeof librarySchema>;
+
+/**
+ * Adds missing records and resolves conflicts using their update times.
+ * @param current Current library.
+ * @param incoming Imported or synchronized library.
+ * @returns The merged library, keeping current records on ties.
+ */
+export function mergeLibraries(current: Library, incoming: Library): Library {
+   const merged = { ...current };
+   for (const [id, entry] of Object.entries(incoming)) {
+      if (!merged[id] || entry.updated > merged[id].updated) merged[id] = entry;
+   }
+   return merged;
+}
+
 export const preferencesSchema = z.object({
    cover: z.number().int().nonnegative(),
 });
