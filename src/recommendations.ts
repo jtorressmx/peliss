@@ -36,10 +36,16 @@ function sourceMovies(library: Library, account: AccountActivity) {
  * @param key Catalog credential.
  * @param library Local movie records.
  * @param syncEnabled Whether to include the linked account's activity.
+ * @param signal Cancels requests when discovery is no longer visible.
  * @returns Suggested movies and the IDs already rated on TMDB.
  */
-export async function recommendationsFor(key: string, library: Library, syncEnabled: boolean) {
-   const account = syncEnabled ? await accountMovieActivity(key).catch(() => null) : null;
+export async function recommendationsFor(
+   key: string,
+   library: Library,
+   syncEnabled: boolean,
+   signal: AbortSignal
+) {
+   const account = syncEnabled ? await accountMovieActivity(key, signal).catch(() => null) : null;
    const ratedIds = new Set(account?.rated.map(({ id }) => id));
    const excluded = new Set([
       ...ratedIds,
@@ -52,7 +58,7 @@ export async function recommendationsFor(key: string, library: Library, syncEnab
    const available = await Promise.allSettled(
       sources.map(async ({ id, weight }) => ({
          weight,
-         movies: await movieRecommendations(key, id),
+         movies: await movieRecommendations(key, id, signal),
       }))
    );
    const ranked = new Map<number, { movie: Film; matches: number; weight: number }>();

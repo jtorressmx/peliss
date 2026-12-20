@@ -599,7 +599,7 @@ export function Connection() {
                change.current = { credential: value, attempt };
                s.setCredential(value);
                if (firstRun) {
-                  s.selectTab('Portada');
+                  s.selectTab('Explorar');
                   s.open({ name: 'Vincular' });
                }
             }

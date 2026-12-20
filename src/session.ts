@@ -6,7 +6,7 @@ import type { AppearancePreference } from '@/src/theme';
 
 export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas'] as const;
 export type List = (typeof lists)[number];
-export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
+export type Tab = 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
    | { name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' | 'Favoritos' }

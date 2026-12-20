@@ -28,7 +28,7 @@ import {
 import type { ProfileHighlights } from '@/src/activity';
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
-import { Explore, Home } from '@/src/browse';
+import { Explore } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
 import { Detail } from '@/src/films';
@@ -53,13 +53,12 @@ import { useRatingSync } from '@/src/tmdb-rating';
 import { Button, Icon, type IconName, preloadWebIcons, T, Tap } from '@/src/ui';
 
 const tabs: Record<Tab, [IconName, IconName]> = {
-   Portada: ['home', 'homeOn'],
    Explorar: ['search', 'searchOn'],
    Biblioteca: ['library', 'libraryOn'],
    Perfil: ['profile', 'profileOn'],
 };
 const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
-const tabNames: Tab[] = ['Portada', 'Explorar', ...localTabs];
+const tabNames: Tab[] = ['Explorar', ...localTabs];
 const previewTabKey = 'peliss.preview.tab';
 const previewFonts =
    Platform.OS === 'web' || isRunningInExpoGo()
@@ -71,13 +70,13 @@ const previewFonts =
  * @returns The saved tab or the default tab if storage is unavailable or invalid.
  */
 function initialTab(): Tab {
-   if (!androidPreviewEnabled || typeof window === 'undefined') return 'Portada';
+   if (!androidPreviewEnabled || typeof window === 'undefined') return 'Explorar';
 
    try {
       const saved = window.sessionStorage.getItem(previewTabKey);
-      return tabNames.find((tab) => tab === saved) ?? 'Portada';
+      return tabNames.find((tab) => tab === saved) ?? 'Explorar';
    } catch {
-      return 'Portada';
+      return 'Explorar';
    }
 }
 
@@ -85,7 +84,7 @@ function initialTab(): Tab {
  * Renders the bottom navigation bar.
  * @param props Navigation options.
  * @param props.tab Selected section.
- * @returns A four-tab bar.
+ * @returns The tabs available for the current connection.
  */
 function Navigation({ tab }: { tab: Tab }) {
    const s = useSession();
@@ -136,7 +135,7 @@ function Navigation({ tab }: { tab: Tab }) {
                      <Icon name={tabs[item][active ? 1 : 0]} color={color} />
                   </View>
                   <T kind="tab" color={color}>
-                     {item === 'Portada' ? 'Inicio' : item}
+                     {item}
                   </T>
                </Tap>
             );
@@ -218,7 +217,7 @@ function Journal({
    const net = useNetInfo();
    const connected = net.isConnected !== false && net.isInternetReachable !== false;
    useRatingSync(library, credential, tmdbSync === 'active' && autoRatings, connected);
-   const rootTab = connected ? 'Portada' : 'Biblioteca';
+   const rootTab = connected ? 'Explorar' : 'Biblioteca';
    useEffect(() => {
       if (Platform.OS === 'web' && connected) void preloadWebIcons();
    }, [connected]);
@@ -426,10 +425,8 @@ function Journal({
                      <Animated.View
                         style={[l.fill, tab === 'Perfil' ? { opacity: motion.opacity } : motion]}
                      >
-                        {tab === 'Portada' ? (
-                           <Home active={!route} />
-                        ) : tab === 'Explorar' ? (
-                           <Explore />
+                        {tab === 'Explorar' ? (
+                           <Explore active={!route} />
                         ) : tab === 'Biblioteca' ? (
                            <LibraryPage
                               recentSearches={recentSearches}

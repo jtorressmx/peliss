@@ -4,7 +4,6 @@ import { Platform, View } from 'react-native';
 import {
    CatalogControls,
    CollectionGrid,
-   CollectionItem,
    CollectionPreview,
    GenreChoices,
    ShelfHeading,
@@ -26,159 +25,75 @@ import {
    type TmdbProblem,
 } from '@/src/tmdb';
 import { TmdbFeedback, TmdbLoading } from '@/src/tmdb-feedback';
-import { Button, CategoryTags, Icon, Page, Round, SearchField, T, Tap } from '@/src/ui';
+import { Button, CategoryTags, Icon, Page, SearchField, T, Tap } from '@/src/ui';
 import { useCatalog } from '@/src/use-catalog';
 
 /**
- * Displays a short catalog collection in a grid.
- * @param props Collection options.
- * @param props.section Catalog providing the titles.
- * @param props.movies Ordered titles.
- * @returns A collection of interactive titles.
+ * Loads personalized picks while the unfiltered catalog is visible.
+ * @param enabled Whether to request suggestions.
+ * @returns Suggestions for the current account, if available.
  */
-function Collection({ section, movies }: { section: 'Inicio' | 'Explorar'; movies: Film[] }) {
-   return (
-      <View style={[l.wrap, l.gridRow, { columnGap: 0, rowGap: l.row.gap }]}>
-         {movies.map((movie) => (
-            <CollectionItem key={libraryKey(movie)} movie={movie} section={section} />
-         ))}
-      </View>
-   );
-}
-
-/**
- * Presents the cover and personalized suggestions.
- * @param props Home options.
- * @param props.active Whether the home screen is visible.
- * @returns The home screen.
- */
-export function Home({ active }: { active: boolean }) {
-   const c = useColors();
-   const s = useSession();
-   const { connected, credential, library } = s;
-   const syncEnabled = s.tmdbSync === 'active';
-   const feed = useCatalog('', defaultCatalogFilters, 'Películas', false);
-   const catalog = feed.movies;
-   const hasCatalog = catalog.length > 0;
+function useRecommendations(enabled: boolean) {
+   const { credential, library, tmdbSync } = useSession();
+   const syncEnabled = tmdbSync === 'active';
    const [recommended, setRecommended] = useState<{
       credential: string;
       syncEnabled: boolean;
       results: Awaited<ReturnType<typeof recommendationsFor>>;
    }>();
-   const attempt = feed.attempt;
    useEffect(() => {
-      if (!active || !connected || !hasCatalog) return;
-      let current = true;
-      recommendationsFor(credential, library, syncEnabled).then(
+      if (!enabled) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      recommendationsFor(credential, library, syncEnabled, signal).then(
          (results) => {
-            if (current) setRecommended({ credential, syncEnabled, results });
+            if (!signal.aborted) setRecommended({ credential, syncEnabled, results });
          },
          () => {
-            if (current) setRecommended(undefined);
+            if (!signal.aborted) setRecommended(undefined);
          }
       );
-      return () => {
-         current = false;
-      };
-   }, [active, connected, credential, library, hasCatalog, attempt, syncEnabled]);
-   const profile =
-      recommended?.credential === credential && recommended.syncEnabled === syncEnabled
-         ? recommended.results
-         : undefined;
-   const unseen = catalog.filter(
-      (movie) => !library[movie.id]?.viewing && !profile?.ratedIds.has(movie.id)
-   );
-   const covers = unseen.length ? unseen : catalog;
-   const cover = covers.length ? covers[s.cover % covers.length] : undefined;
-   const personal = (profile?.movies ?? []).filter(
-      (movie) =>
-         movie.id !== cover?.id && !library[movie.id]?.viewing && !library[movie.id]?.favorite
-   );
-   const popular = [...new Map(unseen.map((movie) => [movie.id, movie])).values()].filter(
-      (movie) => movie.id !== cover?.id
-   );
-   const entries = Object.values(library);
-   const saved = !catalog.length && !personal.length && !!feed.problem;
-   const suggestions = (
-      saved ? entries.map(({ movie }) => movie) : personal.length ? personal : popular
-   ).slice(0, 5);
-   const options = entries.filter((entry) => entry.pending).map((entry) => entry.movie);
-   const pool = options.length ? options : personal.length ? personal : catalog;
-   return (
-      <Page>
-         <View style={l.between}>
-            <T kind="display" accessibilityRole="header">
-               Inicio
-            </T>
-            <Round
-               name="find"
-               label="Buscar películas y series"
-               appearance="plain"
-               onPress={() => s.selectTab('Explorar')}
-            />
-         </View>
+      return () => controller.abort();
+   }, [enabled, credential, library, syncEnabled]);
+   return recommended?.credential === credential && recommended.syncEnabled === syncEnabled
+      ? recommended.results
+      : undefined;
+}
 
-         {cover && (
-            <Tap
-               style={{ marginTop: 16 }}
-               label={cover.title}
-               onPress={() => s.open({ name: 'Ficha', movie: cover })}
-            >
-               <Hero movie={cover} />
-            </Tap>
-         )}
-         <View style={{ marginTop: 16, gap: 12 }}>
-            {feed.loading && !cover && <TmdbLoading label="Cargando películas…" preview="cover" />}
-            {feed.problem && (
-               <TmdbFeedback
-                  problem={feed.problem}
-                  retry={connected && feed.problem !== 'key' ? feed.retry : undefined}
-                  settings={connected ? () => s.open({ name: 'TMDB' }) : undefined}
-                  local={saved && !!suggestions.length}
-               />
-            )}
-            {!feed.loading && !feed.problem && !cover && !suggestions.length && (
-               <View style={l.feedback}>
-                  <T>No hay películas disponibles por ahora.</T>
-                  <Button title="Reintentar" variant="soft" onPress={feed.retry} />
-               </View>
-            )}
-         </View>
-         {(!!suggestions.length || !!pool.length) && (
-            <View style={[l.between, { marginVertical: 15 }]}>
-               {suggestions.length ? (
-                  <T kind="section" accessibilityRole="header">
-                     {saved ? 'Mi biblioteca' : personal.length ? 'Para ti' : 'Populares'}
-                  </T>
-               ) : (
-                  <View />
-               )}
-               {!!pool.length && (
-                  <Tap
-                     onPress={() =>
-                        s.open({
-                           name: 'Ficha',
-                           movie: pool[Math.floor(Math.random() * pool.length)],
-                           random: true,
-                        })
-                     }
-                     style={[
-                        l.row,
-                        l.center,
-                        { minWidth: 96, height: 44, borderRadius: l.circle.borderRadius },
-                     ]}
-                  >
-                     <Icon name="shuffle" color={c.accent} />
-                     <T kind="small" color={c.accent}>
-                        Al azar
-                     </T>
-                  </Tap>
-               )}
-            </View>
-         )}
-         <Collection section="Inicio" movies={suggestions} />
-      </Page>
-   );
+/**
+ * Selects an illustrated cover from the strongest available candidates.
+ * @param movies Eligible titles in rank order.
+ * @param index Current cover rotation.
+ * @returns A featured title or undefined without artwork.
+ */
+function pickCover(movies: Film[], index: number) {
+   const backdrops = movies.filter((movie) => movie.backdrop);
+   const covers = backdrops.length ? backdrops : movies.filter((movie) => movie.poster);
+   return covers.length ? covers[index % covers.length] : undefined;
+}
+
+/**
+ * Promotes one title while keeping the other grid positions stable.
+ * @param results Visible titles across all pages.
+ * @param firstPage Visible titles from the original page.
+ * @param index Current cover rotation.
+ * @param suggestion Optional personalized cover.
+ * @returns The featured title and the remaining grid without duplicates.
+ */
+function featureTitle(results: Film[], firstPage: Film[], index: number, suggestion?: Film) {
+   const popular = pickCover(firstPage, index);
+   const cover = suggestion ?? popular;
+   if (!cover) return { movies: results };
+
+   const coverKey = libraryKey(cover);
+   const reservedKey = popular ? libraryKey(popular) : coverKey;
+   const movies = results.filter((movie) => libraryKey(movie) !== reservedKey);
+   if (popular && reservedKey !== coverKey) {
+      const slot = movies.findIndex((movie) => libraryKey(movie) === coverKey);
+      if (slot >= 0) movies[slot] = popular;
+      else movies.splice(firstPage.length - 1, 0, popular);
+   }
+   return { cover, personalized: !!suggestion, movies };
 }
 
 /**
@@ -286,10 +201,12 @@ function MoreResults({
 }
 
 /**
- * Searches local and connected film and series catalogs. Takes no inputs.
+ * Presents featured titles and searches local and connected catalogs.
+ * @param props Discovery options.
+ * @param props.active Whether the catalog is the visible screen.
  * @returns The discovery screen.
  */
-export function Explore() {
+export function Explore({ active }: { active: boolean }) {
    const c = useColors();
    const s = useSession();
    const [query, setQuery] = useState('');
@@ -298,6 +215,9 @@ export function Explore() {
    const [filtering, setFiltering] = useState(false);
    const term = query.trim().replace(/\s+/g, ' ');
    const feed = useCatalog(term, selection, catalog);
+   const filtered = !!catalog || !!selection.length;
+   const discover = !term && !filtered && !feed.problem;
+   const profile = useRecommendations(active && discover && !feed.loading && !!feed.movies.length);
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const local = useMemo(() => {
       if (!term && !feed.problem) return [];
@@ -315,10 +235,11 @@ export function Explore() {
    const visible = useCallback(
       (movie: Film) => {
          if (term) return true;
+         if (movie.media !== 'tv' && profile?.ratedIds.has(movie.id)) return false;
          const entry = s.library[libraryKey(movie)];
          return !entry?.viewing && !entry?.progress && !entry?.pending;
       },
-      [term, s.library]
+      [term, s.library, profile]
    );
 
    const results = useMemo(() => {
@@ -326,6 +247,14 @@ export function Explore() {
          return local.length ? rankTitles(term, [...feed.movies, ...local], []) : feed.movies;
       return (feed.movies.length ? feed.movies : local).filter(visible);
    }, [term, feed.movies, local, visible]);
+
+   const { cover, personalized, movies } = useMemo(() => {
+      if (!discover || results.length < 2) return { movies: results };
+      const suggestion = profile && pickCover(profile.movies.filter(visible), s.cover);
+      const firstPage = feed.firstPage?.filter(visible) ?? results;
+      return featureTitle(results, firstPage, s.cover, suggestion);
+   }, [discover, results, profile, visible, s.cover, feed.firstPage]);
+   const count = movies.length + (cover ? 1 : 0);
 
    /**
     * Loads the next batch for the current results. Takes no inputs.
@@ -335,7 +264,6 @@ export function Explore() {
       void feed.loadMore?.(visible);
    }
 
-   const filtered = !!catalog || !!selection.length;
    const searchLabel = catalog ? 'Buscar ' + catalog.toLowerCase() : 'Buscar películas y series';
    const summarizeGenres = selection.length > 2;
    const resetKey = JSON.stringify([term, catalog, selection]);
@@ -348,6 +276,23 @@ export function Explore() {
           : results.length
             ? 'Buscando más resultados…'
             : 'Buscando…';
+   const shuffle = !term && movies.length > 1 && (
+      <Tap
+         style={[l.row, l.fieldAction]}
+         onPress={() =>
+            s.open({
+               name: 'Ficha',
+               movie: movies[Math.floor(Math.random() * movies.length)],
+               random: true,
+            })
+         }
+      >
+         <Icon name="shuffle" color={c.accent} />
+         <T kind="label" color={c.accent}>
+            Al azar
+         </T>
+      </Tap>
+   );
    const controls = (
       <View style={l.libraryTools}>
          <CatalogControls
@@ -385,17 +330,27 @@ export function Explore() {
                local={!!results.length && !feed.movies.length}
             />
          )}
+         {cover && (
+            <Tap
+               label={personalized ? `Para ti, ${cover.title}` : cover.title}
+               onPress={() => s.open({ name: 'Ficha', movie: cover })}
+            >
+               <Hero movie={cover} personalized={personalized} />
+            </Tap>
+         )}
          {feed.loading ? (
             <View style={l.shelfHeading}>
                <TmdbLoading
                   key={resetKey}
                   label={loadingLabel}
                   slowLabel="El catálogo está tardando más de lo habitual…"
+                  preview={discover && !results.length ? 'cover' : undefined}
                />
             </View>
          ) : (
             !!results.length && (
                <ShelfHeading
+                  action={shuffle}
                   title={
                      feed.problem && !feed.movies.length
                         ? 'Mi biblioteca'
@@ -451,9 +406,9 @@ export function Explore() {
          title="Explorar"
          headerAction={
             <View style={l.row}>
-               {!!results.length && (
+               {!!count && (
                   <T kind="label" color={c.muted} accessibilityLiveRegion="polite">
-                     {titleCount(results.length)}
+                     {titleCount(count)}
                   </T>
                )}
                {Platform.OS === 'web' && (
@@ -470,7 +425,7 @@ export function Explore() {
          list={
             <CollectionGrid
                section="Explorar"
-               movies={results}
+               movies={movies}
                controls={controls}
                empty={empty}
                footer={footer}

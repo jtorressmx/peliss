@@ -38,7 +38,7 @@ export const shade = {
    chart: ['#284fd9', '#1a3496', ink.navy],
    bar: [ink.white, '#a2ceff', '#6696ff'],
    story: [ink.cobalt, '#192e85', '#0c1435'],
-   cover: ['#11101300', '#1110130d', '#111013a1', '#111013f5'],
+   cover: ['#11101314', '#11101338', '#111013af', '#111013f5'],
    detail: ['#1110136b', '#11101300', '#11101305', '#1110138f', '#111013fc'],
 } as const;
 
@@ -102,6 +102,7 @@ export function useColors() {
 
 const heavy = 'Manrope_800ExtraBold';
 const collectionGap = 10;
+const coverFrame = { minHeight: 178, borderRadius: 20 };
 export const type = StyleSheet.create({
    display: { fontFamily: heavy, fontSize: 44, lineHeight: 49, letterSpacing: -2.2 },
    page: { fontFamily: heavy, fontSize: 36, lineHeight: 42, letterSpacing: -1.8 },
@@ -122,7 +123,18 @@ export const layout = StyleSheet.create({
    filmStatus: { gap: 5 },
    feedback: { gap: 8 },
    offlineNotice: { paddingVertical: 8 },
-   loadingCover: { height: 146, borderRadius: 20 },
+   loadingCover: coverFrame,
+   featuredCover: {
+      ...coverFrame,
+      backgroundColor: ink.black,
+      overflow: 'hidden',
+      padding: 16,
+      paddingTop: 12,
+      gap: 8,
+      justifyContent: 'flex-end',
+   },
+   featuredScore: { alignSelf: 'flex-start', flexGrow: 1 },
+   featuredLink: { backgroundColor: ink.warm },
    loadingPoster: { width: 58, height: 82, borderRadius: 13 },
    loadingLine: { height: 10, borderRadius: 5 },
    loadingTitle: { width: '85%' },

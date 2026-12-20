@@ -255,7 +255,7 @@ function Badge({ value }: { value: number }) {
    );
 }
 
-export type CollectionSection = 'Inicio' | 'Explorar' | 'Biblioteca';
+export type CollectionSection = 'Explorar' | 'Biblioteca';
 
 /**
  * Shows a title with catalog details or library indicators.
@@ -276,7 +276,7 @@ export function FilmTile({
 }) {
    const c = useColors();
    const library = section === 'Biblioteca';
-   const exploring = section === 'Explorar';
+   const exploring = !library;
    const viewed = Boolean(entry?.viewing || entry?.progress);
    const status = entry?.progress
       ? progressLabel(entry.progress, true)
@@ -292,9 +292,7 @@ export function FilmTile({
            ? movie.score
            : undefined;
    const medium = movie.media === 'tv' ? 'Serie' : 'Película';
-   const caption = [exploring && medium, movie.year, !exploring && movie.genre]
-      .filter(Boolean)
-      .join(' · ');
+   const caption = [medium, movie.year].filter(Boolean).join(' · ');
    return (
       <View style={l.filmStatus}>
          <View>
@@ -333,22 +331,11 @@ export function FilmTile({
             <T kind="label" numberOfLines={2}>
                {movie.title}
             </T>
-            {!library && (
-               <T kind="small" color={c.muted} numberOfLines={exploring ? 2 : undefined}>
+            {exploring && (
+               <T kind="small" color={c.muted} numberOfLines={2}>
                   {caption}
-                  {exploring &&
-                     movie.genre !== 'Serie' &&
-                     movie.genre !== 'Cine' &&
-                     '\n' + movie.genre}
+                  {movie.genre !== 'Serie' && movie.genre !== 'Cine' && '\n' + movie.genre}
                </T>
-            )}
-            {!library && !exploring && status && (
-               <View style={[l.row, l.filmStatus]}>
-                  <Icon name={viewed ? 'check' : 'bookmark'} color={c.muted} />
-                  <T kind="small" style={l.fill}>
-                     {status}
-                  </T>
-               </View>
             )}
             {exploring && entry?.progress && <T kind="small">{status}</T>}
          </View>
@@ -362,16 +349,19 @@ export function FilmTile({
  * @param props.movie Featured movie.
  * @param props.detail Whether this is the detail page.
  * @param props.random Whether the movie was chosen at random.
+ * @param props.personalized Whether the cover is a personalized suggestion.
  * @returns The illustrated heading.
  */
 export function Hero({
    movie,
    detail = false,
    random,
+   personalized,
 }: {
    movie: Film;
    detail?: boolean;
    random?: boolean;
+   personalized?: boolean;
 }) {
    const { width, height } = useWindowDimensions();
    const pageWidth = Platform.OS === 'web' ? Math.min(width, previewWidth) : width;
@@ -386,42 +376,54 @@ export function Hero({
             ? `${count} ${count === 1 ? 'temporada' : 'temporadas'}`
             : 'Serie'
          : durationLabel(movie.minutes);
-   const subtitle = [movie.year, detail ? duration : movie.genre].filter(Boolean).join('  ·  ');
+   const medium = movie.media === 'tv' ? 'Serie' : 'Película';
+   const genre = movie.genre !== 'Serie' && movie.genre !== 'Cine' ? movie.genre : undefined;
+   const subtitle = (detail ? [movie.year, duration] : [medium, movie.year, genre])
+      .filter(Boolean)
+      .join('  ·  ');
    return (
       <View
-         style={{
-            minHeight: Math.min(
-               detail ? 420 : 365,
-               Math.max(304, (contentWidth - (detail ? 0 : 48)) * 0.98),
-               Math.max(pageHeight * 0.56, 300)
-            ),
-            backgroundColor: ink.black,
-            borderRadius: detail ? 0 : 28,
-            overflow: 'hidden',
-            justifyContent: 'flex-end',
-            paddingHorizontal: detail ? 24 : 20,
-            paddingBottom: detail ? 46 : 13,
-            paddingTop: detail ? safe.top + 75 : 64,
-         }}
+         style={
+            detail
+               ? {
+                    minHeight: Math.min(
+                       420,
+                       Math.max(304, contentWidth * 0.98),
+                       Math.max(pageHeight * 0.56, 300)
+                    ),
+                    backgroundColor: ink.black,
+                    overflow: 'hidden',
+                    justifyContent: 'flex-end',
+                    paddingHorizontal: 24,
+                    paddingBottom: 46,
+                    paddingTop: safe.top + 75,
+                 }
+               : l.featuredCover
+         }
       >
          <Poster movie={movie} hero />
          <LinearGradient
             style={StyleSheet.absoluteFill}
             colors={detail ? shade.detail : shade.cover}
-            locations={detail ? [0, 0.28, 0.48, 0.75, 1] : [0, 0.42, 0.72, 1]}
+            locations={detail ? [0, 0.28, 0.48, 0.75, 1] : [0, 0.28, 0.65, 1]}
          />
+         {!detail && movie.score > 0 && (
+            <View style={l.featuredScore}>
+               <RatingValue score={movie.score} poster="catalog" />
+            </View>
+         )}
          <View style={[l.row, { alignItems: 'flex-end', gap: 14 }]}>
             {detail && <Poster movie={movie} width={81} height={122} />}
             <View style={[l.fill, { gap: 3 }]}>
-               {detail && (
+               {(detail || personalized) && (
                   <T kind="micro" color={ink.warm}>
-                     {label}
+                     {detail ? label : 'PARA TI'}
                   </T>
                )}
                <T
-                  kind="hero"
+                  kind={detail ? 'hero' : 'sheet'}
                   color={ink.white}
-                  numberOfLines={3}
+                  numberOfLines={detail ? 3 : 2}
                   adjustsFontSizeToFit
                   minimumFontScale={0.65}
                >
@@ -434,7 +436,7 @@ export function Hero({
                )}
             </View>
             {!detail && (
-               <View style={[l.circle, { backgroundColor: ink.warm, marginBottom: 11 }]}>
+               <View style={[l.circle, l.featuredLink]}>
                   <Icon name="arrow" color={ink.black} />
                </View>
             )}

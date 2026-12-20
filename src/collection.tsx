@@ -116,9 +116,10 @@ export function ShelfSeparator() {
  * Displays a title above a collection of posters.
  * @param props Heading options.
  * @param props.title Section label.
- * @returns A heading and divider.
+ * @param props.action Optional action for the collection.
+ * @returns A heading with a divider and optional action.
  */
-export function ShelfHeading({ title }: { title: string }) {
+export function ShelfHeading({ title, action }: { title: string; action?: ReactNode }) {
    const c = useColors();
    return (
       <View style={[l.row, l.shelfHeading]}>
@@ -126,6 +127,7 @@ export function ShelfHeading({ title }: { title: string }) {
             {title}
          </T>
          <View style={[l.shelfRule, { backgroundColor: c.line }]} />
+         {action}
       </View>
    );
 }
@@ -220,7 +222,7 @@ export function CollectionGrid({
    onRefresh,
    refreshing = false,
 }: {
-   section: 'Explorar' | 'Biblioteca';
+   section: CollectionSection;
    movies: Film[];
    controls: ReactElement;
    empty: ReactElement | null;

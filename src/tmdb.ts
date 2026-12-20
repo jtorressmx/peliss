@@ -778,43 +778,54 @@ export function nextSearchPage(
  * @param key Catalog credential.
  * @param route Account list endpoint and session query.
  * @param item Schema for each movie's account data.
+ * @param signal Cancels the remaining account pages.
  * @returns A promise for the entries on the available recent pages.
  */
-async function accountMovies<T extends z.ZodType>(key: string, route: string, item: T) {
+async function accountMovies<T extends z.ZodType>(
+   key: string,
+   route: string,
+   item: T,
+   signal: AbortSignal
+) {
    const page = z.object({ results: z.array(item), total_pages: z.number().int().nonnegative() });
-   const first = page.parse(await cachedRequest(key, route + '&page=1', accountLifetime));
+   /**
+    * Loads one page of account activity.
+    * @param number One-based page number.
+    * @returns A promise for the validated page.
+    */
+   async function loadPage(number: number) {
+      return page.parse(
+         await cachedRequest(key, route + '&page=' + number, accountLifetime, false, { signal })
+      );
+   }
+   const first = await loadPage(1);
    const remaining = await Promise.allSettled(
-      [2, 3]
-         .filter((number) => number <= first.total_pages)
-         .map(
-            async (number) =>
-               page.parse(await cachedRequest(key, route + '&page=' + number, accountLifetime))
-                  .results
-         )
+      [2, 3].filter((number) => number <= first.total_pages).map(loadPage)
    );
    return [
       ...first.results,
-      ...remaining.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])),
+      ...remaining.flatMap((result) => (result.status === 'fulfilled' ? result.value.results : [])),
    ];
 }
 
 /**
  * Reads favorites and ratings with the existing TMDB account session.
  * @param key Catalog credential.
+ * @param signal Cancels the account and activity requests.
  * @returns A promise for the recent account activity, or null without account access.
  */
-export async function accountMovieActivity(key: string) {
+export async function accountMovieActivity(key: string, signal: AbortSignal) {
    const session = await readCredential(sessionKey);
    if (!session) return null;
    const query = '?session_id=' + encodeURIComponent(session);
    const account = z
       .object({ id: z.number().int().positive() })
-      .parse(await cachedRequest(key, 'account' + query, accountLifetime));
+      .parse(await cachedRequest(key, 'account' + query, accountLifetime, false, { signal }));
    const root = 'account/' + account.id + '/';
    const options = query + '&sort_by=created_at.desc';
    const [favorites, rated] = await Promise.allSettled([
-      accountMovies(key, root + 'favorite/movies' + options, favoriteMovie),
-      accountMovies(key, root + 'rated/movies' + options, ratedMovie),
+      accountMovies(key, root + 'favorite/movies' + options, favoriteMovie, signal),
+      accountMovies(key, root + 'rated/movies' + options, ratedMovie, signal),
    ]);
    return {
       favorites: favorites.status === 'fulfilled' ? favorites.value : [],
@@ -826,19 +837,23 @@ export async function accountMovieActivity(key: string) {
  * Retrieves suggestions for a movie, falling back to similar titles if needed.
  * @param key Catalog credential.
  * @param id Movie identifier.
+ * @param signal Cancels the suggestion requests.
  * @returns A promise for recommendations in TMDB order.
  */
-export async function movieRecommendations(key: string, id: number) {
+export async function movieRecommendations(key: string, id: number, signal: AbortSignal) {
    const root = 'movie/' + id + '/';
    const localHits = regionalMovieIds(key);
    const regional = (movie: Film) => movie.language === 'es' || localHits.has(movie.id);
    const movies = catalogMovies(
-      await cachedRequest(key, root + 'recommendations?', detailLifetime),
+      await cachedRequest(key, root + 'recommendations?', detailLifetime, false, { signal }),
       regional
    );
    return movies.length
       ? movies
-      : catalogMovies(await cachedRequest(key, root + 'similar?', detailLifetime), regional);
+      : catalogMovies(
+           await cachedRequest(key, root + 'similar?', detailLifetime, false, { signal }),
+           regional
+        );
 }
 
 /**

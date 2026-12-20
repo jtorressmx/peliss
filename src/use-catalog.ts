@@ -23,6 +23,7 @@ type CatalogResult = {
    query: string;
    attempt: number;
    movies: Film[];
+   firstPage?: Film[];
    stage?: CatalogStage;
    problem?: TmdbProblem;
    next?: NextSearchPage;
@@ -36,10 +37,9 @@ type CatalogResult = {
  * @param term Search phrase.
  * @param filters Active genre filters.
  * @param catalog Optional media restriction.
- * @param progressive Whether to display individual feeds before all requests finish.
- * @returns Current titles, status, submission, retry and pagination controls.
+ * @returns Current titles, their initial page, status and request controls.
  */
-export function useCatalog(term: string, filters: string[], catalog?: Catalog, progressive = true) {
+export function useCatalog(term: string, filters: string[], catalog?: Catalog) {
    const { credential, connected } = useSession();
    const [request, setRequest] = useState<{ attempt: number; query?: string; force?: boolean }>({
       attempt: 0,
@@ -98,7 +98,7 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog, p
          findMovies(credential, term, filters, catalog, {
             refresh,
             signal,
-            onProgress: progressive ? update : undefined,
+            onProgress: update,
          }).then(
             (movies) => {
                if (signal.aborted) return;
@@ -143,7 +143,6 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog, p
       attempt,
       cached,
       catalog,
-      progressive,
       forced,
       request.query,
    ]);
@@ -152,7 +151,7 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog, p
    const problem = loading ? undefined : current?.problem;
 
    useEffect(() => {
-      if (!credential || !connected || !progressive || loading || current?.expanding) return;
+      if (!credential || !connected || loading || current?.expanding) return;
 
       /**
        * Reopens the current query if its saved pages are due for an update. Takes no inputs.
@@ -170,17 +169,7 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog, p
          clearInterval(timer);
          subscription.remove();
       };
-   }, [
-      credential,
-      connected,
-      progressive,
-      loading,
-      current?.expanding,
-      term,
-      filters,
-      catalog,
-      query,
-   ]);
+   }, [credential, connected, loading, current?.expanding, term, filters, catalog, query]);
 
    /**
     * Runs the current query again.
@@ -227,6 +216,7 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog, p
          previous === page
             ? {
                  ...current,
+                 firstPage: current.firstPage ?? current.movies,
                  movies: [...entries.values()],
                  next,
                  pageProblem,
@@ -238,12 +228,12 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog, p
 
    return {
       movies: current?.movies ?? cached ?? [],
+      firstPage: current?.firstPage,
       loading,
       refreshing: loading && forced,
       stage: current?.stage,
       submit: () => pending.current?.(),
       problem,
-      attempt,
       loadMore: !loading && current?.next ? loadMore : undefined,
       expanding: current?.expanding,
       pageProblem: current?.pageProblem,
