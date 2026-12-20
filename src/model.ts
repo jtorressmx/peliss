@@ -106,6 +106,22 @@ export function mergeLibraries(current: Library, incoming: Library): Library {
    return merged;
 }
 
+export const layouts = ['Lista', 'Cuadrícula', 'Fichas'] as const;
+const presentation = z.enum(layouts).optional();
+export const displaySchema = z
+   .object({
+      mode: presentation,
+      Biblioteca: presentation,
+      columns: z.enum(['2', '3', '4']).default('3'),
+      density: z.enum(['Compacto', 'Normal', 'Amplio']).default('Normal'),
+      info: z.enum(['Básica', 'Habitual', 'Detallada']).default('Habitual'),
+      stats: z.enum(['Una', 'Dos']).default('Dos'),
+   })
+   .transform(({ mode, Biblioteca, ...options }) => ({
+      ...options,
+      mode: mode ?? Biblioteca ?? 'Lista',
+   }));
+export type Display = z.infer<typeof displaySchema>;
 export const preferencesSchema = z.object({
    cover: z.number().int().nonnegative(),
 });

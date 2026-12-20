@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { FilmRow, Hero } from '@/src/films';
 import {
@@ -32,11 +32,121 @@ import {
    Icon,
    Page,
    Round,
+   SearchField,
    Segments,
    StatusIcon,
    T,
    Tap,
 } from '@/src/ui';
+
+/**
+ * Displays a section's titles using the selected layout and metadata.
+ * @param props Collection options.
+ * @param props.section Section providing the titles and their actions.
+ * @param props.movies Ordered titles.
+ * @param props.history Whether to show watch dates and rating shortcuts.
+ * @returns The interactive collection.
+ */
+function Collection({
+   section,
+   movies,
+   history = false,
+}: {
+   section: 'Inicio' | 'Explorar' | 'Biblioteca';
+   movies: Film[];
+   history?: boolean;
+}) {
+   const s = useSession();
+   const c = useColors();
+   const mode = s.display.mode;
+   const grid = mode === 'Cuadrícula';
+   const card = mode === 'Fichas';
+   const library = section === 'Biblioteca';
+   const homeList = section === 'Inicio' && mode === 'Lista';
+   const normal = grid ? l.row.gap : homeList ? 14 : l.panel.padding;
+   const gap =
+      s.display.density === 'Compacto'
+         ? l.filmStatus.gap
+         : s.display.density === 'Amplio'
+           ? normal + l.feedback.gap
+           : normal;
+   const columns = Number(s.display.columns);
+   return (
+      <View
+         style={
+            grid ? [l.wrap, { marginHorizontal: -gap / 2, columnGap: 0, rowGap: gap }] : { gap }
+         }
+      >
+         {movies.map((movie) => {
+            const id = libraryKey(movie);
+            const entry = s.library[id];
+            const viewing = entry?.viewing;
+            const progress = entry?.progress;
+            const personal =
+               library && (history || s.list !== 'Por ver')
+                  ? (viewing?.rating ?? progress?.rating ?? undefined)
+                  : undefined;
+            const note =
+               library && progress
+                  ? progressLabel(progress, true)
+                  : history && viewing
+                    ? viewingLabel(viewing)
+                    : undefined;
+            return (
+               <View
+                  key={id}
+                  style={
+                     grid
+                        ? { width: `${100 / columns}%`, paddingHorizontal: gap / 2 }
+                        : card
+                          ? [l.movieCard, { backgroundColor: c.surface }]
+                          : l.row
+                  }
+               >
+                  <Tap
+                     style={[
+                        !grid && !card && l.fill,
+                        homeList && [
+                           l.row,
+                           { paddingBottom: gap, borderBottomWidth: 1, borderColor: c.line },
+                        ],
+                     ]}
+                     onPress={() => s.open({ name: 'Ficha', movie })}
+                  >
+                     <View style={homeList && l.fill}>
+                        <FilmRow
+                           movie={movie}
+                           entry={library ? undefined : entry}
+                           popular={section === 'Explorar'}
+                           personal={personal}
+                           note={note}
+                        />
+                     </View>
+                     {homeList && <Icon name="next" color={c.muted} />}
+                  </Tap>
+                  {history && (viewing?.rating === null || progress?.rating === null) && (
+                     <Tap
+                        style={[l.center, { minHeight: l.circle.height }]}
+                        label={`Calificar ${movie.title}`}
+                        onPress={() =>
+                           s.open(
+                              progress
+                                 ? { name: 'Ficha', movie, editProgress: true }
+                                 : { name: 'Diario', movie }
+                           )
+                        }
+                     >
+                        <T kind="label" color={c.accent}>
+                           Calificar
+                        </T>
+                     </Tap>
+                  )}
+               </View>
+            );
+         })}
+      </View>
+   );
+}
 
 /**
  * Loads a catalog query and keeps its last results available during retry.
@@ -238,28 +348,7 @@ export function Home({ active }: { active: boolean }) {
                )}
             </View>
          )}
-         <View style={{ gap: 14 }}>
-            {suggestions.map((movie) => (
-               <Tap
-                  key={libraryKey(movie)}
-                  onPress={() => s.open({ name: 'Ficha', movie })}
-                  style={[
-                     l.row,
-                     {
-                        minHeight: 96,
-                        paddingBottom: 14,
-                        borderBottomWidth: 1,
-                        borderColor: c.line,
-                     },
-                  ]}
-               >
-                  <View style={l.fill}>
-                     <FilmRow movie={movie} entry={s.library[libraryKey(movie)]} />
-                  </View>
-                  <Icon name="next" color={c.muted} />
-               </Tap>
-            ))}
-         </View>
+         <Collection section="Inicio" movies={suggestions} />
       </Page>
    );
 }
@@ -327,32 +416,13 @@ export function Explore() {
             }}
          />
          <View style={[l.row, { marginTop: l.group.gap }]}>
-            <View
-               style={[
-                  l.row,
-                  l.fill,
-                  {
-                     backgroundColor: c.surface,
-                     paddingHorizontal: l.field.paddingHorizontal,
-                     borderRadius: l.field.borderRadius,
-                  },
-               ]}
-            >
-               <Icon name="search" color={c.muted} />
-               <TextInput
-                  value={query}
-                  onChangeText={setQuery}
+            <View style={l.fill}>
+               <SearchField
+                  label={searchLabel}
                   placeholder={searchLabel}
-                  accessibilityLabel={searchLabel}
-                  returnKeyType="search"
-                  placeholderTextColor={c.muted}
-                  style={[l.field, l.fill, { color: c.text, paddingHorizontal: 0 }]}
+                  value={query}
+                  onChange={setQuery}
                />
-               {query.length > 0 && (
-                  <Tap label="Limpiar búsqueda" onPress={() => setQuery('')} style={l.circle}>
-                     <Icon name="close" color={c.muted} />
-                  </Tap>
-               )}
             </View>
             <Button title="Filtros" variant="quiet" onPress={() => setDraft(selection)} />
          </View>
@@ -388,11 +458,7 @@ export function Explore() {
                   local={!!local.length && !feed.movies.length}
                />
             )}
-            {results.map((movie) => (
-               <Tap key={libraryKey(movie)} onPress={() => s.open({ name: 'Ficha', movie })}>
-                  <FilmRow movie={movie} entry={s.library[libraryKey(movie)]} popular />
-               </Tap>
-            ))}
+            {!!results.length && <Collection section="Explorar" movies={results} />}
             {!feed.loading && !feed.problem && !results.length && (
                <T color={c.muted}>
                   No encontramos resultados. Prueba otro título o ajusta los filtros.
@@ -496,25 +562,11 @@ export function LibraryPage() {
                  : 'Tus favoritas'}
          </T>
          <View style={{ gap: 20 }}>
-            {entries.map(({ movie, viewing, progress }) => (
-               <Tap key={libraryKey(movie)} onPress={() => s.open({ name: 'Ficha', movie })}>
-                  <FilmRow
-                     movie={movie}
-                     note={
-                        progress
-                           ? progressLabel(progress, true)
-                           : seen && viewing
-                             ? viewingLabel(viewing)
-                             : undefined
-                     }
-                     personal={
-                        s.list === 'Por ver'
-                           ? undefined
-                           : (viewing?.rating ?? progress?.rating ?? undefined)
-                     }
-                  />
-               </Tap>
-            ))}
+            <Collection
+               section="Biblioteca"
+               movies={entries.map(({ movie }) => movie)}
+               history={seen}
+            />
             {!entries.length && (
                <View style={[l.center, { minHeight: 220, gap: 14 }]}>
                   <StatusIcon name={seen ? 'check' : s.list === 'Por ver' ? 'bookmark' : 'heart'} />

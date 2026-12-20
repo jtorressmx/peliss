@@ -8,6 +8,7 @@ import {
    ScrollView,
    StyleSheet,
    Text,
+   TextInput,
    View,
    type TextProps,
    type StyleProp,
@@ -290,6 +291,68 @@ export function Round({
             }
          />
       </Tap>
+   );
+}
+
+/**
+ * Renders a search field with a clear action.
+ * @param props Search field settings.
+ * @param props.label Accessible name of the field.
+ * @param props.placeholder Hint shown when the field is empty.
+ * @param props.value Current search text.
+ * @param props.onChange Receives the updated search text.
+ * @param props.onSubmit Optional action when the search key is pressed.
+ * @param props.onClear Optional action that clears the current search.
+ * @returns A controlled search field.
+ */
+export function SearchField({
+   label,
+   placeholder,
+   value,
+   onClear,
+   onChange,
+   onSubmit,
+}: {
+   label: string;
+   placeholder: string;
+   value: string;
+   onClear?: () => void;
+   onChange: (value: string) => void;
+   onSubmit?: () => void;
+}) {
+   const c = useColors();
+   return (
+      <View
+         style={[
+            l.row,
+            {
+               backgroundColor: c.surface,
+               paddingHorizontal: l.field.paddingHorizontal,
+               borderRadius: l.field.borderRadius,
+            },
+         ]}
+      >
+         <Icon name="search" color={c.muted} />
+         <TextInput
+            value={value}
+            onChangeText={onChange}
+            onSubmitEditing={onSubmit}
+            placeholder={placeholder}
+            accessibilityLabel={label}
+            returnKeyType="search"
+            placeholderTextColor={c.muted}
+            style={[l.field, l.fill, { color: c.text, paddingHorizontal: 0 }]}
+         />
+         {value.length > 0 && (
+            <Tap
+               label="Limpiar búsqueda"
+               onPress={onClear ?? (() => onChange(''))}
+               style={l.circle}
+            >
+               <Icon name="close" color={c.muted} />
+            </Tap>
+         )}
+      </View>
    );
 }
 

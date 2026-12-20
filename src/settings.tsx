@@ -10,17 +10,17 @@ import {
    isDriveLinked,
    sync,
 } from '@/src/drive';
-import { mergeLibraries } from '@/src/model';
+import { displaySchema, layouts, mergeLibraries } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ViewingStats } from '@/src/stats';
-import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
+import { saveAutoRatings, saveDisplay, saveTmdbSync } from '@/src/storage';
 import { layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
-import { Button, Icon, type IconName, Page, StatusIcon, T, Tap } from '@/src/ui';
+import { Button, Icon, type IconName, Page, Segments, StatusIcon, T, Tap } from '@/src/ui';
 
 const apiKeyLength = 32;
 const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
@@ -87,9 +87,15 @@ function Row({
  */
 export function Profile() {
    const s = useSession();
+   const [customizing, setCustomizing] = useState(false);
    return (
       <Page title="Perfil">
          <ViewingStats library={s.library} />
+         <View style={{ paddingTop: l.pad.paddingHorizontal }}>
+            <T kind="item">Ajustes</T>
+            <Row label="Vistas y cuadrículas" action={() => setCustomizing(true)} />
+         </View>
+         {customizing && <DisplaySettings close={() => setCustomizing(false)} />}
          <View style={{ paddingTop: l.pad.paddingHorizontal }}>
             <T kind="item" style={{ marginBottom: 12 }}>
                Cuenta y datos
@@ -123,6 +129,105 @@ export function Profile() {
             )}
          </View>
       </Page>
+   );
+}
+
+/**
+ * Edits local section layouts and information density.
+ * @param props Sheet controls.
+ * @param props.close Dismisses the sheet without committing further changes.
+ * @returns The layout preferences sheet.
+ */
+function DisplaySettings({ close }: { close: () => void }) {
+   const s = useSession();
+   const c = useColors();
+   const [draft, setDraft] = useState(s.display);
+   const [saving, setSaving] = useState(false);
+   /**
+    * Persists and applies the draft. Takes no inputs.
+    * @returns A promise for the local update.
+    */
+   async function save() {
+      if (saving) return;
+      setSaving(true);
+      try {
+         await saveDisplay(draft);
+         s.setDisplay(draft);
+         close();
+      } catch {
+         setSaving(false);
+         notify('No se pudo guardar la vista', 'Vuelve a intentarlo.');
+      }
+   }
+   return (
+      <Sheet
+         title="Vistas y cuadrículas"
+         close={() => {
+            if (!saving) close();
+         }}
+      >
+         <View style={l.group} pointerEvents={saving ? 'none' : 'auto'}>
+            <View style={l.feedback}>
+               <T kind="label">Vista de Inicio, Explorar y Biblioteca</T>
+               <Segments
+                  options={layouts}
+                  value={draft.mode}
+                  onChange={(mode) => setDraft({ ...draft, mode })}
+               />
+            </View>
+            {draft.mode === 'Cuadrícula' && (
+               <View style={l.feedback}>
+                  <T kind="label">Columnas de carátulas</T>
+                  <Segments
+                     options={['2', '3', '4'] as const}
+                     value={draft.columns}
+                     onChange={(columns) => setDraft({ ...draft, columns })}
+                  />
+               </View>
+            )}
+            <View style={l.feedback}>
+               <T kind="label">Espaciado</T>
+               <Segments
+                  options={['Compacto', 'Normal', 'Amplio'] as const}
+                  value={draft.density}
+                  onChange={(density) => setDraft({ ...draft, density })}
+               />
+            </View>
+            <View style={l.feedback}>
+               <T kind="label">Información de cada título</T>
+               <Segments
+                  options={['Básica', 'Habitual', 'Detallada'] as const}
+                  value={draft.info}
+                  onChange={(info) => setDraft({ ...draft, info })}
+               />
+               <T kind="small" color={c.muted}>
+                  {draft.info === 'Básica'
+                     ? 'Título y calificación disponible.'
+                     : draft.info === 'Habitual'
+                       ? 'Incluye género, año o historial.'
+                       : 'Añade la duración y la sinopsis cuando estén disponibles.'}
+               </T>
+            </View>
+            <View style={l.feedback}>
+               <T kind="label">Columnas de estadísticas</T>
+               <Segments
+                  options={['Una', 'Dos'] as const}
+                  value={draft.stats}
+                  onChange={(stats) => setDraft({ ...draft, stats })}
+               />
+            </View>
+            <Button
+               title={saving ? 'Guardando…' : 'Guardar cambios'}
+               disabled={saving}
+               onPress={save}
+            />
+            <Button
+               title="Restablecer valores"
+               variant="quiet"
+               onPress={() => setDraft(displaySchema.parse({}))}
+            />
+         </View>
+      </Sheet>
    );
 }
 

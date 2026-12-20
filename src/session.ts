@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-import type { Entry, Film, Library } from '@/src/model';
+import type { Display, Entry, Film, Library } from '@/src/model';
 
 export const lists = ['Vistas', 'Por ver', 'Favoritas'] as const;
 export type List = (typeof lists)[number];
@@ -8,10 +8,12 @@ export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
    | { name: 'TMDB' | 'Vincular' | 'Drive' | 'Copias' }
-   | { name: 'Ficha'; movie: Film; random?: boolean }
+   | { name: 'Ficha'; movie: Film; random?: boolean; editProgress?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
    library: Library;
+   display: Display;
+   setDisplay: (display: Display) => void;
    cover: number;
    credential: string;
    tmdbSync: TmdbSync;

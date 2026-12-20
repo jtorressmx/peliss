@@ -271,7 +271,8 @@ export function ViewingStats({ library }: { library: Library }) {
          </T>
          <View style={l.widgetGrid}>
             {stats.banners.map(({ movie, label, note }, index) => {
-               const wide = index === 0 && stats.banners.length % 2 === 1;
+               const wide =
+                  s.display.stats === 'Una' || (index === 0 && stats.banners.length % 2 === 1);
                return (
                   <Tap
                      key={libraryKey(movie)}
@@ -308,7 +309,9 @@ export function ViewingStats({ library }: { library: Library }) {
                   key={label}
                   style={[
                      l.widget,
-                     index === stats.metrics.length - 1 && index % 2 === 0 && l.widgetWide,
+                     (s.display.stats === 'Una' ||
+                        (index === stats.metrics.length - 1 && index % 2 === 0)) &&
+                        l.widgetWide,
                      { backgroundColor: index % 2 === 0 ? c.soft : c.surface },
                   ]}
                >

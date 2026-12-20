@@ -115,6 +115,8 @@ export const layout = StyleSheet.create({
    choiceRow: { minHeight: 56, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14 },
    choiceIndex: { minWidth: 32, textAlign: 'center' },
    widgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+   posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
+   movieCard: { padding: 12, borderRadius: 20, gap: 8 },
    widget: {
       flexGrow: 1,
       flexBasis: '45%',

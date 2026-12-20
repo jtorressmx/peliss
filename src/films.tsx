@@ -56,13 +56,46 @@ export function FavoriteButton({
    );
 }
 
+const artwork = 'https://image.tmdb.org/t/p/';
+
 /**
- * Shows movie artwork.
+ * Tries the original artwork and any previously cached alternatives in order.
+ * @param props Image options.
+ * @param props.sources Poster or backdrop URLs ordered by preference.
+ * @returns A cached image or the library placeholder.
+ */
+function Artwork({ sources }: { sources: string[] }) {
+   const [index, setIndex] = useState(0);
+   const source = sources[index];
+   if (!source) {
+      return (
+         <View style={[l.fill, l.center, { backgroundColor: ink.navy }]}>
+            <T kind="section" color={ink.white}>
+               P
+            </T>
+         </View>
+      );
+   }
+   return (
+      <Image
+         style={StyleSheet.absoluteFill}
+         source={source}
+         contentFit="cover"
+         cachePolicy="memory-disk"
+         recyclingKey={source}
+         onError={() => setIndex(index + 1)}
+      />
+   );
+}
+
+/**
+ * Shares the same cached poster between library rows and detail screens.
  * @param props Image settings.
  * @param props.movie Featured movie.
  * @param props.width Poster width.
  * @param props.height Poster height.
  * @param props.hero Whether to use a full-bleed still.
+ * @param props.tile Whether to fill a portrait grid cell.
  * @returns A poster or backdrop.
  */
 export function Poster({
@@ -70,34 +103,39 @@ export function Poster({
    width = 58,
    height = 82,
    hero = false,
+   tile,
 }: {
    movie: Film;
    width?: number;
    height?: number;
    hero?: boolean;
+   tile?: boolean;
 }) {
    const c = useColors();
-   const path = hero ? (movie.backdrop ?? movie.poster) : movie.poster;
-   const source = path
-      ? 'https://image.tmdb.org/t/p/' + (hero ? 'w780' : width <= 58 ? 'w185' : 'w342') + path
-      : undefined;
-   const style = hero ? StyleSheet.absoluteFill : { width, height, borderRadius: 13 };
-   if (!source)
-      return (
-         <View style={[style, l.center, { backgroundColor: ink.navy }]}>
-            <T kind="section" color={ink.white}>
-               P
-            </T>
-         </View>
-      );
+   const { connected, library } = useSession();
+   const sources: string[] = [];
+   const backdrop = movie.backdrop && artwork + 'w780' + movie.backdrop;
+   if (hero && backdrop) sources.push(backdrop);
+   if (movie.poster) {
+      const large = artwork + 'w342' + movie.poster;
+      const small = artwork + 'w185' + movie.poster;
+      const thumbnail = !hero && !tile && width <= 58 && !library[libraryKey(movie)];
+      sources.push(thumbnail ? small : large);
+      if (!connected) {
+         sources.push(thumbnail ? large : small);
+         if (!backdrop) sources.push(artwork + 'w780' + movie.poster);
+      }
+   }
+   if (!hero && backdrop && (!connected || !movie.poster)) sources.push(backdrop);
+   const style = hero
+      ? StyleSheet.absoluteFill
+      : tile
+        ? l.posterTile
+        : { width, height, borderRadius: 13 };
    return (
-      <Image
-         style={[style, !hero && { backgroundColor: c.subtle }]}
-         source={source}
-         contentFit="cover"
-         cachePolicy="memory-disk"
-         recyclingKey={libraryKey(movie)}
-      />
+      <View style={[style, { overflow: 'hidden', backgroundColor: c.subtle }]}>
+         <Artwork key={sources.join('|')} sources={sources} />
+      </View>
    );
 }
 
@@ -139,7 +177,6 @@ function Badge({ value, tmdb, plain }: { value: number; tmdb?: boolean; plain?: 
  * @param props.note Optional secondary label.
  * @param props.personal Personal rating.
  * @param props.popular Whether to show the catalog score.
- * @param props.compact Whether to use the viewing layout.
  * @returns A film summary.
  */
 export function FilmRow({
@@ -148,41 +185,59 @@ export function FilmRow({
    note,
    personal,
    popular,
-   compact,
 }: {
    movie: Film;
    entry?: Pick<Entry, 'pending' | 'viewing' | 'progress'>;
    note?: string;
    personal?: number;
    popular?: boolean;
-   compact?: boolean;
 }) {
    const c = useColors();
+   const { display } = useSession();
+   const grid = display.mode === 'Cuadrícula';
+   const card = display.mode === 'Fichas';
+   const compact = display.density === 'Compacto';
+   const basic = display.info === 'Básica';
+   const detailed = display.info === 'Detallada';
    const viewed = Boolean(entry?.viewing || entry?.progress);
    return (
-      <View style={[l.row, { gap: 14 }]}>
-         <Poster movie={movie} width={compact ? 50 : 58} height={compact ? 74 : 82} />
-         <View style={[l.fill, { gap: 5 }]}>
-            <T kind="item" numberOfLines={2}>
+      <View style={grid ? l.filmStatus : [l.row, { gap: 14 }]}>
+         <Poster
+            movie={movie}
+            tile={grid}
+            width={card ? 86 : compact ? 50 : 58}
+            height={card ? 129 : compact ? 74 : 82}
+         />
+         <View style={[!grid && l.fill, l.filmStatus]}>
+            <T
+               kind={grid ? (display.columns === '4' ? 'small' : 'label') : 'item'}
+               numberOfLines={2}
+            >
                {movie.title}
             </T>
-            {!compact && (
+            {!basic && (
                <T kind="small" color={c.muted}>
                   {[
                      movie.media === 'tv' && movie.genre !== 'Serie' && 'Serie',
-                     !note && movie.year,
+                     (!note || detailed) && movie.year,
                      movie.genre,
+                     detailed && movie.media !== 'tv' && durationLabel(movie.minutes),
                   ]
                      .filter(Boolean)
                      .join(' · ')}
                </T>
             )}
-            {note && (
+            {!basic && note && (
                <T kind="small" color={c.muted}>
                   {note}
                </T>
             )}
-            {(viewed || entry?.pending) && (
+            {(card || detailed) && !basic && !!movie.synopsis && (
+               <T kind="small" color={c.muted} numberOfLines={card ? 3 : 2}>
+                  {movie.synopsis}
+               </T>
+            )}
+            {!basic && (viewed || entry?.pending) && (
                <View style={[l.row, l.filmStatus]}>
                   <Icon name={viewed ? 'check' : 'bookmark'} color={c.muted} />
                   <T kind="small" style={l.fill}>
@@ -294,15 +349,24 @@ export function Hero({
  * @param props Screen parameters.
  * @param props.movie Current movie.
  * @param props.random Whether the movie is a random pick.
+ * @param props.editProgress Whether to open the series editor immediately.
  * @returns A detail page.
  */
-export function Detail({ movie, random }: { movie: Film; random?: boolean }) {
+export function Detail({
+   movie,
+   random,
+   editProgress,
+}: {
+   movie: Film;
+   random?: boolean;
+   editProgress?: boolean;
+}) {
    const c = useColors();
    const s = useSession();
    const safe = useSafeAreaInsets();
    const entry = s.library[libraryKey(movie)];
    const tv = movie.media === 'tv';
-   const [editingProgress, setEditingProgress] = useState(false);
+   const [editingProgress, setEditingProgress] = useState(!!editProgress);
    const rating = useTmdbRating(tv ? null : movie.id);
    const localScore = tmdbScore(entry?.viewing?.rating ?? null);
    const remoteScore = rating.remote;
@@ -381,7 +445,10 @@ export function Detail({ movie, random }: { movie: Film; random?: boolean }) {
                         <RatingValue score={entry.progress.rating} />
                      )}
                   </View>
-                  <Button title="Actualizar avance" onPress={() => setEditingProgress(true)} />
+                  <Button
+                     title={entry.progress.rating === null ? 'Calificar' : 'Actualizar avance'}
+                     onPress={() => setEditingProgress(true)}
+                  />
                </View>
             ) : entry?.viewing ? (
                <ViewingRecord
@@ -389,6 +456,7 @@ export function Detail({ movie, random }: { movie: Film; random?: boolean }) {
                   viewing={entry.viewing}
                   edit={() => s.open({ name: 'Diario', movie: film })}
                   send={
+                     !s.autoRatings &&
                      s.connected &&
                      localScore !== null &&
                      remoteScore !== undefined &&
@@ -549,7 +617,11 @@ function ViewingRecord({
          <CategoryTags names={viewing.categories} />
          <View style={l.wrap}>
             <Button title="La volví a ver" icon="calendar" onPress={() => setCalendar(true)} />
-            <Button variant="quiet" title="Editar" onPress={edit} />
+            <Button
+               variant="quiet"
+               title={personal === undefined ? 'Calificar' : 'Editar'}
+               onPress={edit}
+            />
             {send && (
                <Button
                   variant="quiet"

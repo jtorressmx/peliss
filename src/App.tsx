@@ -120,7 +120,9 @@ function Navigation({ tab }: { tab: Tab }) {
 function screen(route: Route) {
    switch (route.name) {
       case 'Ficha':
-         return <Detail movie={route.movie} random={route.random} />;
+         return (
+            <Detail movie={route.movie} random={route.random} editProgress={route.editProgress} />
+         );
       case 'Diario':
          return <Diary movie={route.movie} initialRating={route.initialRating} />;
       case 'TMDB':
@@ -149,6 +151,7 @@ function Journal({
    opening: boolean;
 }) {
    const [library, setLibrary] = useState(initial.library);
+   const [display, setDisplay] = useState(initial.display);
    const latestLibrary = useRef(initial.library);
    const pendingWrite = useRef(Promise.resolve());
    const [credential, setCredential] = useState(initial.key);
@@ -253,6 +256,8 @@ function Journal({
       return write;
    }
    const session: Session = {
+      display,
+      setDisplay,
       library,
       cover: initial.cover,
       credential,

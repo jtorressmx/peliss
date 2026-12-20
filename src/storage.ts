@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
-import { type Library, librarySchema, preferencesSchema } from '@/src/model';
+import {
+   type Display,
+   displaySchema,
+   type Library,
+   librarySchema,
+   preferencesSchema,
+} from '@/src/model';
 import type { TmdbSync } from '@/src/session';
 
 /**
@@ -9,26 +15,38 @@ import type { TmdbSync } from '@/src/session';
  * @returns A promise for the journal, local preferences and account sync status.
  */
 export async function load() {
-   const [saved, options, key, session, paused, automatic] = await Promise.all([
-      AsyncStorage.getItem('library'),
-      AsyncStorage.getItem('preferences'),
-      readCredential(keyName),
-      readCredential(sessionKey),
-      AsyncStorage.getItem('tmdbSyncPaused'),
-      AsyncStorage.getItem('tmdbAutoRatings'),
-   ]);
+   const [saved, options, key, session, paused, automatic, display] =
+      await Promise.all([
+         AsyncStorage.getItem('library'),
+         AsyncStorage.getItem('preferences'),
+         readCredential(keyName),
+         readCredential(sessionKey),
+         AsyncStorage.getItem('tmdbSyncPaused'),
+         AsyncStorage.getItem('tmdbAutoRatings'),
+         AsyncStorage.getItem('display'),
+      ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
    await AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) }));
    const tmdbSync: TmdbSync =
       !key || !session ? 'unlinked' : paused === 'true' ? 'paused' : 'active';
    return {
+      display: displaySchema.parse(display ? JSON.parse(display) : {}),
       cover,
       library,
       key: key ?? '',
       tmdbSync,
       autoRatings: tmdbSync !== 'unlinked' && automatic === 'true',
    };
+}
+
+/**
+ * Stores the local presentation choices.
+ * @param display Layout and information preferences.
+ * @returns A promise for the preference write.
+ */
+export function saveDisplay(display: Display) {
+   return AsyncStorage.setItem('display', JSON.stringify(display));
 }
 
 /**
