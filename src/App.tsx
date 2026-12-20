@@ -31,7 +31,7 @@ import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
 import { Connection, Drive, LinkAccount, Profile } from '@/src/settings';
-import { load, saveLibrary } from '@/src/storage';
+import { load, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
 import { ink, layout as l, previewWidth, selectionDuration, useColors } from '@/src/theme';
 import { useRatingSync } from '@/src/tmdb-rating';
 import { Button, Icon, type IconName, T, Tap } from '@/src/ui';
@@ -154,6 +154,9 @@ function Journal({
    const [display, setDisplay] = useState(initial.display);
    const latestLibrary = useRef(initial.library);
    const pendingWrite = useRef(Promise.resolve());
+   const [recentSearches, setRecentSearches] = useState(initial.recentSearches);
+   const latestSearches = useRef(initial.recentSearches);
+   const pendingSearchWrite = useRef(Promise.resolve());
    const [credential, setCredential] = useState(initial.key);
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
@@ -255,6 +258,23 @@ function Journal({
       );
       return write;
    }
+   /**
+    * Persists and publishes a change to the library search history.
+    * @param update Computes the next history from the last saved terms.
+    * @returns Nothing.
+    */
+   function updateRecentSearches(update: (current: readonly string[]) => string[]) {
+      pendingSearchWrite.current = pendingSearchWrite.current.then(async () => {
+         try {
+            const updated = update(latestSearches.current);
+            await saveRecentLibrarySearches(updated);
+            latestSearches.current = updated;
+            setRecentSearches(updated);
+         } catch {
+            notify('No se pudieron actualizar las búsquedas recientes', 'Vuelve a intentarlo.');
+         }
+      });
+   }
    const session: Session = {
       display,
       setDisplay,
@@ -322,7 +342,11 @@ function Journal({
                         ) : tab === 'Explorar' ? (
                            <Explore />
                         ) : tab === 'Biblioteca' ? (
-                           <LibraryPage />
+                           <LibraryPage
+                              active={!route}
+                              recentSearches={recentSearches}
+                              updateRecentSearches={updateRecentSearches}
+                           />
                         ) : (
                            <Profile />
                         )}

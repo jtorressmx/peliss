@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { z } from 'zod';
 
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
 import {
@@ -10,12 +11,30 @@ import {
 } from '@/src/model';
 import type { TmdbSync } from '@/src/session';
 
+const recentLibrarySearchesKey = 'recentLibrarySearches';
+const recentLibrarySearchesSchema = z.array(z.string());
+
+/**
+ * Restores optional search history. Takes no inputs.
+ * @returns A promise for the saved terms or an empty history if unavailable.
+ */
+async function loadRecentLibrarySearches(): Promise<string[]> {
+   try {
+      const saved = await AsyncStorage.getItem(recentLibrarySearchesKey);
+      if (!saved) return [];
+      const value: unknown = JSON.parse(saved);
+      return recentLibrarySearchesSchema.safeParse(value).data ?? [];
+   } catch {
+      return [];
+   }
+}
+
 /**
  * Opens the journal and rotates the cover. Takes no inputs.
  * @returns A promise for the journal, local preferences and account sync status.
  */
 export async function load() {
-   const [saved, options, key, session, paused, automatic, display] =
+   const [saved, options, key, session, paused, automatic, display, recentSearches] =
       await Promise.all([
          AsyncStorage.getItem('library'),
          AsyncStorage.getItem('preferences'),
@@ -24,6 +43,7 @@ export async function load() {
          AsyncStorage.getItem('tmdbSyncPaused'),
          AsyncStorage.getItem('tmdbAutoRatings'),
          AsyncStorage.getItem('display'),
+         loadRecentLibrarySearches(),
       ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
@@ -34,10 +54,20 @@ export async function load() {
       display: displaySchema.parse(display ? JSON.parse(display) : {}),
       cover,
       library,
+      recentSearches,
       key: key ?? '',
       tmdbSync,
       autoRatings: tmdbSync !== 'unlinked' && automatic === 'true',
    };
+}
+
+/**
+ * Persists the local library search history.
+ * @param searches Latest search terms in recency order.
+ * @returns A promise for the history write.
+ */
+export function saveRecentLibrarySearches(searches: string[]) {
+   return AsyncStorage.setItem(recentLibrarySearchesKey, JSON.stringify(searches));
 }
 
 /**

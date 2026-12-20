@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { type ComponentRef, type ReactNode, useRef } from 'react';
+import { type ComponentRef, type ReactNode, useLayoutEffect, useRef } from 'react';
 import {
    Keyboard,
    KeyboardAvoidingView,
@@ -584,6 +584,7 @@ export function CategoryTags({
  * @param props.footer Fixed actions.
  * @param props.bleed Whether content starts edge to edge.
  * @param props.endInput Whether the last control is the active text editor.
+ * @param props.scrollToTop Whether to reset the scroll position when enabled.
  * @param props.contentStyle Additional layout for scrollable content.
  * @returns The page layout.
  */
@@ -594,6 +595,7 @@ export function Page({
    footer,
    bleed,
    endInput,
+   scrollToTop,
    contentStyle,
 }: {
    title?: string;
@@ -602,11 +604,15 @@ export function Page({
    footer?: ReactNode;
    bleed?: boolean;
    endInput?: boolean;
+   scrollToTop?: boolean;
    contentStyle?: StyleProp<ViewStyle>;
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+   useLayoutEffect(() => {
+      if (scrollToTop) scroll.current?.scrollTo({ y: 0, animated: false });
+   }, [scrollToTop]);
    return (
       <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
          <ScrollView

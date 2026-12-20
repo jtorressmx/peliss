@@ -39,22 +39,27 @@ import {
    Tap,
 } from '@/src/ui';
 
+const recentSearchLimit = 5;
+
 /**
  * Displays a section's titles using the selected layout and metadata.
  * @param props Collection options.
  * @param props.section Section providing the titles and their actions.
  * @param props.movies Ordered titles.
  * @param props.history Whether to show watch dates and rating shortcuts.
+ * @param props.onOpen Optional action before opening a title.
  * @returns The interactive collection.
  */
 function Collection({
    section,
    movies,
    history = false,
+   onOpen,
 }: {
    section: 'Inicio' | 'Explorar' | 'Biblioteca';
    movies: Film[];
    history?: boolean;
+   onOpen?: () => void;
 }) {
    const s = useSession();
    const c = useColors();
@@ -111,7 +116,10 @@ function Collection({
                            { paddingBottom: gap, borderBottomWidth: 1, borderColor: c.line },
                         ],
                      ]}
-                     onPress={() => s.open({ name: 'Ficha', movie })}
+                     onPress={() => {
+                        onOpen?.();
+                        s.open({ name: 'Ficha', movie });
+                     }}
                   >
                      <View style={homeList && l.fill}>
                         <FilmRow
@@ -494,14 +502,31 @@ export function Explore() {
 }
 
 /**
- * Displays one of the journal lists with series progress. Takes no inputs.
+ * Displays journal lists and searches saved titles across them.
+ * @param props Library screen settings.
+ * @param props.active Whether the library is visible.
+ * @param props.recentSearches Saved search terms in recency order.
+ * @param props.updateRecentSearches Applies a function to the current saved searches.
  * @returns The personal library.
  */
-export function LibraryPage() {
+export function LibraryPage({
+   active,
+   recentSearches,
+   updateRecentSearches,
+}: {
+   active: boolean;
+   recentSearches: readonly string[];
+   updateRecentSearches: (update: (current: readonly string[]) => string[]) => void;
+}) {
    const s = useSession();
    const c = useColors();
    const seen = s.list === 'Vistas';
+   const [query, setQuery] = useState('');
    const [filter, setFilter] = useState<Catalog | 'Todo'>('Todo');
+   const term = normalize(query);
+   const searching = term.length > 0;
+   const showHistory = searching || seen;
+   const searchLabel = 'Buscar en mi biblioteca';
    const library = Object.values(s.library);
    const hasSeries = library.some(
       (entry) => entry.movie.media === 'tv' && (entry.progress || entry.favorite || entry.pending)
@@ -509,25 +534,91 @@ export function LibraryPage() {
    const entries = library
       .filter(
          ({ movie }) =>
-            !hasSeries || filter === 'Todo' || (filter === 'Series') === (movie.media === 'tv')
+            searching ||
+            !hasSeries ||
+            filter === 'Todo' ||
+            (filter === 'Series') === (movie.media === 'tv')
       )
       .filter((entry) =>
-         seen
-            ? entry.viewing || entry.progress
-            : s.list === 'Por ver'
-              ? entry.pending
-              : entry.favorite
+         searching
+            ? (entry.viewing || entry.progress || entry.pending || entry.favorite) &&
+              normalize(entry.movie.title).includes(term)
+            : seen
+              ? entry.viewing || entry.progress
+              : s.list === 'Por ver'
+                ? entry.pending
+                : entry.favorite
       )
       .sort((a, b) =>
-         seen
+         !searching && seen
             ? (b.viewing?.saved ?? b.progress?.saved ?? 0) -
               (a.viewing?.saved ?? a.progress?.saved ?? 0)
             : b.updated - a.updated
       );
+
+   /**
+    * Records a nonempty search at the front of the history.
+    * @param search Search text to remember.
+    * @returns Nothing.
+    */
+   function rememberSearch(search: string) {
+      const key = normalize(search);
+      if (!key) return;
+      updateRecentSearches((current) =>
+         [search.trim(), ...current.filter((saved) => normalize(saved) !== key)].slice(
+            0,
+            recentSearchLimit
+         )
+      );
+   }
+
    return (
-      <Page title="Mi biblioteca">
-         <Segments options={lists} value={s.list} onChange={s.selectList} />
-         {hasSeries && (
+      <Page title="Mi biblioteca" scrollToTop={active && searching}>
+         <View style={[l.feedback, { marginBottom: l.group.gap }]}>
+            <T kind="label">{searchLabel}</T>
+            <SearchField
+               label={searchLabel}
+               placeholder="Título de película o serie"
+               value={query}
+               onChange={setQuery}
+               onSubmit={() => rememberSearch(query)}
+               onClear={() => {
+                  rememberSearch(query);
+                  setQuery('');
+               }}
+            />
+            {!query && recentSearches.length > 0 && (
+               <View>
+                  <T kind="label">Búsquedas recientes</T>
+                  {recentSearches.map((search) => (
+                     <View key={search} style={l.row}>
+                        <Tap
+                           label={`Buscar ${search}`}
+                           style={[l.fill, { paddingVertical: l.field.paddingVertical }]}
+                           onPress={() => {
+                              setQuery(search);
+                              rememberSearch(search);
+                           }}
+                        >
+                           <T numberOfLines={1}>{search}</T>
+                        </Tap>
+                        <Round
+                           name="close"
+                           appearance="plain"
+                           label={`Eliminar búsqueda ${search}`}
+                           onPress={() =>
+                              updateRecentSearches((current) =>
+                                 current.filter((saved) => saved !== search)
+                              )
+                           }
+                        />
+                     </View>
+                  ))}
+               </View>
+            )}
+         </View>
+         {!searching && <Segments options={lists} value={s.list} onChange={s.selectList} />}
+         {!searching && hasSeries && (
             <View style={[l.wrap, { marginTop: l.group.gap }]}>
                {(['Todo', ...catalogs] as const).map((item) => (
                   <Chip
@@ -553,32 +644,42 @@ export function LibraryPage() {
             </View>
          )}
          <T kind="section" style={{ marginTop: 24, marginBottom: 18 }}>
-            {seen
-               ? hasSeries
-                  ? 'Historial'
-                  : 'Películas vistas'
-               : s.list === 'Por ver'
-                 ? 'Pendientes'
-                 : 'Tus favoritas'}
+            {searching
+               ? 'Resultados'
+               : seen
+                 ? hasSeries
+                    ? 'Historial'
+                    : 'Películas vistas'
+                 : s.list === 'Por ver'
+                   ? 'Pendientes'
+                   : 'Tus favoritas'}
          </T>
          <View style={{ gap: 20 }}>
             <Collection
                section="Biblioteca"
                movies={entries.map(({ movie }) => movie)}
-               history={seen}
+               history={showHistory}
+               onOpen={searching ? () => rememberSearch(query) : undefined}
             />
-            {!entries.length && (
-               <View style={[l.center, { minHeight: 220, gap: 14 }]}>
-                  <StatusIcon name={seen ? 'check' : s.list === 'Por ver' ? 'bookmark' : 'heart'} />
-                  <T color={c.muted} style={{ textAlign: 'center' }}>
-                     {seen
-                        ? 'Todavía no hay registros aquí.'
-                        : s.list === 'Por ver'
-                          ? 'No hay títulos pendientes.'
-                          : 'Aún no has elegido favoritas.'}
+            {!entries.length &&
+               (searching ? (
+                  <T color={c.muted} accessibilityLiveRegion="polite">
+                     No hay títulos guardados que coincidan con la búsqueda.
                   </T>
-               </View>
-            )}
+               ) : (
+                  <View style={[l.center, { minHeight: 220, gap: 14 }]}>
+                     <StatusIcon
+                        name={seen ? 'check' : s.list === 'Por ver' ? 'bookmark' : 'heart'}
+                     />
+                     <T color={c.muted} style={{ textAlign: 'center' }}>
+                        {seen
+                           ? 'Todavía no hay registros aquí.'
+                           : s.list === 'Por ver'
+                             ? 'No hay títulos pendientes.'
+                             : 'Aún no has elegido favoritas.'}
+                     </T>
+                  </View>
+               ))}
          </View>
       </Page>
    );
