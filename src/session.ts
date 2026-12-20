@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 import type { Display, Entry, Film, Library } from '@/src/model';
+import type { AppearancePreference } from '@/src/theme';
 
 export const lists = ['Vistas', 'Por ver', 'Favoritas'] as const;
 export type List = (typeof lists)[number];
@@ -12,6 +13,8 @@ export type Route =
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
    library: Library;
+   appearance: AppearancePreference;
+   setAppearance: (appearance: AppearancePreference) => void;
    display: Display;
    setDisplay: (display: Display) => void;
    cover: number;

@@ -66,11 +66,12 @@ const artwork = 'https://image.tmdb.org/t/p/';
  * @returns A cached image or the library placeholder.
  */
 function Artwork({ sources }: { sources: string[] }) {
+   const c = useColors();
    const [index, setIndex] = useState(0);
    const source = sources[index];
    if (!source) {
       return (
-         <View style={[l.fill, l.center, { backgroundColor: ink.navy }]}>
+         <View style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
             <T kind="section" color={ink.white}>
                P
             </T>
@@ -339,7 +340,7 @@ export function Hero({
             </View>
             {!detail && (
                <View style={[l.circle, { backgroundColor: ink.warm, marginBottom: 11 }]}>
-                  <Icon name="arrow" />
+                  <Icon name="arrow" color={ink.black} />
                </View>
             )}
          </View>

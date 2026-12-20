@@ -15,6 +15,7 @@ import {
    Easing,
    Platform,
    StatusBar,
+   useColorScheme,
    View,
 } from 'react-native';
 import {
@@ -34,8 +35,16 @@ import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
 import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
-import { load, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
-import { ink, layout as l, previewWidth, selectionDuration, useColors } from '@/src/theme';
+import { load, saveAppearance, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
+import {
+   type AppearancePreference,
+   ColorsContext,
+   layout as l,
+   palettes,
+   previewWidth,
+   selectionDuration,
+   useColors,
+} from '@/src/theme';
 import { useRatingSync } from '@/src/tmdb-rating';
 import { Button, Icon, type IconName, preloadWebIcons, T, Tap } from '@/src/ui';
 
@@ -147,14 +156,23 @@ function screen(route: Route) {
  * @param props Startup options.
  * @param props.initial Restored journal and cover index.
  * @param props.opening Whether the opening animation is visible.
+ * @param props.dark Whether the active palette is dark.
+ * @param props.appearance Selected color scheme preference.
+ * @param props.setAppearance Receives a new preference to save.
  * @returns The active app view.
  */
 function Journal({
    initial,
    opening,
+   dark,
+   appearance,
+   setAppearance,
 }: {
    initial: Awaited<ReturnType<typeof load>>;
    opening: boolean;
+   dark: boolean;
+   appearance: AppearancePreference;
+   setAppearance: (appearance: AppearancePreference) => void;
 }) {
    const [library, setLibrary] = useState(initial.library);
    const [display, setDisplay] = useState(initial.display);
@@ -292,6 +310,8 @@ function Journal({
       });
    }
    const session: Session = {
+      appearance,
+      setAppearance,
       display,
       setDisplay,
       library,
@@ -341,7 +361,9 @@ function Journal({
       <Context.Provider value={session}>
          <StatusBar
             barStyle={
-               connected && !opening && route?.name === 'Ficha' ? 'light-content' : 'dark-content'
+               dark || (connected && !opening && route?.name === 'Ficha')
+                  ? 'light-content'
+                  : 'dark-content'
             }
          />
          <View style={[l.fill, { backgroundColor: c.bg }]}>
@@ -395,26 +417,62 @@ function Journal({
  */
 export default function App() {
    useFonts(previewFonts);
-   const c = useColors();
+   const systemScheme = useColorScheme();
    const [initial, setInitial] = useState<Awaited<ReturnType<typeof load>>>();
+   const [appearance, setAppearance] = useState<AppearancePreference>('Sistema');
+   const pendingAppearanceWrite = useRef(Promise.resolve());
+   const dark = appearance === 'Oscuro' || (appearance === 'Sistema' && systemScheme === 'dark');
+   const scheme = dark ? 'dark' : 'light';
+   const c = palettes[scheme];
    const [failed, setFailed] = useState(false);
    const [attempt, setAttempt] = useState(0);
    const [opening, setOpening] = useState(true);
    const finishOpening = useCallback(() => setOpening(false), []);
    useEffect(() => {
-      load().then(setInitial, () => setFailed(true));
+      void load().then(
+         (restored) => {
+            setAppearance(restored.appearance);
+            setInitial(restored);
+         },
+         () => setFailed(true)
+      );
    }, [attempt]);
+   const ready = !!initial || failed;
+   useEffect(() => {
+      if (ready) SplashScreen.hide();
+   }, [ready]);
+   useEffect(() => {
+      if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+      const style = document.documentElement.style;
+      const previous = style.colorScheme;
+      style.colorScheme = scheme;
+      return () => {
+         style.colorScheme = previous;
+      };
+   }, [scheme]);
+   /**
+    * Saves and applies a color scheme preference.
+    * @param next Requested appearance option.
+    * @returns Nothing.
+    */
+   function updateAppearance(next: AppearancePreference) {
+      pendingAppearanceWrite.current = pendingAppearanceWrite.current.then(async () => {
+         try {
+            await saveAppearance(next);
+            setAppearance(next);
+         } catch {
+            notify('No se pudo guardar el tema', 'Vuelve a intentarlo.');
+         }
+      });
+   }
    const app = (
       <SafeAreaProvider
          initialMetrics={initialWindowMetrics}
          style={
-            Platform.OS === 'web'
-               ? { backgroundColor: ink.previewBackground, alignItems: 'center' }
-               : undefined
+            Platform.OS === 'web' ? { backgroundColor: c.preview, alignItems: 'center' } : undefined
          }
       >
          <View
-            onLayout={() => SplashScreen.hide()}
             style={[
                l.fill,
                { backgroundColor: c.bg },
@@ -431,9 +489,15 @@ export default function App() {
                importantForAccessibility={opening ? 'no-hide-descendants' : 'auto'}
                aria-hidden={opening}
             >
-               {!initial && <StatusBar barStyle="dark-content" />}
+               {!initial && <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />}
                {initial ? (
-                  <Journal initial={initial} opening={opening} />
+                  <Journal
+                     initial={initial}
+                     opening={opening}
+                     dark={dark}
+                     appearance={appearance}
+                     setAppearance={updateAppearance}
+                  />
                ) : failed ? (
                   <View style={[l.fill, l.center, l.pad, l.feedback]}>
                      <T kind="section" accessibilityRole="alert">
@@ -458,9 +522,13 @@ export default function App() {
                   </View>
                )}
             </View>
-            {opening && <Opening onFinish={finishOpening} />}
+            {ready && opening && <Opening onFinish={finishOpening} />}
          </View>
       </SafeAreaProvider>
    );
-   return androidPreviewEnabled ? <AndroidPreview>{app}</AndroidPreview> : app;
+   return (
+      <ColorsContext.Provider value={c}>
+         {androidPreviewEnabled ? <AndroidPreview>{app}</AndroidPreview> : app}
+      </ColorsContext.Provider>
+   );
 }

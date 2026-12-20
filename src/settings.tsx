@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Children, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
    ActivityIndicator,
    Linking,
@@ -26,7 +26,7 @@ import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ViewingStats } from '@/src/stats';
 import { saveAutoRatings, saveDisplay, saveTmdbSync } from '@/src/storage';
-import { ink, layout as l, useColors } from '@/src/theme';
+import { appearances, ink, layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
@@ -81,7 +81,6 @@ const cinemaStyles = StyleSheet.create({
       ...l.center,
       position: 'absolute',
       borderWidth: 1,
-      borderColor: ink.white,
       boxShadow: `0 4px 12px ${ink.navy}18`,
    },
    rings: {
@@ -91,7 +90,7 @@ const cinemaStyles = StyleSheet.create({
    },
    upperRings: { top: -75, right: -99 },
    lowerRings: { top: 9, left: -108 },
-   ring: { position: 'absolute', borderWidth: 1, borderColor: `${ink.cobalt}21` },
+   ring: { position: 'absolute', borderWidth: 1 },
    filmstrip: {
       position: 'absolute',
       left: -20,
@@ -100,13 +99,11 @@ const cinemaStyles = StyleSheet.create({
       height: 48,
       justifyContent: 'space-between',
       padding: 5,
-      backgroundColor: `${ink.cobalt}07`,
-      borderColor: `${ink.cobalt}12`,
       borderWidth: StyleSheet.hairlineWidth,
       transform: [{ rotate: '-15deg' }],
    },
    perforations: { flexDirection: 'row', justifyContent: 'space-around' },
-   perforation: { width: 8, height: 5, borderRadius: 2, backgroundColor: `${ink.cobalt}2b` },
+   perforation: { width: 8, height: 5, borderRadius: 2 },
    symbol: { opacity: 0.7 },
 });
 const cinemaTiles = {
@@ -155,17 +152,30 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
                   key={diameter}
                   style={[
                      cinemaStyles.ring,
-                     { width: diameter, height: diameter, borderRadius: diameter / 2 },
+                     {
+                        width: diameter,
+                        height: diameter,
+                        borderRadius: diameter / 2,
+                        borderColor: `${c.accent}21`,
+                     },
                   ]}
                />
             ))}
          </View>
          {upper && (
-            <View style={cinemaStyles.filmstrip}>
+            <View
+               style={[
+                  cinemaStyles.filmstrip,
+                  { backgroundColor: `${c.accent}07`, borderColor: `${c.accent}12` },
+               ]}
+            >
                {(['top', 'bottom'] as const).map((edge) => (
                   <View key={edge} style={cinemaStyles.perforations}>
                      {filmPerforations.map((index) => (
-                        <View key={index} style={cinemaStyles.perforation} />
+                        <View
+                           key={index}
+                           style={[cinemaStyles.perforation, { backgroundColor: `${c.accent}2b` }]}
+                        />
                      ))}
                   </View>
                ))}
@@ -174,7 +184,7 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
          {cinemaTiles[placement].map(({ name, left, top, size, tilt }) => (
             <LinearGradient
                key={name}
-               colors={[`${ink.white}e6`, `${c.soft}aa`]}
+               colors={[`${c.surface}e6`, `${c.soft}aa`]}
                start={{ x: 0, y: 0 }}
                end={{ x: 1, y: 1 }}
                style={[
@@ -185,6 +195,7 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
                      marginLeft: -size / 2,
                      width: size,
                      height: size,
+                     borderColor: c.surface,
                      borderRadius: size / 3,
                      transform: [{ rotate: tilt }],
                   },
@@ -207,6 +218,7 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
  * @param props.note Optional status.
  * @param props.control Optional setting control.
  * @param props.action Optional navigation action.
+ * @param props.inline Whether to align the title and status horizontally without a leading icon.
  * @returns A settings row.
  */
 function Row({
@@ -215,22 +227,26 @@ function Row({
    note,
    control,
    action,
+   inline,
 }: {
    name?: IconName;
    label: string;
    note?: string;
    control?: ReactNode;
    action?: () => void;
+   inline?: boolean;
 }) {
    const c = useColors();
    const content = (
       <View
          style={[
             l.row,
-            { minHeight: name ? 68 : l.circle.height, paddingHorizontal: name ? 12 : 0 },
+            inline
+               ? { minHeight: l.choiceRow.minHeight, paddingVertical: l.feedback.gap }
+               : { minHeight: name ? 68 : l.circle.height, paddingHorizontal: name ? 12 : 0 },
          ]}
       >
-         {name && (
+         {!inline && name && (
             <View
                style={[
                   l.center,
@@ -240,19 +256,59 @@ function Row({
                <Icon name={name} color={c.muted} />
             </View>
          )}
-         <View style={[l.fill, { gap: 3 }]}>
-            <T kind="label">{label}</T>
+         <View style={[l.fill, inline ? l.row : { gap: 3 }]}>
+            <T kind="label" style={inline && l.fill}>
+               {label}
+            </T>
             {note && (
-               <T kind="small" color={c.muted}>
+               <T
+                  kind="small"
+                  color={c.muted}
+                  style={inline && { maxWidth: '48%', textAlign: 'right' }}
+               >
                   {note}
                </T>
             )}
          </View>
          {control}
-         {action && <Icon name="more" />}
+         {action && <Icon name="more" color={c.muted} />}
       </View>
    );
    return action ? <Tap onPress={action}>{content}</Tap> : content;
+}
+
+/**
+ * Groups related settings under a shared heading.
+ * @param props Group content.
+ * @param props.title Visible heading.
+ * @param props.children Settings rows, including optional rows.
+ * @returns A section containing a grouped list of settings.
+ */
+function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+   const c = useColors();
+   return (
+      <View style={l.feedback}>
+         <T kind="section" accessibilityRole="header" aria-level={2}>
+            {title}
+         </T>
+         <View>
+            {Children.map(Children.toArray(children), (child, index) =>
+               index === 0 ? (
+                  child
+               ) : (
+                  <View
+                     style={{
+                        borderTopColor: c.line,
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                     }}
+                  >
+                     {child}
+                  </View>
+               )
+            )}
+         </View>
+      </View>
+   );
 }
 
 /**
@@ -307,55 +363,75 @@ export function Profile() {
 }
 
 /**
- * Shows appearance, account and data options. Takes no inputs.
+ * Shows grouped appearance, data and sync options. Takes no inputs.
  * @returns The settings page.
  */
 export function Settings() {
    const s = useSession();
-   const [customizing, setCustomizing] = useState(false);
+   const [appearanceSheet, setAppearanceSheet] = useState<'theme' | 'layout'>();
    return (
       <Page title="Ajustes" back={s.back}>
-         <View style={{ gap: l.pad.paddingHorizontal }}>
-            <View>
-               <T kind="item" accessibilityRole="header">
-                  Apariencia
-               </T>
-               <Row label="Vistas y cuadrículas" action={() => setCustomizing(true)} />
-            </View>
-            <View>
-               <T kind="item" accessibilityRole="header" style={{ marginBottom: l.group.gap }}>
-                  {s.connected ? 'Cuenta y datos' : 'Datos'}
-               </T>
+         <View style={{ gap: l.pad.paddingHorizontal, paddingTop: l.group.gap }}>
+            <SettingsGroup title="Apariencia">
+               <Row
+                  inline
+                  label="Tema"
+                  note={s.appearance}
+                  action={() => setAppearanceSheet('theme')}
+               />
+               <Row
+                  inline
+                  label="Distribución de títulos"
+                  note={s.display.mode}
+                  action={() => setAppearanceSheet('layout')}
+               />
+            </SettingsGroup>
+            <SettingsGroup title={s.connected ? 'Datos y sincronización' : 'Datos'}>
+               <Row
+                  inline
+                  label="Importar y exportar datos"
+                  note="Copias de respaldo"
+                  action={() => s.open({ name: 'Copias' })}
+               />
                {s.connected && (
                   <Row
-                     name="data"
+                     inline
                      label="Catálogo de TMDB"
                      note={
                         s.tmdbSync === 'paused'
                            ? 'Sincronización pausada'
                            : s.tmdbSync === 'active'
                              ? 'Sincronización activa'
-                             : 'Vincular mi cuenta'
+                             : 'Cuenta sin vincular'
                      }
                      action={() => s.open({ name: 'TMDB' })}
                   />
                )}
-               <Row
-                  name="library"
-                  label="Importar y exportar datos"
-                  action={() => s.open({ name: 'Copias' })}
-               />
                {s.connected && driveAvailable && (
                   <Row
-                     name="cloud"
+                     inline
                      label="Google Drive"
                      note={isDriveLinked() ? 'Vinculado' : 'Sin vincular'}
                      action={() => s.open({ name: 'Drive' })}
                   />
                )}
-            </View>
+            </SettingsGroup>
          </View>
-         {customizing && <DisplaySettings close={() => setCustomizing(false)} />}
+         {appearanceSheet === 'theme' && (
+            <Sheet title="Tema" close={() => setAppearanceSheet(undefined)}>
+               <Segments
+                  options={appearances}
+                  value={s.appearance}
+                  onChange={(appearance) => {
+                     s.setAppearance(appearance);
+                     setAppearanceSheet(undefined);
+                  }}
+               />
+            </Sheet>
+         )}
+         {appearanceSheet === 'layout' && (
+            <DisplaySettings close={() => setAppearanceSheet(undefined)} />
+         )}
       </Page>
    );
 }

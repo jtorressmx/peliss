@@ -58,6 +58,7 @@ function DiaryCover({
    favorite: boolean;
    onToggleFavorite: () => void;
 }) {
+   const c = useColors();
    return (
       <View
          style={{
@@ -65,7 +66,7 @@ function DiaryCover({
             justifyContent: 'flex-end',
             borderRadius: l.panel.borderRadius,
             overflow: 'hidden',
-            backgroundColor: ink.navy,
+            backgroundColor: c.artwork,
             paddingTop: l.circle.height + l.row.gap,
          }}
       >

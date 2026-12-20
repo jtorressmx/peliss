@@ -289,7 +289,7 @@ export function ViewingStats({ library }: { library: Library }) {
                         l.widget,
                         l.widgetBanner,
                         wide && l.widgetWide,
-                        { backgroundColor: ink.navy },
+                        { backgroundColor: c.artwork },
                      ]}
                   >
                      <Watermark name={movie.media === 'tv' ? 'series' : 'film'} light />

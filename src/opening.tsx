@@ -2,11 +2,10 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet } from 'react-native';
 
-import { ink, layout as l } from '@/src/theme';
+import { layout as l, useColors } from '@/src/theme';
 import { T } from '@/src/ui';
 
 const styles = StyleSheet.create({
-   surface: { backgroundColor: ink.white },
    mark: { width: 88, height: 88 },
 });
 
@@ -17,6 +16,7 @@ const styles = StyleSheet.create({
  * @returns The animated opening overlay.
  */
 export function Opening({ onFinish }: { onFinish: () => void }) {
+   const c = useColors();
    const [wordmark] = useState(() => new Animated.Value(0));
    const [opacity] = useState(() => new Animated.Value(1));
 
@@ -64,7 +64,9 @@ export function Opening({ onFinish }: { onFinish: () => void }) {
    }, [onFinish, opacity, wordmark]);
 
    return (
-      <Animated.View style={[StyleSheet.absoluteFill, l.center, styles.surface, { opacity }]}>
+      <Animated.View
+         style={[StyleSheet.absoluteFill, l.center, { backgroundColor: c.surface, opacity }]}
+      >
          <Image source={require('@/assets/mark.png')} style={styles.mark} contentFit="contain" />
          <Animated.View
             style={[

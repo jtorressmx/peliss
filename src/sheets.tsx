@@ -42,7 +42,7 @@ export function Sheet({
          behavior="padding"
          style={[
             l.fill,
-            { justifyContent: 'flex-end', backgroundColor: ink.scrim, paddingTop: safe.top + 8 },
+            { justifyContent: 'flex-end', backgroundColor: c.sheetScrim, paddingTop: safe.top + 8 },
          ]}
       >
          <Pressable
@@ -257,7 +257,7 @@ export function Calendar({
                                        {
                                           backgroundColor:
                                              key === date
-                                                ? c.accent
+                                                ? c.primary
                                                 : key === today
                                                   ? c.soft
                                                   : undefined,

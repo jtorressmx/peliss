@@ -2,7 +2,7 @@
    "expo": {
       "name": "Peliss",
       "slug": "peliss",
-      "userInterfaceStyle": "light",
+      "userInterfaceStyle": "automatic",
       "platforms": ["android", "web"],
       "web": {
          "bundler": "metro",
@@ -29,7 +29,10 @@
             {
                "image": "./assets/mark.png",
                "imageWidth": 88,
-               "backgroundColor": "#FFFFFF"
+               "backgroundColor": "#FFFFFF",
+               "dark": {
+                  "backgroundColor": "#1B1F27"
+               }
             }
          ],
          [

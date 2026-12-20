@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 
-import { ink, previewHeight, previewWidth } from '@/src/theme';
+import { previewHeight, previewWidth, useColors } from '@/src/theme';
 
 export const androidPreviewEnabled = __DEV__ && Platform.OS === 'web';
 
@@ -13,6 +13,7 @@ export const androidPreviewEnabled = __DEV__ && Platform.OS === 'web';
  * @returns A centered, uniformly scaled viewport.
  */
 export function AndroidPreview({ children, overlay }: { children: ReactNode; overlay?: boolean }) {
+   const c = useColors();
    const { width, height } = useWindowDimensions();
    const scale = Math.min(
       1,
@@ -27,7 +28,7 @@ export function AndroidPreview({ children, overlay }: { children: ReactNode; ove
             inset: 0,
             display: 'grid',
             placeItems: 'center',
-            backgroundColor: overlay ? undefined : ink.previewBackground,
+            backgroundColor: overlay ? undefined : c.preview,
          }}
       >
          <div

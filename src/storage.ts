@@ -10,7 +10,10 @@ import {
    preferencesSchema,
 } from '@/src/model';
 import type { TmdbSync } from '@/src/session';
+import { type AppearancePreference, appearances } from '@/src/theme';
 
+const appearanceKey = 'appearance';
+const appearanceSchema = z.enum(appearances);
 const recentLibrarySearchesKey = 'recentLibrarySearches';
 const recentLibrarySearchesSchema = z.array(z.string());
 
@@ -34,7 +37,7 @@ async function loadRecentLibrarySearches(): Promise<string[]> {
  * @returns A promise for the journal, local preferences and account sync status.
  */
 export async function load() {
-   const [saved, options, key, session, paused, automatic, display, recentSearches] =
+   const [saved, options, key, session, paused, automatic, display, recentSearches, appearance] =
       await Promise.all([
          AsyncStorage.getItem('library'),
          AsyncStorage.getItem('preferences'),
@@ -44,6 +47,7 @@ export async function load() {
          AsyncStorage.getItem('tmdbAutoRatings'),
          AsyncStorage.getItem('display'),
          loadRecentLibrarySearches(),
+         AsyncStorage.getItem(appearanceKey),
       ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
@@ -51,6 +55,7 @@ export async function load() {
    const tmdbSync: TmdbSync =
       !key || !session ? 'unlinked' : paused === 'true' ? 'paused' : 'active';
    return {
+      appearance: appearanceSchema.safeParse(appearance).data ?? 'Sistema',
       display: displaySchema.parse(display ? JSON.parse(display) : {}),
       cover,
       library,
@@ -59,6 +64,15 @@ export async function load() {
       tmdbSync,
       autoRatings: tmdbSync !== 'unlinked' && automatic === 'true',
    };
+}
+
+/**
+ * Stores the local color scheme preference.
+ * @param appearance Selected appearance option.
+ * @returns A promise for the preference write.
+ */
+export function saveAppearance(appearance: AppearancePreference) {
+   return AsyncStorage.setItem(appearanceKey, appearance);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { StyleSheet } from 'react-native';
 
 export const ink = {
@@ -20,7 +21,10 @@ export const shade = {
    detail: ['#1110136b', '#11101300', '#11101305', '#1110138f', '#111013fc'],
 } as const;
 
-const colors = {
+export const appearances = ['Sistema', 'Claro', 'Oscuro'] as const;
+export type AppearancePreference = (typeof appearances)[number];
+
+const lightColors = {
    primary: ink.cobalt,
    accent: ink.cobalt,
    favorite: '#d51d3c',
@@ -34,13 +38,41 @@ const colors = {
    faint: '#8d93a2',
    line: '#e6e7e2',
    subtle: '#ecede9',
+   artwork: ink.navy,
+   preview: ink.previewBackground,
+   sheetScrim: ink.scrim,
 };
+
+export const palettes = {
+   light: lightColors,
+   dark: {
+      primary: '#3c58cc',
+      accent: '#a9bcff',
+      favorite: '#ff849c',
+      danger: '#ff9aaa',
+      dangerSurface: '#a52a44',
+      soft: '#263354',
+      bg: ink.black,
+      surface: '#1b1f27',
+      text: '#f1f0ed',
+      muted: '#b0b7c5',
+      faint: '#838da0',
+      line: '#353d4b',
+      subtle: '#272d38',
+      artwork: '#222c45',
+      preview: '#0c0e12',
+      sheetScrim: 'rgba(0,0,0,0.68)',
+   },
+} satisfies Record<'light' | 'dark', typeof lightColors>;
+
+export const ColorsContext = createContext(lightColors);
+
 /**
- * Reads Peliss's light palette. Takes no inputs.
+ * Reads the active palette. Takes no inputs.
  * @returns The app's semantic colors.
  */
 export function useColors() {
-   return colors;
+   return useContext(ColorsContext);
 }
 
 const heavy = 'Manrope_800ExtraBold';
