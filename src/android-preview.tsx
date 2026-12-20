@@ -1,54 +1,46 @@
-import { useWindowDimensions } from 'react-native';
+import { type ReactNode } from 'react';
+import { Platform, useWindowDimensions } from 'react-native';
 
 import { ink, previewHeight, previewWidth } from '@/src/theme';
 
-export const previewParam = 'android-preview';
+export const androidPreviewEnabled = __DEV__ && Platform.OS === 'web';
 
 /**
- * Displays Peliss at a fixed mobile layout width. Takes no inputs.
- * @returns A full-height development preview that scales down in smaller windows.
+ * Fits a fixed Android viewport inside the browser.
+ * @param props Preview content and backdrop options.
+ * @param props.children App content or a portaled dialog.
+ * @param props.overlay Whether the surrounding backdrop is transparent.
+ * @returns A centered, uniformly scaled viewport.
  */
-export function AndroidPreview() {
+export function AndroidPreview({ children, overlay }: { children: ReactNode; overlay?: boolean }) {
    const { width, height } = useWindowDimensions();
    const scale = Math.min(
       1,
       (width || previewWidth) / previewWidth,
       (height || previewHeight) / previewHeight
    );
-   const screenUrl = new URL(window.location.href);
-   screenUrl.searchParams.set(previewParam, '1');
 
    return (
       <div
          style={{
-            position: 'fixed',
+            position: 'absolute',
             inset: 0,
             display: 'grid',
             placeItems: 'center',
-            backgroundColor: ink.previewBackground,
+            backgroundColor: overlay ? undefined : ink.previewBackground,
          }}
       >
          <div
             style={{
-               position: 'relative',
-               width: previewWidth * scale,
-               height,
+               display: 'flex',
+               flexDirection: 'column',
+               width: previewWidth,
+               height: previewHeight,
+               overflow: 'hidden',
+               zoom: scale,
             }}
          >
-            <iframe
-               title="Peliss · Vista Android"
-               src={screenUrl.href}
-               style={{
-                  position: 'absolute',
-                  inset: 0,
-                  width: previewWidth,
-                  height: height / scale,
-                  border: 0,
-                  backgroundColor: ink.white,
-                  transform: `scale(${scale})`,
-                  transformOrigin: 'top left',
-               }}
-            />
+            {children}
          </div>
       </div>
    );

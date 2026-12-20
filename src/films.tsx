@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { androidPreviewEnabled } from '@/src/android-preview';
 import {
    durationLabel,
    type Entry,
@@ -16,7 +17,7 @@ import {
 import { ProgressEditor } from '@/src/series';
 import { useSession } from '@/src/session';
 import { Calendar } from '@/src/sheets';
-import { ink, layout as l, previewWidth, shade, useColors } from '@/src/theme';
+import { ink, layout as l, previewHeight, previewWidth, shade, useColors } from '@/src/theme';
 import { complete, type TmdbProblem, tmdbProblem, tmdbScore } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
@@ -278,6 +279,8 @@ export function Hero({
 }) {
    const { width, height } = useWindowDimensions();
    const pageWidth = Platform.OS === 'web' ? Math.min(width, previewWidth) : width;
+   const contentWidth = androidPreviewEnabled ? previewWidth : pageWidth;
+   const pageHeight = androidPreviewEnabled ? previewHeight : height;
    const safe = useSafeAreaInsets();
    const label = random ? 'HALLAZGO AL AZAR' : movie.genre.toUpperCase();
    const count = movie.seasons?.length;
@@ -293,8 +296,8 @@ export function Hero({
          style={{
             minHeight: Math.min(
                detail ? 420 : 365,
-               Math.max(304, (pageWidth - (detail ? 0 : 48)) * 0.98),
-               Math.max(height * 0.56, 300)
+               Math.max(304, (contentWidth - (detail ? 0 : 48)) * 0.98),
+               Math.max(pageHeight * 0.56, 300)
             ),
             backgroundColor: ink.black,
             borderRadius: detail ? 0 : 28,

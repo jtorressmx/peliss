@@ -24,7 +24,7 @@ import {
    useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { AndroidPreview, previewParam } from '@/src/android-preview';
+import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
 import { Explore, Home, LibraryPage } from '@/src/browse';
 import { Diary } from '@/src/diary';
@@ -391,7 +391,7 @@ function Journal({
  * Restores saved content before revealing the first screen. Takes no inputs.
  * @returns The application root.
  */
-function Peliss() {
+export default function App() {
    useFonts(previewFonts);
    const c = useColors();
    const [initial, setInitial] = useState<Awaited<ReturnType<typeof load>>>();
@@ -402,11 +402,13 @@ function Peliss() {
    useEffect(() => {
       load().then(setInitial, () => setFailed(true));
    }, [attempt]);
-   return (
+   const app = (
       <SafeAreaProvider
          initialMetrics={initialWindowMetrics}
          style={
-            Platform.OS === 'web' ? { backgroundColor: ink.black, alignItems: 'center' } : undefined
+            Platform.OS === 'web'
+               ? { backgroundColor: ink.previewBackground, alignItems: 'center' }
+               : undefined
          }
       >
          <View
@@ -458,17 +460,5 @@ function Peliss() {
          </View>
       </SafeAreaProvider>
    );
-}
-
-/**
- * Selects the development preview or the application. Takes no inputs.
- * @returns The entry view for the current platform.
- */
-export default function App() {
-   const showPreview =
-      __DEV__ &&
-      Platform.OS === 'web' &&
-      typeof window !== 'undefined' &&
-      !new URLSearchParams(window.location.search).has(previewParam);
-   return showPreview ? <AndroidPreview /> : <Peliss />;
+   return androidPreviewEnabled ? <AndroidPreview>{app}</AndroidPreview> : app;
 }

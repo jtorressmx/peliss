@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { dayKey, normalize } from '@/src/model';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
@@ -36,6 +37,64 @@ export function Sheet({
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
+   const sheet = (
+      <KeyboardAvoidingView
+         behavior="padding"
+         style={[
+            l.fill,
+            { justifyContent: 'flex-end', backgroundColor: ink.scrim, paddingTop: safe.top + 8 },
+         ]}
+      >
+         <Pressable
+            accessibilityLabel="Cerrar"
+            style={{ position: 'absolute', inset: 0 }}
+            onPress={close}
+         />
+         <View
+            style={[
+               l.pad,
+               Platform.OS === 'web' && {
+                  alignSelf: 'center',
+                  width: '100%',
+                  maxWidth: previewWidth,
+               },
+               {
+                  maxHeight: '100%',
+                  backgroundColor: c.surface,
+                  borderTopLeftRadius: 28,
+                  borderTopRightRadius: 28,
+                  paddingBottom: safe.bottom + 16,
+               },
+            ]}
+         >
+            <View
+               style={{
+                  alignSelf: 'center',
+                  backgroundColor: c.line,
+                  width: 40,
+                  height: 4,
+                  borderRadius: 3,
+                  marginVertical: 9,
+               }}
+            />
+            <View style={[l.between, { marginBottom: 10 }]}>
+               {back && <Round name="back" label="Volver al paso anterior" onPress={back} />}
+               <T kind="sheet" style={l.fill}>
+                  {title}
+               </T>
+               <Round name="close" label="Cerrar" onPress={close} />
+            </View>
+            <ScrollView
+               key={title}
+               keyboardShouldPersistTaps="handled"
+               showsVerticalScrollIndicator={false}
+            >
+               {children}
+            </ScrollView>
+         </View>
+      </KeyboardAvoidingView>
+   );
+
    return (
       <Modal
          transparent
@@ -44,61 +103,7 @@ export function Sheet({
          navigationBarTranslucent
          onRequestClose={back ?? close}
       >
-         <KeyboardAvoidingView
-            behavior="padding"
-            style={[
-               l.fill,
-               { justifyContent: 'flex-end', backgroundColor: ink.scrim, paddingTop: safe.top + 8 },
-            ]}
-         >
-            <Pressable
-               accessibilityLabel="Cerrar"
-               style={{ position: 'absolute', inset: 0 }}
-               onPress={close}
-            />
-            <View
-               style={[
-                  l.pad,
-                  Platform.OS === 'web' && {
-                     alignSelf: 'center',
-                     width: '100%',
-                     maxWidth: previewWidth,
-                  },
-                  {
-                     maxHeight: '100%',
-                     backgroundColor: c.surface,
-                     borderTopLeftRadius: 28,
-                     borderTopRightRadius: 28,
-                     paddingBottom: safe.bottom + 16,
-                  },
-               ]}
-            >
-               <View
-                  style={{
-                     alignSelf: 'center',
-                     backgroundColor: c.line,
-                     width: 40,
-                     height: 4,
-                     borderRadius: 3,
-                     marginVertical: 9,
-                  }}
-               />
-               <View style={[l.between, { marginBottom: 10 }]}>
-                  {back && <Round name="back" label="Volver al paso anterior" onPress={back} />}
-                  <T kind="sheet" style={l.fill}>
-                     {title}
-                  </T>
-                  <Round name="close" label="Cerrar" onPress={close} />
-               </View>
-               <ScrollView
-                  key={title}
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}
-               >
-                  {children}
-               </ScrollView>
-            </View>
-         </KeyboardAvoidingView>
+         {androidPreviewEnabled ? <AndroidPreview overlay>{sheet}</AndroidPreview> : sheet}
       </Modal>
    );
 }
