@@ -1,4 +1,3 @@
-import { Directory, File as LocalFile } from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { shareAsync } from 'expo-sharing';
@@ -133,7 +132,6 @@ export function ImageShare({
    const [photo, setPhoto] = useState<Photo>();
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
-   const [offerFolder, setOfferFolder] = useState(false);
    const [notice, setNotice] = useState<NoticeMessage>();
    if (previewName !== name) {
       setPreviewName(name);
@@ -166,7 +164,6 @@ export function ImageShare({
       setPhoto(undefined);
       setNotice(undefined);
       setFailed(false);
-      setOfferFolder(false);
 
       /**
        * Keeps only the image matching the current layout. Takes no inputs.
@@ -198,23 +195,14 @@ export function ImageShare({
     * @param action Requested destination for the image.
     * @returns A promise that resolves after saving, sharing or cancelling.
     */
-   async function exportImage(action: 'download' | 'folder' | 'share') {
+   async function exportImage(action: 'download' | 'share') {
       if (!photo || exporting.current) return;
       exporting.current = true;
       setBusy(true);
       setNotice(undefined);
       try {
          if (action === 'download') {
-            const result = await downloadImage(photo);
-            setOfferFolder(Platform.OS === 'android' && !!result.error);
-            setNotice(result);
-            return;
-         }
-         if (action === 'folder') {
-            const folder = await Directory.pickDirectoryAsync();
-            await new LocalFile(photo.uri).copy(folder);
-            setOfferFolder(false);
-            setNotice({ text: 'Imagen guardada en la carpeta elegida.' });
+            setNotice(await downloadImage(photo));
             return;
          }
          const dialogTitle = heading + ' en Peliss';
@@ -225,24 +213,12 @@ export function ImageShare({
          }
       } catch (error) {
          if (action === 'share' && error instanceof Error && error.name === 'AbortError') return;
-         if (action === 'folder') {
-            if (error instanceof Error && 'code' in error && error.code === 'ERR_PICKER_CANCELLED')
-               return;
-            setNotice({ text: 'No pudimos guardar la imagen en esa carpeta.', error: true });
-            return;
-         }
-         if (action === 'download' && Platform.OS === 'android') {
-            setOfferFolder(true);
-            setNotice({
-               text: 'No pudimos guardar en la galería. Puedes elegir una carpeta.',
-               error: true,
-            });
-            return;
-         }
          setNotice({
             text:
                action === 'download'
-                  ? 'No pudimos guardar la imagen. Inténtalo de nuevo.'
+                  ? Platform.OS === 'web'
+                     ? 'No pudimos descargar la imagen. Inténtalo de nuevo.'
+                     : 'No pudimos guardar la imagen en la galería. Inténtalo de nuevo.'
                   : 'No pudimos compartir la imagen. Inténtalo de nuevo.',
             error: true,
          });
@@ -287,8 +263,10 @@ export function ImageShare({
                   )}
                   {photo && (
                      <Button
-                        title="Descargar"
-                        label="Descargar imagen"
+                        title={Platform.OS === 'web' ? 'Descargar' : 'Guardar en galería'}
+                        label={
+                           Platform.OS === 'web' ? 'Descargar imagen' : 'Guardar imagen en galería'
+                        }
                         icon="fileDown"
                         variant={canShare ? 'soft' : 'primary'}
                         disabled={busy}
@@ -296,14 +274,6 @@ export function ImageShare({
                      />
                   )}
                </View>
-               {photo && offerFolder && (
-                  <Button
-                     title="Guardar en otra carpeta"
-                     variant="quiet"
-                     disabled={busy}
-                     onPress={() => exportImage('folder')}
-                  />
-               )}
                <Notice message={notice} onDismiss={() => setNotice(undefined)} />
             </View>
          }
