@@ -212,7 +212,7 @@ function WatchTime({ stats }: { stats: ReturnType<typeof summarize> }) {
  * Displays personal highlights and monthly movie activity.
  * @param props Profile data.
  * @param props.library Local movie and series records.
- * @returns Profile widgets or a first-use message.
+ * @returns The available profile widgets, or null when there is no activity to show.
  */
 export function ViewingStats({ library }: { library: Library }) {
    const c = useColors();
@@ -248,12 +248,7 @@ export function ViewingStats({ library }: { library: Library }) {
       };
    }, [connected, credential, library]);
    const stats = useMemo(() => summarize(library, seed, details), [library, seed, details]);
-   if (!stats.films && !stats.series && !stats.banners.length)
-      return (
-         <View style={[l.panel, { backgroundColor: c.surface }]}>
-            <T color={c.muted}>Registra una película o una serie para ver tus estadísticas.</T>
-         </View>
-      );
+   if (!stats.films && !stats.series && !stats.banners.length) return null;
    return (
       <View style={l.group}>
          {(stats.films > 0 || stats.series > 0) && (

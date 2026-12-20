@@ -225,44 +225,46 @@ export function Profile() {
    const [customizing, setCustomizing] = useState(false);
    return (
       <Page title="Perfil">
-         <ViewingStats library={s.library} />
-         <View style={{ paddingTop: l.pad.paddingHorizontal }}>
-            <T kind="item">Ajustes</T>
-            <Row label="Vistas y cuadrículas" action={() => setCustomizing(true)} />
+         <View style={{ gap: l.pad.paddingHorizontal }}>
+            <ViewingStats library={s.library} />
+            <View>
+               <T kind="item">Ajustes</T>
+               <Row label="Vistas y cuadrículas" action={() => setCustomizing(true)} />
+            </View>
+            <View>
+               <T kind="item" style={{ marginBottom: 12 }}>
+                  {s.connected ? 'Cuenta y datos' : 'Datos'}
+               </T>
+               {s.connected && (
+                  <Row
+                     name="data"
+                     label="Catálogo de TMDB"
+                     note={
+                        s.tmdbSync === 'paused'
+                           ? 'Sincronización pausada'
+                           : s.tmdbSync === 'active'
+                             ? 'Sincronización activa'
+                             : 'Vincular mi cuenta'
+                     }
+                     action={() => s.open({ name: 'TMDB' })}
+                  />
+               )}
+               <Row
+                  name="library"
+                  label="Importar y exportar datos"
+                  action={() => s.open({ name: 'Copias' })}
+               />
+               {s.connected && driveAvailable && (
+                  <Row
+                     name="cloud"
+                     label="Google Drive"
+                     note={isDriveLinked() ? 'Vinculado' : 'Sin vincular'}
+                     action={() => s.open({ name: 'Drive' })}
+                  />
+               )}
+            </View>
          </View>
          {customizing && <DisplaySettings close={() => setCustomizing(false)} />}
-         <View style={{ paddingTop: l.pad.paddingHorizontal }}>
-            <T kind="item" style={{ marginBottom: 12 }}>
-               {s.connected ? 'Cuenta y datos' : 'Datos'}
-            </T>
-            {s.connected && (
-               <Row
-                  name="data"
-                  label="Catálogo de TMDB"
-                  note={
-                     s.tmdbSync === 'paused'
-                        ? 'Sincronización pausada'
-                        : s.tmdbSync === 'active'
-                          ? 'Sincronización activa'
-                          : 'Vincular mi cuenta'
-                  }
-                  action={() => s.open({ name: 'TMDB' })}
-               />
-            )}
-            <Row
-               name="library"
-               label="Importar y exportar datos"
-               action={() => s.open({ name: 'Copias' })}
-            />
-            {s.connected && driveAvailable && (
-               <Row
-                  name="cloud"
-                  label="Google Drive"
-                  note={isDriveLinked() ? 'Vinculado' : 'Sin vincular'}
-                  action={() => s.open({ name: 'Drive' })}
-               />
-            )}
-         </View>
       </Page>
    );
 }
