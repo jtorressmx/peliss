@@ -137,6 +137,8 @@ export function ShelfHeading({ title }: { title: string }) {
  * @param props.media Selected media type, if restricted.
  * @param props.onChange Receives the requested media type or clears the restriction.
  * @param props.openFilters Opens the filter sheet.
+ * @param props.leading Optional choice before the media chips.
+ * @param props.showMediaIcons Whether media chips include their icons.
  * @param props.children Additional active filters.
  * @returns Media chips and a filter action.
  */
@@ -145,23 +147,28 @@ export function CatalogControls({
    media,
    onChange,
    openFilters,
+   leading,
+   showMediaIcons = true,
    children,
 }: {
    options: readonly Catalog[];
    media?: Catalog;
    onChange: (media?: Catalog) => void;
    openFilters: () => void;
+   leading?: ReactNode;
+   showMediaIcons?: boolean;
    children?: ReactNode;
 }) {
    const c = useColors();
    return (
       <View style={l.libraryFilters}>
          <View style={[l.fill, l.wrap]}>
+            {leading}
             {options.map((item) => (
                <Chip
                   key={item}
                   title={item}
-                  icon={item === 'Series' ? 'series' : 'film'}
+                  icon={showMediaIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
                   active={media === item}
                   onPress={() => onChange(media === item ? undefined : item)}
                   compact

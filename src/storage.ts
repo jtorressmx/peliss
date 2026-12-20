@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { ProfileHighlights } from '@/src/activity';
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
+import { type SavedLibraryFilter, savedLibraryFiltersSchema } from '@/src/library';
 import { type Library, librarySchema, preferencesSchema } from '@/src/model';
 import type { TmdbSync } from '@/src/session';
 import { type AppearancePreference, appearances } from '@/src/theme';
@@ -11,6 +12,7 @@ const appearanceKey = 'appearance';
 const appearanceSchema = z.enum(appearances);
 const recentLibrarySearchesKey = 'recentLibrarySearches';
 const recentLibrarySearchesSchema = z.array(z.string());
+const libraryFiltersKey = 'savedLibraryFilters';
 const movieTierKey = 'movieTier';
 const seriesTierKey = 'seriesTier';
 const movieKey = z.string().regex(/^\d+$/);
@@ -138,6 +140,24 @@ export function saveAppearance(appearance: AppearancePreference) {
  */
 export function saveRecentLibrarySearches(searches: string[]) {
    return AsyncStorage.setItem(recentLibrarySearchesKey, JSON.stringify(searches));
+}
+
+/**
+ * Loads saved library filters. Takes no inputs.
+ * @returns A promise for the saved filter presets.
+ */
+export async function loadLibraryFilters() {
+   const raw = await AsyncStorage.getItem(libraryFiltersKey);
+   return raw ? savedLibraryFiltersSchema.parse(JSON.parse(raw)) : [];
+}
+
+/**
+ * Stores the current library filter presets.
+ * @param filters Named selections to keep.
+ * @returns A promise for the storage write.
+ */
+export function saveLibraryFilters(filters: SavedLibraryFilter[]) {
+   return AsyncStorage.setItem(libraryFiltersKey, JSON.stringify(filters));
 }
 
 /**

@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { personalRating } from '@/src/activity';
 import {
    type Catalog,
@@ -8,7 +10,22 @@ import {
    type Library,
 } from '@/src/model';
 import { indexPhrase, searchPhrase, titleNames, titleScore } from '@/src/search';
-import type { List } from '@/src/session';
+import { type List, lists } from '@/src/session';
+
+export const libraryRatings = ['Todas', 'Calificadas', 'Sin calificar'] as const;
+const libraryFilterSchema = z.object({
+   list: z.enum(lists),
+   media: z.enum(catalogs).optional(),
+   genres: z.array(z.string()),
+   rating: z.enum(libraryRatings),
+});
+export type LibraryFilter = z.infer<typeof libraryFilterSchema>;
+export const defaultLibraryFilter: LibraryFilter = { list: 'Todo', genres: [], rating: 'Todas' };
+export const filterNameLimit = 40;
+export const savedLibraryFiltersSchema = z.array(
+   z.object({ name: z.string().trim().min(1).max(filterNameLimit), filter: libraryFilterSchema })
+);
+export type SavedLibraryFilter = z.infer<typeof savedLibraryFiltersSchema>[number];
 
 type IndexedTitle = {
    entry: Entry;

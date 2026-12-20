@@ -3,22 +3,30 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { personalRating, summarize } from '@/src/activity';
-import { CatalogControls, CollectionGrid, GenreChoices, titleCount } from '@/src/collection';
+import { CatalogControls, CollectionGrid, titleCount } from '@/src/collection';
 import { Poster } from '@/src/films';
-import { indexLibrary, searchLibrary } from '@/src/library';
+import {
+   defaultLibraryFilter,
+   indexLibrary,
+   type LibraryFilter,
+   searchLibrary,
+} from '@/src/library';
+import { LibraryFilterSheet } from '@/src/library-filter-sheet';
 import { LibraryShelves } from '@/src/library-shelves';
 import { type Catalog, catalogs, type Entry } from '@/src/model';
 import { searchPhrase } from '@/src/search';
-import { type List, lists, useSession } from '@/src/session';
+import { type List, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ink, layout as l, shade, useColors } from '@/src/theme';
 import { matchesCatalogFilters } from '@/src/tmdb';
-import { Button, CategoryTags, Icon, Page, Round, SearchField, Segments, T, Tap } from '@/src/ui';
+import { Button, CategoryTags, Chip, Icon, Page, Round, SearchField, T, Tap } from '@/src/ui';
 
 const recentSearchLimit = 5;
-const ratings = ['Todas', 'Calificadas', 'Sin calificar'] as const;
-type Filters = { genres: string[]; rating: (typeof ratings)[number] };
-const defaults: Filters = { genres: [], rating: 'Todas' };
+type Filters = Pick<LibraryFilter, 'genres' | 'rating'>;
+const defaults: Filters = {
+   genres: defaultLibraryFilter.genres,
+   rating: defaultLibraryFilter.rating,
+};
 const emptyLists = {
    Todo: 'Aún no has guardado películas ni series.',
    Vistas: 'Todavía no hay registros aquí.',
@@ -40,90 +48,6 @@ function filterTitles(entries: Entry[], filters: Filters) {
          matchesCatalogFilters(entry.movie, filters.genres) &&
          (filters.rating === 'Todas' ||
             (filters.rating === 'Calificadas') === (personalRating(entry) !== undefined))
-   );
-}
-
-/**
- * Previews filter changes before applying them.
- * @param props Filter sheet options.
- * @param props.entriesFor Returns search results for the requested list.
- * @param props.genres Genres in the library.
- * @param props.initial Applied filters.
- * @param props.close Dismisses the pending changes.
- * @param props.apply Receives the confirmed filters and selected list.
- * @returns The filter sheet.
- */
-function FilterSheet({
-   entriesFor,
-   genres,
-   initial,
-   close,
-   apply,
-}: {
-   entriesFor: (list: List) => Entry[];
-   genres: string[];
-   initial: Filters;
-   close: () => void;
-   apply: (filters: Filters, list: List) => void;
-}) {
-   const s = useSession();
-   const [list, setList] = useState(s.list);
-   const [draft, setDraft] = useState(initial);
-   const entries = useMemo(() => entriesFor(list), [entriesFor, list]);
-   const count = filterTitles(entries, draft).length;
-   const hasFilters = list !== 'Todo' || draft.genres.length > 0 || draft.rating !== 'Todas';
-   return (
-      <Sheet
-         title="Filtros"
-         close={close}
-         footer={
-            <View style={l.row}>
-               {hasFilters && (
-                  <View style={l.filterReset}>
-                     <Button
-                        title="Limpiar"
-                        variant="soft"
-                        onPress={() => {
-                           setList('Todo');
-                           setDraft(defaults);
-                        }}
-                     />
-                  </View>
-               )}
-               <Button
-                  title={count ? 'Ver ' + titleCount(count) : 'Sin resultados'}
-                  disabled={!count}
-                  onPress={() => apply(draft, list)}
-               />
-            </View>
-         }
-      >
-         <View style={l.filterSections}>
-            <View style={l.feedback}>
-               <T kind="item" accessibilityRole="header">
-                  Lista
-               </T>
-               <Segments options={lists} value={list} onChange={setList} />
-            </View>
-            <View style={l.feedback}>
-               <T kind="item" accessibilityRole="header">
-                  Mi calificación
-               </T>
-               <Segments
-                  options={ratings}
-                  value={draft.rating}
-                  onChange={(rating) => setDraft({ ...draft, rating })}
-               />
-            </View>
-            {!!genres.length && (
-               <GenreChoices
-                  genres={genres}
-                  value={draft.genres}
-                  onChange={(selection) => setDraft({ ...draft, genres: selection })}
-               />
-            )}
-         </View>
-      </Sheet>
    );
 }
 
@@ -195,8 +119,8 @@ export function LibraryPage({
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const deferred = useDeferredValue(query);
    const term = searchPhrase(deferred);
-   const showCatalogs = index.media.has('Series');
-   const media = catalog && index.media.has(catalog) ? catalog : undefined;
+   const media = catalog;
+   const favoritesOnly = s.list === 'Favoritas';
    /**
     * Searches a list using the current query and media selection.
     * @param list Library list to search.
@@ -252,23 +176,39 @@ export function LibraryPage({
 
    const controls = (
       <View style={l.libraryTools}>
-         {!!index.titles.length && (
-            <CatalogControls
-               options={showCatalogs ? catalogs.filter((item) => index.media.has(item)) : []}
-               media={media}
-               onChange={setCatalog}
-               openFilters={() => setSheet('filters')}
-            >
-               {s.list !== 'Todo' && (
-                  <CategoryTags
-                     compact
-                     names={[s.list]}
-                     removeLabel="Quitar filtro"
-                     onRemove={() => s.selectList('Todo')}
-                  />
-               )}
-            </CatalogControls>
-         )}
+         <CatalogControls
+            options={catalogs}
+            media={media}
+            onChange={setCatalog}
+            openFilters={() => setSheet('filters')}
+            showMediaIcons={false}
+            leading={
+               <Chip
+                  compact
+                  title="Todo"
+                  active={!media && s.list === 'Todo'}
+                  onPress={() => {
+                     setCatalog(undefined);
+                     s.selectList('Todo');
+                  }}
+               />
+            }
+         >
+            <Chip
+               compact
+               title="Favoritas"
+               active={favoritesOnly}
+               onPress={() => s.selectList(favoritesOnly ? 'Todo' : 'Favoritas')}
+            />
+            {s.list !== 'Todo' && !favoritesOnly && (
+               <CategoryTags
+                  compact
+                  names={[s.list]}
+                  removeLabel="Quitar filtro"
+                  onRemove={() => s.selectList('Todo')}
+               />
+            )}
+         </CatalogControls>
          <CategoryTags
             compact
             names={tags}
@@ -286,7 +226,7 @@ export function LibraryPage({
                )
             }
          />
-         {!term && <FavoritesLink />}
+         {!term && !favoritesOnly && <FavoritesLink />}
       </View>
    );
    const empty = (
@@ -320,7 +260,7 @@ export function LibraryPage({
             </T>
          }
          list={
-            !term && matches.length ? (
+            !term && !favoritesOnly && matches.length ? (
                <LibraryShelves
                   key={JSON.stringify([media, s.list, filters])}
                   entries={matches}
@@ -356,13 +296,20 @@ export function LibraryPage({
             }
          />
          {sheet === 'filters' && (
-            <FilterSheet
-               entriesFor={entriesFor}
+            <LibraryFilterSheet
                genres={index.genres}
-               initial={filters}
+               media={catalogs}
+               initial={{ ...filters, list: s.list, media }}
+               countFor={(selection) =>
+                  filterTitles(
+                     searchLibrary(index.titles, term, selection.list, selection.media),
+                     selection
+                  ).length
+               }
                close={() => setSheet(undefined)}
-               apply={(selection, list) => {
-                  setFilters(selection);
+               apply={({ genres, rating, list, media }) => {
+                  setFilters({ genres, rating });
+                  setCatalog(media);
                   s.selectList(list);
                   setSheet(undefined);
                }}
