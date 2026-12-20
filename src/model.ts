@@ -51,6 +51,7 @@ const viewingFields = z.object({
    categories: z.array(z.string()),
    review: z.string(),
    saved: z.number(),
+   ratingLocalOnly: z.literal(true).optional(),
 });
 const viewingSchema = z.union([
    viewingFields.extend({ rating: ratingSchema.nullable() }),
@@ -75,6 +76,7 @@ const entrySchema = z.object({
          episode: z.number().int().positive(),
          rating: ratingSchema.nullable(),
          saved: z.number(),
+         ratingLocalOnly: z.literal(true).optional(),
       })
       .optional(),
 });

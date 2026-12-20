@@ -1,56 +1,49 @@
-import { File as LocalFile, Paths } from 'expo-file-system';
+import { Directory, File as LocalFile, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
-import { useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
-import { type Library, librarySchema } from '@/src/model';
+import { dayKey, type Library, librarySchema } from '@/src/model';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { layout as l, useColors } from '@/src/theme';
-import { Button, Icon, Page, Segments, T, Tap } from '@/src/ui';
+import { ink, layout as l, useColors } from '@/src/theme';
+import { AutomaticRatings } from '@/src/tmdb-rating';
+import { Button, Icon, Notice, type NoticeMessage, Page, Segments, T, Tap } from '@/src/ui';
 
-const filename = 'Peliss.json';
 const mime = 'application/json';
 const backupSchema = z.union([
    z.object({ version: z.literal(1), library: librarySchema }).transform(({ library }) => library),
    librarySchema,
 ]);
-const sections = [
-   { field: 'viewing', title: 'Películas vistas' },
-   { field: 'progress', title: 'Progreso de series' },
-   { field: 'pending', title: 'Por ver' },
-   { field: 'favorite', title: 'Favoritas' },
-] as const;
-const exportModes = ['Todo', 'Por listas'] as const;
 const importModes = ['Añadir', 'Reemplazar'] as const;
-type Section = (typeof sections)[number]['field'];
-type ExportMode = (typeof exportModes)[number];
+type ExportAction = 'download' | 'share';
 type ImportMode = (typeof importModes)[number];
-type Feedback = { text: string; error?: boolean };
 
 /**
- * Builds a library snapshot restricted to the selected sections.
- * @param library The current library.
- * @param selected Sections to include.
- * @returns A snapshot with selected list memberships and records.
+ * Applies the import's rating permission to the records supplied by the backup.
+ * @param library Validated backup records.
+ * @param syncRatings Whether imported ratings may be sent to TMDB.
+ * @returns The imported records with their local rating permissions.
  */
-function selectSections(library: Library, selected: ReadonlySet<Section>): Library {
-   const snapshot: Library = {};
-   for (const [id, { movie, updated, viewing, progress, pending, favorite }] of Object.entries(
-      library
-   )) {
-      const entry = {
-         movie,
-         updated,
-         viewing: selected.has('viewing') ? viewing : undefined,
-         progress: selected.has('progress') ? progress : undefined,
-         pending: selected.has('pending') && pending,
-         favorite: selected.has('favorite') && favorite,
+function applyImportedRatingPermission(library: Library, syncRatings: boolean): Library {
+   const imported: Library = {};
+   const ratingLocalOnly = syncRatings ? undefined : true;
+   for (const [id, entry] of Object.entries(library)) {
+      const { viewing, progress } = entry;
+      imported[id] = {
+         ...entry,
+         viewing: viewing && {
+            ...viewing,
+            ratingLocalOnly: viewing.rating === null ? undefined : ratingLocalOnly,
+         },
+         progress: progress && {
+            ...progress,
+            ratingLocalOnly: progress.rating === null ? undefined : ratingLocalOnly,
+         },
       };
-      if (entry.viewing || entry.progress || entry.pending || entry.favorite) snapshot[id] = entry;
    }
-   return snapshot;
+   return imported;
 }
 
 /**
@@ -87,6 +80,42 @@ function titleCount(count: number) {
 }
 
 /**
+ * Formats a file size using decimal units.
+ * @param bytes Number of bytes in the file.
+ * @returns A localized size with its unit.
+ */
+function fileSize(bytes: number) {
+   const units = ['B', 'KB', 'MB', 'GB'];
+   const unit = Math.min(Math.floor(Math.log10(Math.max(bytes, 1)) / 3), units.length - 1);
+   const amount = (bytes / 1000 ** unit).toLocaleString('es-MX', { maximumFractionDigits: 1 });
+   return `${amount} ${units[unit]}`;
+}
+
+/**
+ * Counts the bytes of a string when encoded as UTF-8.
+ * @param contents Text to measure.
+ * @returns Its encoded size in bytes.
+ */
+function utf8Size(contents: string) {
+   let bytes = 0;
+   for (const character of contents) {
+      const code = character.codePointAt(0) ?? 0;
+      bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+   }
+   return bytes;
+}
+
+/**
+ * Serializes a complete library using the backup format.
+ * @param library Library records to export.
+ * @param date Time of export.
+ * @returns The JSON content written to the backup file.
+ */
+function backupContents(library: Library, date: Date) {
+   return JSON.stringify({ version: 1, exportedAt: date.toISOString(), library }, null, 2);
+}
+
+/**
  * Reads a versioned Peliss backup or a legacy library snapshot.
  * @param contents The selected backup's text.
  * @returns The validated library, or null for an invalid backup.
@@ -102,18 +131,23 @@ function parseBackup(contents: string): Library | null {
 }
 
 /**
- * Offers a file download in the browser or opens the system share sheet.
- * @param library Movies and personal records to export.
- * @returns A promise for handing off the file.
+ * Downloads a backup or saves it in the device folder selected by the user.
+ * @param contents Serialized library backup.
+ * @param name Dated filename stem without an extension.
+ * @returns A promise for the download status message.
  */
-async function exportLibrary(library: Library) {
-   const contents = JSON.stringify({ version: 1, library }, null, 2);
+async function downloadBackup(contents: string, name: string) {
+   const filename = `${name}.json`;
    if (Platform.OS !== 'web') {
-      const file = new LocalFile(Paths.cache, filename);
-      file.create({ overwrite: true });
-      file.write(contents);
-      await shareAsync(file.uri, { mimeType: mime, dialogTitle: 'Exportar datos de Peliss' });
-      return;
+      const directory = await Directory.pickDirectoryAsync();
+      const file = directory.createFile(filename, mime);
+      try {
+         file.write(contents);
+      } catch (error) {
+         file.delete();
+         throw error;
+      }
+      return 'Copia guardada en la carpeta elegida.';
    }
    const url = URL.createObjectURL(new Blob([contents], { type: mime }));
    const link = document.createElement('a');
@@ -127,26 +161,77 @@ async function exportLibrary(library: Library) {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
    }
+   return 'Descarga iniciada.';
 }
 
 /**
- * Announces the result of a backup operation.
- * @param props Status properties.
- * @param props.feedback Message and optional error state.
- * @returns A status message when feedback is available.
+ * Opens the system sharing options for a library backup.
+ * @param contents Serialized library backup.
+ * @param name Dated filename stem without an extension.
+ * @returns A promise for the unsupported-browser message, if sharing is unavailable.
  */
-function BackupStatus({ feedback }: { feedback?: Feedback }) {
+async function shareBackup(contents: string, name: string): Promise<NoticeMessage | undefined> {
+   const title = 'Copia de Peliss';
+   const filename = `${name}.json`;
+   if (Platform.OS !== 'web') {
+      const file = new LocalFile(Paths.cache, filename);
+      file.create({ overwrite: true });
+      file.write(contents);
+      await shareAsync(file.uri, { mimeType: mime, dialogTitle: title });
+      return;
+   }
+
+   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+      let files = [new File([contents], filename, { type: mime })];
+      if (!navigator.canShare({ files })) {
+         files = [new File([contents], `${name}.txt`, { type: 'text/plain' })];
+      }
+      if (navigator.canShare({ files })) {
+         await navigator.share({ title, files });
+         return;
+      }
+   }
+   return {
+      text: 'Este navegador no permite compartir archivos. Descarga la copia para enviarla.',
+   };
+}
+
+/**
+ * Presents an entry point to a backup operation.
+ * @param props Action options.
+ * @param props.title Visible and accessible action label.
+ * @param props.icon File operation symbol.
+ * @param props.primary Whether to emphasize the action.
+ * @param props.disabled Whether the action is unavailable.
+ * @param props.onPress Action to invoke.
+ * @returns A large button with an icon and label.
+ */
+function BackupAction({
+   title,
+   icon,
+   primary,
+   disabled,
+   onPress,
+}: {
+   title: string;
+   icon: 'fileUp' | 'fileDown';
+   primary: boolean;
+   disabled: boolean;
+   onPress: () => void;
+}) {
    const c = useColors();
-   if (!feedback) return null;
    return (
-      <T
-         accessibilityRole={feedback.error ? 'alert' : undefined}
-         accessibilityLiveRegion="polite"
-         color={feedback.error ? c.danger : c.muted}
-         style={{ textAlign: 'center' }}
+      <Tap
+         label={title}
+         disabled={disabled}
+         onPress={onPress}
+         style={[l.widget, { backgroundColor: primary ? c.primary : c.surface }]}
       >
-         {feedback.text}
-      </T>
+         <Icon name={icon} size={24} color={primary ? ink.white : c.accent} />
+         <T kind="item" color={primary ? ink.white : c.text}>
+            {title}
+         </T>
+      </Tap>
    );
 }
 
@@ -159,33 +244,32 @@ export function Backup() {
    const c = useColors();
    const input = useRef<HTMLInputElement>(null);
    const busy = useRef(false);
-   const [operation, setOperation] = useState<'read' | 'import' | 'export'>();
-   const [exportMode, setExportMode] = useState<ExportMode>('Todo');
-   const [selected, setSelected] = useState<ReadonlySet<Section>>(() => new Set());
+   const [operation, setOperation] = useState<'read' | 'import' | ExportAction>();
    const [importMode, setImportMode] = useState<ImportMode>('Añadir');
-   const [backup, setBackup] = useState<{ name: string; library: Library }>();
+   const [syncImportedRatings, setSyncImportedRatings] = useState(false);
+   const [backup, setBackup] = useState<{
+      name: string;
+      library: Library;
+      hasRatings: boolean;
+      size: number;
+   }>();
+   const [showExport, setShowExport] = useState(false);
+   const [showContents, setShowContents] = useState(false);
    const [confirmReplace, setConfirmReplace] = useState(false);
-   const [exportFeedback, setExportFeedback] = useState<Feedback>();
-   const [importFeedback, setImportFeedback] = useState<Feedback>();
-   const entries = Object.values(s.library);
-   const snapshot = exportMode === 'Todo' ? s.library : selectSections(s.library, selected);
-   const exportCount = Object.keys(snapshot).length;
+   const [feedback, setFeedback] = useState<NoticeMessage>();
+   const hasLibrary = Object.keys(s.library).length > 0;
+   const exportSize = useMemo(
+      () => (hasLibrary ? fileSize(utf8Size(backupContents(s.library, new Date()))) : undefined),
+      [hasLibrary, s.library]
+   );
    const disabled = !!operation;
+   const divider = { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth };
 
    /**
-    * Toggles a library section for the next export.
-    * @param section The section to toggle.
+    * Clears the current notice. Takes no inputs.
     * @returns Nothing.
     */
-   function toggleSection(section: Section) {
-      setExportFeedback(undefined);
-      setSelected((current) => {
-         const next = new Set(current);
-         if (next.has(section)) next.delete(section);
-         else next.add(section);
-         return next;
-      });
-   }
+   const dismissFeedback = useCallback(() => setFeedback(undefined), []);
 
    /**
     * Reads a selected backup before the user confirms the import.
@@ -205,19 +289,24 @@ export function Backup() {
          const file = webFile ?? picked?.result;
          if (!file) return;
          setBackup(undefined);
-         setImportFeedback(undefined);
+         dismissFeedback();
          const library = parseBackup(await file.text());
          if (!library) {
-            setImportFeedback({
+            setFeedback({
                text: 'Elige un archivo de respaldo válido de Peliss.',
                error: true,
             });
             return;
          }
          setImportMode('Añadir');
-         setBackup({ name: file.name, library });
+         setSyncImportedRatings(false);
+         const hasRatings = Object.values(library).some(
+            ({ viewing, progress }) => (viewing?.rating ?? progress?.rating ?? null) !== null
+         );
+         const size = file.size || (await file.arrayBuffer()).byteLength;
+         setBackup({ name: file.name, library, hasRatings, size });
       } catch {
-         setImportFeedback({
+         setFeedback({
             text: 'No pudimos leer el archivo. Vuelve a seleccionarlo.',
             error: true,
          });
@@ -237,17 +326,18 @@ export function Backup() {
       busy.current = true;
       setConfirmReplace(false);
       setOperation('import');
-      setImportFeedback(undefined);
+      dismissFeedback();
       try {
+         const incoming = applyImportedRatingPermission(backup.library, syncImportedRatings);
          await s.commit((current) =>
-            mode === 'Añadir' ? addToLibrary(current, backup.library) : backup.library
+            mode === 'Añadir' ? addToLibrary(current, incoming) : incoming
          );
          setBackup(undefined);
-         setImportFeedback({
+         setFeedback({
             text: mode === 'Añadir' ? 'Copia añadida a tu biblioteca.' : 'Biblioteca reemplazada.',
          });
       } catch {
-         setImportFeedback({
+         setFeedback({
             text: 'No pudimos importar la biblioteca. Inténtalo de nuevo.',
             error: true,
          });
@@ -258,20 +348,42 @@ export function Backup() {
    }
 
    /**
-    * Downloads or shares the selected library snapshot. Takes no inputs.
+    * Downloads or shares a complete library snapshot.
+    * @param action The handoff requested by the user.
     * @returns A promise for the export.
     */
-   async function exportFile() {
-      if (!exportCount || busy.current) return;
+   async function exportFile(action: ExportAction) {
+      if (!hasLibrary || busy.current) return;
       busy.current = true;
-      setOperation('export');
-      setExportFeedback(undefined);
+      setOperation(action);
+      dismissFeedback();
       try {
-         await exportLibrary(snapshot);
-         if (Platform.OS === 'web') setExportFeedback({ text: 'Descarga iniciada.' });
-      } catch {
-         setExportFeedback({
-            text: 'No pudimos exportar la biblioteca. Inténtalo de nuevo.',
+         const date = new Date();
+         const name = `Peliss-${dayKey(date)}`;
+         const contents = backupContents(s.library, date);
+         const result =
+            action === 'download'
+               ? { text: await downloadBackup(contents, name) }
+               : await shareBackup(contents, name);
+         setFeedback(result);
+         if (action === 'download' || !result) setShowExport(false);
+      } catch (error) {
+         if (
+            (Platform.OS === 'web' &&
+               error instanceof DOMException &&
+               error.name === 'AbortError') ||
+            (Platform.OS !== 'web' &&
+               error instanceof Error &&
+               'code' in error &&
+               error.code === 'ERR_PICKER_CANCELLED')
+         ) {
+            return;
+         }
+         setFeedback({
+            text:
+               action === 'download'
+                  ? 'No pudimos guardar la copia. Inténtalo de nuevo.'
+                  : 'No pudimos compartir la copia. Inténtalo de nuevo.',
             error: true,
          });
       } finally {
@@ -281,134 +393,160 @@ export function Backup() {
    }
 
    return (
-      <Page title="Importar y exportar" back={s.back}>
-         <View style={[l.group, { marginTop: l.row.gap }]}>
-            <View style={[l.panel, l.group, { backgroundColor: c.surface }]}>
-               <T kind="section" accessibilityRole="header" aria-level={2}>
-                  Exportar biblioteca
-               </T>
-               {entries.length > 0 ? (
-                  <>
-                     <View style={l.feedback}>
-                        <T kind="label">¿Qué quieres exportar?</T>
-                        <Segments
-                           options={exportModes}
-                           value={exportMode}
-                           onChange={(mode) => {
-                              setExportMode(mode);
-                              setExportFeedback(undefined);
-                           }}
-                        />
-                     </View>
-                     {exportMode === 'Por listas' && (
-                        <View style={l.feedback}>
-                           {sections.map(({ field, title }) => {
-                              const count = entries.filter((entry) => entry[field]).length;
-                              const checked = selected.has(field) && count > 0;
-                              return (
-                                 <Tap
-                                    key={field}
-                                    checked={checked}
-                                    disabled={disabled || !count}
-                                    onPress={() => toggleSection(field)}
-                                    style={[
-                                       l.choiceRow,
-                                       l.row,
-                                       { backgroundColor: checked ? c.soft : c.bg },
-                                    ]}
-                                 >
-                                    <T kind="label" style={l.fill}>
-                                       {title}
-                                    </T>
-                                    <T kind="small" color={c.muted}>
-                                       {count.toLocaleString('es-MX')}
-                                    </T>
-                                    {checked && <Icon name="check" color={c.accent} size={16} />}
-                                 </Tap>
-                              );
-                           })}
-                        </View>
-                     )}
-                     <T color={c.muted} accessibilityLiveRegion="polite">
-                        {exportCount
-                           ? `${titleCount(exportCount)} en la copia`
-                           : 'Selecciona al menos una lista con títulos.'}
-                     </T>
-                     <Button
-                        title={operation === 'export' ? 'Exportando…' : 'Exportar copia'}
-                        disabled={disabled || !exportCount}
-                        onPress={exportFile}
-                     />
-                     <BackupStatus feedback={exportFeedback} />
-                  </>
-               ) : (
-                  <T color={c.muted}>Tu biblioteca está vacía.</T>
-               )}
-            </View>
-
-            <View style={[l.panel, l.group, { backgroundColor: c.surface }]}>
-               <T kind="section" accessibilityRole="header" aria-level={2}>
-                  Importar una copia
-               </T>
-               {backup ? (
-                  <View style={[l.choiceRow, l.feedback, { backgroundColor: c.bg }]}>
-                     <T kind="label" numberOfLines={2}>
-                        {backup.name}
-                     </T>
-                     <T kind="small" color={c.muted}>
-                        {titleCount(Object.keys(backup.library).length)} en el archivo
-                     </T>
-                  </View>
-               ) : (
-                  <T color={c.muted}>Selecciona un archivo de respaldo de Peliss (.json).</T>
-               )}
-               <Button
-                  title={
-                     operation === 'read'
-                        ? 'Leyendo archivo…'
-                        : backup
-                          ? 'Cambiar archivo'
-                          : 'Elegir archivo'
-                  }
-                  variant={backup ? 'quiet' : 'primary'}
+      <Page
+         title="Importar y exportar"
+         back={s.back}
+         notice={!showExport && <Notice message={feedback} onDismiss={dismissFeedback} floating />}
+      >
+         <View style={[l.group, { marginTop: l.group.gap }]}>
+            <View style={l.widgetGrid}>
+               <BackupAction
+                  title={operation === 'read' ? 'Leyendo…' : 'Importar'}
+                  icon="fileUp"
+                  primary={!hasLibrary}
                   disabled={disabled}
                   onPress={() => readFile()}
                />
-               {backup && (
-                  <>
+               <BackupAction
+                  title="Exportar"
+                  icon="fileDown"
+                  primary={hasLibrary}
+                  disabled={disabled || !hasLibrary}
+                  onPress={() => {
+                     dismissFeedback();
+                     setShowExport(true);
+                  }}
+               />
+            </View>
+            {hasLibrary ? (
+               <View style={[l.feedback, divider, { paddingTop: l.feedback.gap }]}>
+                  <Tap
+                     expanded={showContents}
+                     onPress={() => setShowContents((visible) => !visible)}
+                     style={[l.between, l.row, { minHeight: l.circle.height }]}
+                  >
+                     <T kind="item" style={l.fill}>
+                        Qué incluye la copia
+                     </T>
+                     <View style={showContents && { transform: [{ rotate: '90deg' }] }} aria-hidden>
+                        <Icon name="more" color={c.muted} />
+                     </View>
+                  </Tap>
+                  {showContents && (
                      <View style={l.feedback}>
-                        <T kind="label">¿Cómo quieres importar la copia?</T>
-                        <Segments
-                           options={importModes}
-                           value={importMode}
-                           onChange={setImportMode}
-                        />
-                        <T color={importMode === 'Reemplazar' ? c.danger : c.muted}>
-                           {importMode === 'Añadir'
-                              ? 'Conserva tus listas, historial y progreso actuales. La copia aporta los títulos y datos que te faltan.'
-                              : 'Borra la biblioteca actual y conserva únicamente el contenido del archivo.'}
+                        <T color={c.muted}>
+                           Películas y series guardadas, incluidas Por ver y Favoritas.
+                        </T>
+                        <T color={c.muted}>Historial de películas y progreso de series.</T>
+                        <T color={c.muted}>Calificaciones, reseñas y categorías personales.</T>
+                     </View>
+                  )}
+                  <View style={[l.between, l.row, { paddingTop: l.feedback.gap }]}>
+                     <T kind="label">Tamaño de la copia</T>
+                     <T kind="small" color={c.muted}>
+                        {exportSize}
+                     </T>
+                  </View>
+               </View>
+            ) : (
+               <T color={c.muted}>Tu biblioteca está vacía.</T>
+            )}
+            {backup && (
+               <View
+                  style={[
+                     l.group,
+                     divider,
+                     { marginTop: l.feedback.gap, paddingTop: l.pad.paddingHorizontal },
+                  ]}
+               >
+                  <View style={l.feedback}>
+                     <T kind="section" accessibilityRole="header" aria-level={2}>
+                        Revisar importación
+                     </T>
+                     <View style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}>
+                        <T kind="label" style={l.fill} numberOfLines={2}>
+                           {backup.name}
+                        </T>
+                        <T
+                           kind="small"
+                           color={c.muted}
+                           style={{ flexShrink: 1, textAlign: 'right' }}
+                        >
+                           {titleCount(Object.keys(backup.library).length)} ·{' '}
+                           {fileSize(backup.size)}
                         </T>
                      </View>
-                     <Button
-                        title={
-                           operation === 'import'
-                              ? 'Importando…'
-                              : importMode === 'Añadir'
-                                ? 'Añadir a mi biblioteca'
-                                : 'Revisar reemplazo'
-                        }
-                        disabled={disabled}
-                        onPress={() =>
-                           importMode === 'Reemplazar'
-                              ? setConfirmReplace(true)
-                              : importFile('Añadir')
-                        }
-                     />
-                  </>
-               )}
-               <BackupStatus feedback={importFeedback} />
-            </View>
+                  </View>
+                  <View style={l.feedback}>
+                     <T kind="label">¿Cómo quieres importar la copia?</T>
+                     <Segments options={importModes} value={importMode} onChange={setImportMode} />
+                     <T color={importMode === 'Reemplazar' ? c.danger : c.muted}>
+                        {importMode === 'Añadir'
+                           ? 'Conserva tus listas, historial y progreso actuales. La copia aporta los títulos y datos que te faltan.'
+                           : 'Borra la biblioteca actual y conserva únicamente el contenido del archivo.'}
+                     </T>
+                  </View>
+                  {backup.hasRatings && (
+                     <View style={[divider, { paddingTop: l.group.gap }]}>
+                        <AutomaticRatings
+                           label="Incluir calificaciones importadas en TMDB"
+                           description={
+                              syncImportedRatings
+                                 ? 'Podrán reemplazar tus calificaciones de TMDB si activas el envío automático.'
+                                 : 'Las calificaciones importadas se guardarán solo en Peliss.'
+                           }
+                           enabled={syncImportedRatings}
+                           busy={disabled}
+                           change={setSyncImportedRatings}
+                        />
+                     </View>
+                  )}
+                  <Button
+                     title={
+                        operation === 'import'
+                           ? 'Importando…'
+                           : importMode === 'Añadir'
+                             ? 'Añadir a mi biblioteca'
+                             : 'Revisar reemplazo'
+                     }
+                     disabled={disabled}
+                     onPress={() =>
+                        importMode === 'Reemplazar' ? setConfirmReplace(true) : importFile('Añadir')
+                     }
+                  />
+               </View>
+            )}
          </View>
+         {showExport && (
+            <Sheet
+               title="Exportar biblioteca"
+               close={() => {
+                  if (busy.current) return;
+                  setShowExport(false);
+                  dismissFeedback();
+               }}
+            >
+               <View style={l.feedback}>
+                  <T kind="small" color={c.muted}>
+                     Tamaño de la copia: {exportSize}
+                  </T>
+                  <Button
+                     title={operation === 'download' ? 'Guardando…' : 'Descargar copia'}
+                     icon="fileDown"
+                     disabled={disabled}
+                     onPress={() => exportFile('download')}
+                  />
+                  <Button
+                     title={operation === 'share' ? 'Abriendo opciones…' : 'Compartir copia'}
+                     icon="share"
+                     variant="soft"
+                     disabled={disabled}
+                     onPress={() => exportFile('share')}
+                  />
+                  <Notice message={feedback} onDismiss={dismissFeedback} />
+               </View>
+            </Sheet>
+         )}
          {confirmReplace && backup && (
             <Sheet title="¿Reemplazar tu biblioteca?" close={() => setConfirmReplace(false)}>
                <View style={l.group}>
@@ -435,7 +573,7 @@ export function Backup() {
             <input
                ref={input}
                type="file"
-               accept=".json,application/json"
+               accept=".json,.txt,application/json,text/plain"
                hidden
                onChange={({ currentTarget }) => {
                   const file = currentTarget.files?.[0];

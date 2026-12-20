@@ -111,10 +111,11 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       review: previous?.review ?? '',
    }));
    const [rating, setRating] = useState(initialRating ?? baseline.rating);
-   const tmdb = useTmdbRating(s.autoRatings ? null : movie.id);
+   const tmdb = useTmdbRating(s.autoRatings || previous?.ratingLocalOnly ? null : movie.id);
    const score = tmdbScore(rating);
    const canSend =
       !s.autoRatings &&
+      !previous?.ratingLocalOnly &&
       s.connected &&
       score !== null &&
       tmdb.remote !== undefined &&
@@ -186,6 +187,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                categories,
                review: review.trim(),
                saved: previous?.saved ?? Date.now(),
+               ratingLocalOnly: previous?.ratingLocalOnly,
             },
          });
          if (!saved) return;

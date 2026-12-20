@@ -460,6 +460,7 @@ export function Detail({
                   edit={() => s.open({ name: 'Diario', movie: film })}
                   send={
                      !s.autoRatings &&
+                     !entry.viewing.ratingLocalOnly &&
                      s.connected &&
                      localScore !== null &&
                      remoteScore !== undefined &&

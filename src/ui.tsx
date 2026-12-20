@@ -1,5 +1,5 @@
 import { Image, type ImageRef } from 'expo-image';
-import { type ComponentRef, type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import {
    Keyboard,
    KeyboardAvoidingView,
@@ -34,6 +34,8 @@ const icons: Record<IconName, number> = {
    drive: require('@/assets/icons/Cloud114.svg'),
    data: require('@/assets/icons/Database.svg'),
    catalog: require('@/assets/icons/Database113.svg'),
+   fileDown: require('@/assets/icons/FileDown.svg'),
+   fileUp: require('@/assets/icons/FileUp.svg'),
    gold: require('@/assets/icons/Gold.svg'),
    heartFilled: require('@/assets/icons/HeartFilled.svg'),
    heartLight: require('@/assets/icons/Heart.svg'),
@@ -44,6 +46,7 @@ const icons: Record<IconName, number> = {
    search: require('@/assets/icons/Search.svg'),
    find: require('@/assets/icons/Search101.svg'),
    searchOn: require('@/assets/icons/Search102.svg'),
+   share: require('@/assets/icons/Share2.svg'),
    profile: require('@/assets/icons/UserRound.svg'),
    profileOn: require('@/assets/icons/UserRoundOn.svg'),
    settings: require('@/assets/icons/Settings.svg'),
@@ -76,6 +79,8 @@ export type IconName =
    | 'drive'
    | 'data'
    | 'catalog'
+   | 'fileDown'
+   | 'fileUp'
    | 'gold'
    | 'heartFilled'
    | 'heartLight'
@@ -86,6 +91,7 @@ export type IconName =
    | 'search'
    | 'find'
    | 'searchOn'
+   | 'share'
    | 'profile'
    | 'profileOn'
    | 'settings'
@@ -205,6 +211,7 @@ export function T({
  * @param props.label Accessible name.
  * @param props.selected Current selection state.
  * @param props.checked Checkbox state, when the action toggles an independent option.
+ * @param props.expanded Whether the content controlled by the action is visible.
  * @param props.disabled Whether activation is unavailable.
  * @param props.children Action content.
  * @param props.style Layout overrides.
@@ -215,6 +222,7 @@ export function Tap({
    label,
    selected,
    checked,
+   expanded,
    disabled,
    children,
    style,
@@ -223,17 +231,21 @@ export function Tap({
    label?: string;
    selected?: boolean;
    checked?: boolean;
+   expanded?: boolean;
    disabled?: boolean;
    children?: ReactNode;
    style?: StyleProp<ViewStyle>;
 }) {
-   const webState = Platform.OS === 'web' ? { 'aria-pressed': checked ?? selected } : undefined;
+   const webState =
+      Platform.OS === 'web'
+         ? { 'aria-pressed': checked ?? selected, 'aria-expanded': expanded }
+         : undefined;
    return (
       <Pressable
          {...webState}
          accessibilityRole={Platform.OS === 'web' || checked === undefined ? 'button' : 'checkbox'}
          accessibilityLabel={label}
-         accessibilityState={{ selected, checked, disabled }}
+         accessibilityState={{ selected, checked, expanded, disabled }}
          disabled={disabled}
          onPress={onPress}
          style={({ pressed }) => [
@@ -308,6 +320,66 @@ export function Round({
             }
          />
       </Tap>
+   );
+}
+
+export type NoticeMessage = { text: string; error?: boolean };
+
+/**
+ * Displays brief, dismissible feedback without interrupting the current task.
+ * @param props Notice options.
+ * @param props.message Text and optional error state.
+ * @param props.onDismiss Clears the message when dismissed or timed out.
+ * @param props.floating Whether to place the notice at the bottom of the screen.
+ * @returns A temporary notification, or nothing when there is no message.
+ */
+export function Notice({
+   message,
+   onDismiss,
+   floating,
+}: {
+   message?: NoticeMessage;
+   onDismiss: () => void;
+   floating?: boolean;
+}) {
+   const c = useColors();
+   const safe = useSafeAreaInsets();
+   useEffect(() => {
+      if (!message) return;
+      const timeout = setTimeout(onDismiss, 5000);
+      return () => clearTimeout(timeout);
+   }, [message, onDismiss]);
+   if (!message) return null;
+
+   return (
+      <View
+         style={[
+            l.row,
+            l.choiceRow,
+            {
+               backgroundColor: c.surface,
+               borderColor: c.line,
+               borderWidth: StyleSheet.hairlineWidth,
+            },
+            floating && {
+               position: 'absolute',
+               left: l.pad.paddingHorizontal,
+               right: l.pad.paddingHorizontal,
+               bottom: safe.bottom + l.group.gap,
+            },
+         ]}
+      >
+         <T
+            kind="label"
+            accessibilityRole={message.error ? 'alert' : undefined}
+            accessibilityLiveRegion={message.error ? 'assertive' : 'polite'}
+            color={message.error ? c.danger : c.text}
+            style={l.fill}
+         >
+            {message.text}
+         </T>
+         <Round name="close" label="Cerrar aviso" appearance="plain" onPress={onDismiss} />
+      </View>
    );
 }
 
@@ -601,6 +673,7 @@ export function CategoryTags({
  * @param props.children Scrollable content.
  * @param props.background Optional decorative layer behind the scrolling content.
  * @param props.footer Fixed actions.
+ * @param props.notice Optional feedback displayed above the page.
  * @param props.bleed Whether content starts edge to edge.
  * @param props.endInput Whether the last control is the active text editor.
  * @param props.scrollToTop Whether to reset the scroll position when enabled.
@@ -614,6 +687,7 @@ export function Page({
    children,
    background,
    footer,
+   notice,
    bleed,
    endInput,
    scrollToTop,
@@ -625,6 +699,7 @@ export function Page({
    children: ReactNode;
    background?: ReactNode;
    footer?: ReactNode;
+   notice?: ReactNode;
    bleed?: boolean;
    endInput?: boolean;
    scrollToTop?: boolean;
@@ -693,6 +768,7 @@ export function Page({
                {footer}
             </View>
          )}
+         {notice}
       </KeyboardAvoidingView>
    );
 }

@@ -77,7 +77,15 @@ export function ProgressEditor({
       writing.current = true;
       setBusy(true);
       try {
-         const progress = removing ? undefined : { season, episode, rating, saved: Date.now() };
+         const progress = removing
+            ? undefined
+            : {
+                 season,
+                 episode,
+                 rating,
+                 saved: Date.now(),
+                 ratingLocalOnly: previous?.ratingLocalOnly,
+              };
          if (await s.update(movie, { progress, pending: false })) close();
       } finally {
          writing.current = false;

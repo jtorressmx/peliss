@@ -54,6 +54,7 @@ export function useRatingSync(
          let failed = false;
          for (const [id, entry] of Object.entries(library)) {
             if (cancelled) return;
+            if (entry.viewing?.ratingLocalOnly || entry.progress?.ratingLocalOnly) continue;
             const score = tmdbScore(entry.viewing?.rating ?? entry.progress?.rating ?? null);
             if (score === null || sent.current.get(id) === score) continue;
             sent.current.delete(id);
@@ -91,28 +92,34 @@ export function useRatingSync(
  * @param props.enabled Whether automatic uploads are selected.
  * @param props.busy Whether the preference is being saved.
  * @param props.change Receives the requested permission.
+ * @param props.label Optional scope-specific switch label.
+ * @param props.description Optional description of the scope and effect.
  * @returns The permission label and switch.
  */
 export function AutomaticRatings({
    enabled,
    busy,
    change,
+   label = 'Enviar calificaciones automáticamente',
+   description = 'Las calificaciones de tu biblioteca pueden reemplazar las de TMDB. Las calificaciones personales se quedan en Peliss.',
 }: {
    enabled: boolean;
    busy: boolean;
    change: (enabled: boolean) => void;
+   label?: string;
+   description?: string;
 }) {
    const c = useColors();
    return (
       <View style={l.row}>
          <View style={[l.fill, l.filmStatus]}>
-            <T kind="label">Enviar calificaciones automáticamente</T>
+            <T kind="label">{label}</T>
             <T kind="small" color={c.muted}>
-               Las calificaciones actuales y futuras de películas y series reemplazarán las de TMDB.
+               {description}
             </T>
          </View>
          <Switch
-            accessibilityLabel="Enviar calificaciones automáticamente"
+            accessibilityLabel={label}
             value={enabled}
             disabled={busy}
             trackColor={{ false: c.faint, true: c.accent }}
