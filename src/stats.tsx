@@ -8,12 +8,11 @@ import { durationLabel, type Film, type Library, libraryKey } from '@/src/model'
 import { useSession } from '@/src/session';
 import { ink, layout as l, shade, statsDuration, useColors } from '@/src/theme';
 import { complete } from '@/src/tmdb';
-import { Icon, type IconName, Round, T, Tap } from '@/src/ui';
+import { Icon, type IconName, Round, StatusIcon, T, Tap } from '@/src/ui';
 
 const months = Array.from({ length: 12 }, (_, index) =>
    new Date(2000, index, 1).toLocaleDateString('es-MX', { month: 'long' })
 );
-
 /**
  * Reveals profile data when the displayed value changes.
  * @param value Identity of the displayed data.
@@ -212,7 +211,7 @@ function WatchTime({ stats }: { stats: ReturnType<typeof summarize> }) {
  * Displays personal highlights and monthly movie activity.
  * @param props Profile data.
  * @param props.library Local movie and series records.
- * @returns The available profile widgets, or null when there is no activity to show.
+ * @returns The available profile widgets or an empty state.
  */
 export function ViewingStats({ library }: { library: Library }) {
    const c = useColors();
@@ -248,7 +247,21 @@ export function ViewingStats({ library }: { library: Library }) {
       };
    }, [connected, credential, library]);
    const stats = useMemo(() => summarize(library, seed, details), [library, seed, details]);
-   if (!stats.films && !stats.series && !stats.banners.length) return null;
+   if (!stats.films && !stats.series && !stats.banners.length) {
+      return (
+         <View style={[l.center, l.group, { paddingVertical: l.panel.padding }]}>
+            <StatusIcon name="calendar" />
+            <View style={[l.center, l.feedback]}>
+               <T kind="section" accessibilityRole="header" style={{ textAlign: 'center' }}>
+                  Aún no hay actividad
+               </T>
+               <T color={c.muted} style={{ textAlign: 'center' }}>
+                  Registra una película vista o el avance de una serie.
+               </T>
+            </View>
+         </View>
+      );
+   }
    return (
       <View style={l.group}>
          {(stats.films > 0 || stats.series > 0) && (

@@ -27,7 +27,7 @@ const colors = {
    danger: '#b02436',
    dangerSurface: '#b02436',
    soft: '#e8edff',
-   bg: '#f5f5f2',
+   bg: '#f5f5f5',
    surface: ink.white,
    text: '#171a20',
    muted: '#5f6470',

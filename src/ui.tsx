@@ -46,6 +46,7 @@ const icons: Record<IconName, number> = {
    searchOn: require('@/assets/icons/Search102.svg'),
    profile: require('@/assets/icons/UserRound.svg'),
    profileOn: require('@/assets/icons/UserRoundOn.svg'),
+   settings: require('@/assets/icons/Settings.svg'),
    film: require('@/assets/icons/Clapperboard.svg'),
    genre: require('@/assets/icons/Drama.svg'),
    series: require('@/assets/icons/TvMinimalPlay.svg'),
@@ -87,6 +88,7 @@ export type IconName =
    | 'searchOn'
    | 'profile'
    | 'profileOn'
+   | 'settings'
    | 'film'
    | 'genre'
    | 'series'
@@ -594,8 +596,10 @@ export function CategoryTags({
  * Arranges a screen and its persistent actions.
  * @param props Screen settings.
  * @param props.title Page heading.
+ * @param props.headerAction Optional action alongside the heading.
  * @param props.back Optional return action.
  * @param props.children Scrollable content.
+ * @param props.background Optional decorative layer behind the scrolling content.
  * @param props.footer Fixed actions.
  * @param props.bleed Whether content starts edge to edge.
  * @param props.endInput Whether the last control is the active text editor.
@@ -605,8 +609,10 @@ export function CategoryTags({
  */
 export function Page({
    title,
+   headerAction,
    back,
    children,
+   background,
    footer,
    bleed,
    endInput,
@@ -614,8 +620,10 @@ export function Page({
    contentStyle,
 }: {
    title?: string;
+   headerAction?: ReactNode;
    back?: () => void;
    children: ReactNode;
+   background?: ReactNode;
    footer?: ReactNode;
    bleed?: boolean;
    endInput?: boolean;
@@ -630,6 +638,16 @@ export function Page({
    }, [scrollToTop]);
    return (
       <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
+         {background && (
+            <View
+               pointerEvents="none"
+               aria-hidden
+               importantForAccessibility="no-hide-descendants"
+               style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+            >
+               {background}
+            </View>
+         )}
          <ScrollView
             ref={scroll}
             onLayout={() => {
@@ -649,13 +667,12 @@ export function Page({
          >
             {back && <Round name="back" onPress={back} label="Volver" />}
             {title && (
-               <T
-                  kind="page"
-                  accessibilityRole="header"
-                  style={{ marginTop: back ? 20 : 0, marginBottom: back ? 6 : 22 }}
-               >
-                  {title}
-               </T>
+               <View style={[l.row, { marginTop: back ? 20 : 0, marginBottom: back ? 6 : 22 }]}>
+                  <T kind="page" accessibilityRole="header" style={l.fill}>
+                     {title}
+                  </T>
+                  {headerAction && <View>{headerAction}</View>}
+               </View>
             )}
             {children}
          </ScrollView>

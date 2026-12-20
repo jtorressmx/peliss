@@ -33,7 +33,7 @@ import { type Library, libraryKey } from '@/src/model';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
-import { Connection, Drive, LinkAccount, Profile } from '@/src/settings';
+import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
 import { load, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
 import { ink, layout as l, previewWidth, selectionDuration, useColors } from '@/src/theme';
 import { useRatingSync } from '@/src/tmdb-rating';
@@ -123,6 +123,8 @@ function Navigation({ tab }: { tab: Tab }) {
  */
 function screen(route: Route) {
    switch (route.name) {
+      case 'Ajustes':
+         return <Settings />;
       case 'Ficha':
          return (
             <Detail movie={route.movie} random={route.random} editProgress={route.editProgress} />

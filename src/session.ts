@@ -7,7 +7,7 @@ export type List = (typeof lists)[number];
 export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
-   | { name: 'TMDB' | 'Vincular' | 'Drive' | 'Copias' }
+   | { name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' }
    | { name: 'Ficha'; movie: Film; random?: boolean; editProgress?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
