@@ -4,6 +4,7 @@
    "private": true,
    "main": "index.ts",
    "scripts": {
+      "dev": "expo start --go --lan --port 8054",
       "start": "expo start",
       "web": "expo start --web --localhost",
       "android": "expo run:android",
