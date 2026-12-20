@@ -60,10 +60,26 @@ const tabs: Record<Tab, [IconName, IconName]> = {
 };
 const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
 const tabNames: Tab[] = ['Portada', 'Explorar', ...localTabs];
+const previewTabKey = 'peliss.preview.tab';
 const previewFonts =
    Platform.OS === 'web' || isRunningInExpoGo()
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
       : {};
+
+/**
+ * Resolves the initial tab for the browser preview. Takes no inputs.
+ * @returns The saved tab or the default tab if storage is unavailable or invalid.
+ */
+function initialTab(): Tab {
+   if (!androidPreviewEnabled || typeof window === 'undefined') return 'Portada';
+
+   try {
+      const saved = window.sessionStorage.getItem(previewTabKey);
+      return tabNames.find((tab) => tab === saved) ?? 'Portada';
+   } catch {
+      return 'Portada';
+   }
+}
 
 /**
  * Renders the bottom navigation bar.
@@ -196,7 +212,7 @@ function Journal({
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
    const [list, selectList] = useState<List>('Todo');
-   const [tab, setTab] = useState<Tab>('Portada');
+   const [tab, setTab] = useState(initialTab);
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
    const safe = useSafeAreaInsets();
@@ -320,6 +336,22 @@ function Journal({
          }
       });
    }
+   /**
+    * Opens a top-level tab and remembers it for browser preview reloads.
+    * @param next Requested tab.
+    * @returns Nothing.
+    */
+   function selectTab(next: Tab) {
+      setTab(next);
+      setStack([]);
+      if (androidPreviewEnabled && typeof window !== 'undefined') {
+         try {
+            window.sessionStorage.setItem(previewTabKey, next);
+         } catch {
+            return;
+         }
+      }
+   }
    const session: Session = {
       appearance,
       setAppearance,
@@ -344,10 +376,7 @@ function Journal({
       setTmdbSync,
       connected,
       motionEnabled,
-      selectTab: (next) => {
-         setTab(next);
-         setStack([]);
-      },
+      selectTab,
       open: (next) => setStack((items) => [...items, next]),
       back: () => setStack((items) => items.slice(0, -1)),
       registerBackGuard,
