@@ -1,9 +1,12 @@
 node_modules/
 .expo/
 android/
+dist/
 *.apk
 *.keystore
 *.jks
+*.p12
 .env
+.env.*
 *.log
 *.tsbuildinfo

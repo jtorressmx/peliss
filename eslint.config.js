@@ -1,7 +1,7 @@
 const expo = require('eslint-config-expo/flat');
 
 module.exports = [
-   { ignores: ['android/**', '.expo/**'] },
+   { ignores: ['android/**', '.expo/**', 'dist/**'] },
    ...expo,
    { rules: { 'no-console': 'error', 'no-debugger': 'error', 'no-empty': 'error' } },
    {

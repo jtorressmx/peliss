@@ -1,4 +1,4 @@
 android/
 .expo/
+dist/
 package-lock.json
-assets/
