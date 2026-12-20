@@ -8,6 +8,7 @@ export const ink = {
    warm: '#f5f2ec',
    gold: '#ffd079',
    scrim: 'rgba(17,19,23,0.55)',
+   posterScrim: 'rgba(17,19,23,0.84)',
    cobalt: '#244ad6',
    ice: '#d8e6ff',
    glass: '#ffffff26',
@@ -17,6 +18,7 @@ export const ink = {
 export const previewWidth = 430;
 export const previewHeight = 860;
 export const selectionDuration = 180;
+export const posterIconSize = 16;
 export const statsDuration = 450;
 export const statStartScale = 0.74;
 export const statsBreakpoints = { months: 360, metrics: 390 };
@@ -86,6 +88,7 @@ export function useColors() {
 }
 
 const heavy = 'Manrope_800ExtraBold';
+const collectionGap = 10;
 export const type = StyleSheet.create({
    display: { fontFamily: heavy, fontSize: 44, lineHeight: 49, letterSpacing: -2.2 },
    page: { fontFamily: heavy, fontSize: 36, lineHeight: 42, letterSpacing: -1.8 },
@@ -147,6 +150,23 @@ export const layout = StyleSheet.create({
       minHeight: 52,
       includeFontPadding: false,
    },
+   compactField: {
+      minWidth: 0,
+      minHeight: 46,
+      paddingVertical: 8,
+      outlineStyle: 'solid',
+      outlineWidth: 0,
+   },
+   searchFrame: { borderWidth: 1 },
+   fieldAction: { minHeight: 44, justifyContent: 'center' },
+   libraryTools: { gap: 12, paddingTop: 4, paddingBottom: 12 },
+   libraryResults: { paddingBottom: 24 },
+   librarySeparator: { height: collectionGap },
+   gridRow: { marginHorizontal: -collectionGap / 2 },
+   libraryFilters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+   filterLink: { marginLeft: 'auto', minHeight: 36, gap: 4 },
+   emptyLibrary: { minHeight: 180, gap: 12, paddingHorizontal: 16 },
+   centerText: { textAlign: 'center' },
    circle: {
       width: 44,
       height: 44,
@@ -161,6 +181,21 @@ export const layout = StyleSheet.create({
    widgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
    posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
    movieCard: { padding: 12, borderRadius: 20, gap: 8 },
+   catalogSpacing: { gap: 14 },
+   cardPoster: { width: 86, height: 129 },
+   libraryCard: { padding: 10, borderRadius: 16, gap: 4 },
+   libraryPoster: { width: 46, height: 69, borderRadius: 9 },
+   libraryCardPoster: { width: 68, height: 102, borderRadius: 10 },
+   posterMarks: { position: 'absolute', top: 6, left: 6, right: 6, gap: 4, flexWrap: 'wrap' },
+   posterMark: {
+      backgroundColor: ink.posterScrim,
+      borderRadius: 8,
+      minHeight: 24,
+      paddingHorizontal: 5,
+      gap: 4,
+   },
+   favoriteMark: { marginLeft: 'auto' },
+   scoreLabel: { gap: 4 },
    widget: {
       flexGrow: 1,
       flexBasis: '45%',

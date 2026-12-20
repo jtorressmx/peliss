@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { personalRating } from '@/src/activity';
 import { androidPreviewEnabled } from '@/src/android-preview';
 import {
    durationLabel,
@@ -17,7 +18,15 @@ import {
 import { ProgressEditor } from '@/src/series';
 import { useSession } from '@/src/session';
 import { Calendar } from '@/src/sheets';
-import { ink, layout as l, previewHeight, previewWidth, shade, useColors } from '@/src/theme';
+import {
+   ink,
+   layout as l,
+   posterIconSize,
+   previewHeight,
+   previewWidth,
+   shade,
+   useColors,
+} from '@/src/theme';
 import { complete, type TmdbProblem, tmdbProblem, tmdbScore } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
@@ -139,6 +148,7 @@ function Artwork({ sources, onReady }: { sources: string[]; onReady?: () => void
  * @param props.movie Featured movie.
  * @param props.width Poster width.
  * @param props.height Poster height.
+ * @param props.borderRadius Corner radius for a fixed-size poster.
  * @param props.hero Whether to use a full-bleed still.
  * @param props.tile Whether to fill a portrait grid cell.
  * @param props.onReady Reports when the artwork or fallback is ready for capture.
@@ -148,6 +158,7 @@ export function Poster({
    movie,
    width = 58,
    height = 82,
+   borderRadius = l.loadingPoster.borderRadius,
    hero = false,
    tile,
    onReady,
@@ -155,6 +166,7 @@ export function Poster({
    movie: Film;
    width?: number;
    height?: number;
+   borderRadius?: number;
    hero?: boolean;
    tile?: boolean;
    onReady?: () => void;
@@ -179,7 +191,7 @@ export function Poster({
       ? StyleSheet.absoluteFill
       : tile
         ? l.posterTile
-        : { width, height, borderRadius: 13 };
+        : { width, height, borderRadius };
    return (
       <View style={[style, { overflow: 'hidden', backgroundColor: c.subtle }]}>
          <Artwork key={sources.join('|')} sources={sources} onReady={onReady} />
@@ -217,61 +229,79 @@ function Badge({ value, tmdb, plain }: { value: number; tmdb?: boolean; plain?: 
    );
 }
 
+export type CollectionSection = 'Inicio' | 'Explorar' | 'Biblioteca';
+
 /**
- * Shows movie title and metadata.
+ * Shows a title with catalog details or library indicators.
  * @param props Row options.
  * @param props.movie Selected movie.
- * @param props.entry Optional library status to show in the catalog.
- * @param props.note Optional secondary label.
- * @param props.personal Personal rating.
- * @param props.popular Whether to show the catalog score.
+ * @param props.entry Saved journal record, when available.
+ * @param props.section Collection determining the metadata and density.
  * @returns A film summary.
  */
 export function FilmRow({
    movie,
    entry,
-   note,
-   personal,
-   popular,
+   section,
 }: {
    movie: Film;
-   entry?: Pick<Entry, 'pending' | 'viewing' | 'progress'>;
-   note?: string;
-   personal?: number;
-   popular?: boolean;
+   entry?: Entry;
+   section: CollectionSection;
 }) {
    const c = useColors();
    const { display } = useSession();
    const grid = display.mode === 'Cuadrícula';
    const card = display.mode === 'Fichas';
+   const library = section === 'Biblioteca';
    const viewed = Boolean(entry?.viewing || entry?.progress);
+   const score = library && entry ? personalRating(entry) : undefined;
+   const size = library
+      ? card
+         ? l.libraryCardPoster
+         : l.libraryPoster
+      : card
+        ? l.cardPoster
+        : l.loadingPoster;
    return (
-      <View style={grid ? l.filmStatus : [l.row, { gap: 14 }]}>
-         <Poster movie={movie} tile={grid} width={card ? 86 : 58} height={card ? 129 : 82} />
+      <View style={grid ? l.filmStatus : [l.row, !library && l.catalogSpacing]}>
+         <View>
+            <Poster movie={movie} tile={grid} {...size} />
+            {library && (entry?.favorite || (grid && score !== undefined)) && (
+               <View style={[l.row, l.posterMarks]}>
+                  {grid && score !== undefined && <RatingValue score={score} appearance="poster" />}
+                  {entry?.favorite && (
+                     <View
+                        style={[l.center, l.posterMark, l.favoriteMark]}
+                        accessible
+                        accessibilityLabel="Favorita"
+                     >
+                        <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+                     </View>
+                  )}
+               </View>
+            )}
+         </View>
          <View style={[!grid && l.fill, l.filmStatus]}>
             <T kind={grid ? 'label' : 'item'} numberOfLines={2}>
                {movie.title}
             </T>
-            <T kind="small" color={c.muted}>
-               {[
-                  movie.media === 'tv' && movie.genre !== 'Serie' && 'Serie',
-                  !note && movie.year,
-                  movie.genre,
-               ]
-                  .filter(Boolean)
-                  .join(' · ')}
-            </T>
-            {note && (
+            {!library && (
                <T kind="small" color={c.muted}>
-                  {note}
+                  {[
+                     movie.media === 'tv' && movie.genre !== 'Serie' && 'Serie',
+                     movie.year,
+                     movie.genre,
+                  ]
+                     .filter(Boolean)
+                     .join(' · ')}
                </T>
             )}
-            {card && !!movie.synopsis && (
+            {!library && card && !!movie.synopsis && (
                <T kind="small" color={c.muted} numberOfLines={3}>
                   {movie.synopsis}
                </T>
             )}
-            {(viewed || entry?.pending) && (
+            {!library && (viewed || entry?.pending) && (
                <View style={[l.row, l.filmStatus]}>
                   <Icon name={viewed ? 'check' : 'bookmark'} color={c.muted} />
                   <T kind="small" style={l.fill}>
@@ -284,9 +314,9 @@ export function FilmRow({
                </View>
             )}
          </View>
-         {personal !== undefined ? (
-            <RatingValue score={personal} />
-         ) : popular && movie.score > 0 ? (
+         {!grid && score !== undefined ? (
+            <RatingValue score={score} appearance="compact" />
+         ) : section === 'Explorar' && movie.score > 0 ? (
             <Badge value={movie.score} plain />
          ) : null}
       </View>

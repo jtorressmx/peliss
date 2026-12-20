@@ -1,5 +1,5 @@
 import { Image, type ImageRef } from 'expo-image';
-import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
    Keyboard,
    KeyboardAvoidingView,
@@ -280,11 +280,34 @@ export function Watermark({
  * Displays an existing score on the ten-point scale.
  * @param props Score options.
  * @param props.score The score out of ten.
+ * @param props.appearance Optional star label for a row or poster.
  * @returns A compact rating label.
  */
-export function RatingValue({ score }: { score: number }) {
+export function RatingValue({
+   score,
+   appearance,
+}: {
+   score: number;
+   appearance?: 'compact' | 'poster';
+}) {
    const c = useColors();
    const value = score.toLocaleString('es-MX', { maximumFractionDigits: 1 });
+   if (appearance) {
+      const poster = appearance === 'poster';
+      const color = poster ? ink.white : c.accent;
+      return (
+         <View style={[l.row, l.scoreLabel, poster && l.posterMark]}>
+            <Icon name="personal" color={color} />
+            <T
+               kind={poster ? 'small' : 'label'}
+               color={color}
+               accessibilityLabel={`Tu calificación, ${value} de 10`}
+            >
+               {value}
+            </T>
+         </View>
+      );
+   }
    return (
       <T kind="label" color={c.accent} accessibilityLabel={`${value} de 10`} numberOfLines={1}>
          {value} / 10
@@ -508,6 +531,8 @@ export function Notice({
  * @param props.onChange Receives the updated search text.
  * @param props.onSubmit Optional action when the search key is pressed.
  * @param props.onClear Optional action that clears the current search.
+ * @param props.onRecent Opens recent searches when the field is empty.
+ * @param props.compact Whether to reduce vertical space.
  * @returns A controlled search field.
  */
 export function SearchField({
@@ -517,6 +542,8 @@ export function SearchField({
    onClear,
    onChange,
    onSubmit,
+   onRecent,
+   compact,
 }: {
    label: string;
    placeholder: string;
@@ -524,12 +551,16 @@ export function SearchField({
    onClear?: () => void;
    onChange: (value: string) => void;
    onSubmit?: () => void;
+   onRecent?: () => void;
+   compact?: boolean;
 }) {
    const c = useColors();
+   const [focused, setFocused] = useState(false);
    return (
       <View
          style={[
             l.row,
+            compact && [l.searchFrame, { borderColor: focused ? c.accent : c.surface }],
             {
                backgroundColor: c.surface,
                paddingHorizontal: l.field.paddingHorizontal,
@@ -545,9 +576,24 @@ export function SearchField({
             placeholder={placeholder}
             accessibilityLabel={label}
             returnKeyType="search"
+            autoCorrect={compact ? false : undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             placeholderTextColor={c.muted}
-            style={[l.field, l.fill, { color: c.text, paddingHorizontal: 0 }]}
+            style={[
+               l.field,
+               compact && l.compactField,
+               l.fill,
+               { color: c.text, paddingHorizontal: 0 },
+            ]}
          />
+         {!value && onRecent && (
+            <Tap label="Búsquedas recientes" onPress={onRecent} style={l.fieldAction}>
+               <T kind="small" color={c.accent}>
+                  Recientes
+               </T>
+            </Tap>
+         )}
          {value.length > 0 && (
             <Tap
                label="Limpiar búsqueda"
@@ -657,6 +703,7 @@ export function StatusIcon({ name, prominent }: { name: IconName; prominent?: bo
  * @param props.onPress Selection action.
  * @param props.icon Optional leading symbol.
  * @param props.compact Whether to reduce horizontal padding.
+ * @param props.onSurface Whether to use contrast against a sheet surface.
  * @param props.label Optional accessible name.
  * @returns A rounded choice.
  */
@@ -666,6 +713,7 @@ export function Chip({
    onPress,
    icon,
    compact,
+   onSurface,
    label,
 }: {
    title: string;
@@ -673,6 +721,7 @@ export function Chip({
    onPress: () => void;
    icon?: IconName;
    compact?: boolean;
+   onSurface?: boolean;
    label?: string;
 }) {
    const c = useColors();
@@ -686,7 +735,7 @@ export function Chip({
             l.chip,
             compact && l.chipCompact,
             icon && [l.row, { gap: l.feedback.gap }],
-            { backgroundColor: active ? c.soft : c.surface },
+            { backgroundColor: active ? c.soft : onSurface ? c.bg : c.surface },
          ]}
       >
          {icon && <Icon name={icon} size={16} color={color} />}
@@ -703,16 +752,19 @@ export function Chip({
  * @param props.options Available labels.
  * @param props.value Selected label.
  * @param props.onChange Receives the new label.
+ * @param props.prominent Whether to emphasize the active selection with solid color.
  * @returns A segmented control.
  */
 export function Segments<S extends string>({
    options,
    value,
    onChange,
+   prominent,
 }: {
    options: readonly S[];
    value: S;
    onChange: (value: S) => void;
+   prominent?: boolean;
 }) {
    const c = useColors();
    return (
@@ -728,11 +780,15 @@ export function Segments<S extends string>({
                   {
                      minHeight: 36,
                      borderRadius: 13,
-                     backgroundColor: item === value ? c.surface : undefined,
+                     backgroundColor:
+                        item === value ? (prominent ? c.primary : c.surface) : undefined,
                   },
                ]}
             >
-               <T kind="small" color={item === value ? c.accent : c.muted}>
+               <T
+                  kind="small"
+                  color={item === value ? (prominent ? ink.white : c.accent) : c.muted}
+               >
                   {item}
                </T>
             </Tap>
@@ -747,16 +803,19 @@ export function Segments<S extends string>({
  * @param props.names Labels to display.
  * @param props.onRemove Receives the selected label and its position.
  * @param props.removeLabel Prefix for the accessible removal action.
+ * @param props.compact Whether removable tags should match adjacent filter chips.
  * @returns A wrapping group of category tags.
  */
 export function CategoryTags({
    names,
    onRemove,
    removeLabel = 'Quitar categoría',
+   compact,
 }: {
    names: string[];
    onRemove?: (name: string, index: number) => void;
    removeLabel?: string;
+   compact?: boolean;
 }) {
    const c = useColors();
    if (!names.length) return null;
@@ -768,7 +827,12 @@ export function CategoryTags({
                <Tap
                   key={`${index}-${name}`}
                   label={`${removeLabel} ${name}`}
-                  style={[...style, l.row, { minHeight: l.circle.height, gap: l.feedback.gap }]}
+                  style={[
+                     ...style,
+                     l.row,
+                     { gap: l.feedback.gap },
+                     !compact && { minHeight: l.circle.height },
+                  ]}
                   onPress={() => onRemove(name, index)}
                >
                   <T kind="small" color={c.accent} style={{ flexShrink: 1 }}>
@@ -794,13 +858,13 @@ export function CategoryTags({
  * @param props.title Page heading.
  * @param props.headerAction Optional action alongside the heading.
  * @param props.back Optional return action.
- * @param props.children Scrollable content.
+ * @param props.children Content, pinned above the list when provided.
  * @param props.background Optional decorative layer behind the scrolling content.
  * @param props.footer Fixed actions.
  * @param props.notice Optional feedback displayed above the page.
  * @param props.bleed Whether content starts edge to edge.
  * @param props.endInput Whether the last control is the active text editor.
- * @param props.scrollToTop Whether to reset the scroll position when enabled.
+ * @param props.list Optional self-scrolling list beneath the fixed content.
  * @param props.contentStyle Additional layout for scrollable content.
  * @returns The page layout.
  */
@@ -814,7 +878,7 @@ export function Page({
    notice,
    bleed,
    endInput,
-   scrollToTop,
+   list,
    contentStyle,
 }: {
    title?: string;
@@ -826,15 +890,39 @@ export function Page({
    notice?: ReactNode;
    bleed?: boolean;
    endInput?: boolean;
-   scrollToTop?: boolean;
+   list?: ReactNode;
    contentStyle?: StyleProp<ViewStyle>;
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-   useLayoutEffect(() => {
-      if (scrollToTop) scroll.current?.scrollTo({ y: 0, animated: false });
-   }, [scrollToTop]);
+   const inset = [
+      !bleed && l.pad,
+      {
+         paddingTop: bleed ? 0 : safe.top + (back ? 18 : title ? 29 : 13),
+         paddingBottom: list ? l.feedback.gap : 24 + (bleed ? safe.bottom : 0),
+      },
+      contentStyle,
+   ];
+   const content = (
+      <>
+         {back && <Round name="back" onPress={back} label="Volver" />}
+         {title && (
+            <View
+               style={[
+                  l.row,
+                  { marginTop: back ? 20 : 0, marginBottom: back ? 6 : list ? l.group.gap : 22 },
+               ]}
+            >
+               <T kind={list ? 'sheet' : 'page'} accessibilityRole="header" style={l.fill}>
+                  {title}
+               </T>
+               {headerAction && <View>{headerAction}</View>}
+            </View>
+         )}
+         {children}
+      </>
+   );
    return (
       <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
          {background && (
@@ -847,34 +935,25 @@ export function Page({
                {background}
             </View>
          )}
-         <ScrollView
-            ref={scroll}
-            onLayout={() => {
-               if (endInput && Keyboard.isVisible())
-                  scroll.current?.scrollToEnd({ animated: false });
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={[
-               !bleed && l.pad,
-               {
-                  paddingTop: bleed ? 0 : safe.top + (back ? 18 : title ? 29 : 13),
-                  paddingBottom: 24 + (bleed ? safe.bottom : 0),
-               },
-               contentStyle,
-            ]}
-         >
-            {back && <Round name="back" onPress={back} label="Volver" />}
-            {title && (
-               <View style={[l.row, { marginTop: back ? 20 : 0, marginBottom: back ? 6 : 22 }]}>
-                  <T kind="page" accessibilityRole="header" style={l.fill}>
-                     {title}
-                  </T>
-                  {headerAction && <View>{headerAction}</View>}
-               </View>
-            )}
-            {children}
-         </ScrollView>
+         {list ? (
+            <>
+               <View style={inset}>{content}</View>
+               {list}
+            </>
+         ) : (
+            <ScrollView
+               ref={scroll}
+               onLayout={() => {
+                  if (endInput && Keyboard.isVisible())
+                     scroll.current?.scrollToEnd({ animated: false });
+               }}
+               keyboardShouldPersistTaps="handled"
+               showsVerticalScrollIndicator={false}
+               contentContainerStyle={inset}
+            >
+               {content}
+            </ScrollView>
+         )}
          {footer && (
             <View
                style={[

@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { FilmRow, Hero } from '@/src/films';
-import {
-   type Catalog,
-   catalogs,
-   type Film,
-   gridColumns,
-   libraryKey,
-   normalize,
-   progressLabel,
-   viewingLabel,
-} from '@/src/model';
+import { type CollectionSection, FilmRow, Hero } from '@/src/films';
+import { type Catalog, catalogs, type Film, gridColumns, libraryKey, normalize } from '@/src/model';
 import { recommendationsFor } from '@/src/recommendations';
-import { lists, useSession } from '@/src/session';
+import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
 import {
@@ -35,31 +26,25 @@ import {
    Round,
    SearchField,
    Segments,
-   StatusIcon,
    T,
    Tap,
 } from '@/src/ui';
 
-const recentSearchLimit = 5;
-
 /**
- * Displays a section's titles using the selected layout and metadata.
- * @param props Collection options.
- * @param props.section Section providing the titles and their actions.
- * @param props.movies Ordered titles.
- * @param props.history Whether to show watch dates and rating shortcuts.
- * @param props.onOpen Optional action before opening a title.
- * @returns The interactive collection.
+ * Displays one title and its available actions.
+ * @param props Collection item options.
+ * @param props.section Section providing the title and actions.
+ * @param props.movie Title to display.
+ * @param props.onOpen Optional action before opening the title.
+ * @returns An interactive title in the selected layout.
  */
-function Collection({
+export const CollectionItem = memo(function CollectionItem({
    section,
-   movies,
-   history = false,
+   movie,
    onOpen,
 }: {
-   section: 'Inicio' | 'Explorar' | 'Biblioteca';
-   movies: Film[];
-   history?: boolean;
+   section: CollectionSection;
+   movie: Film;
    onOpen?: () => void;
 }) {
    const s = useSession();
@@ -69,83 +54,75 @@ function Collection({
    const card = mode === 'Fichas';
    const library = section === 'Biblioteca';
    const homeList = section === 'Inicio' && mode === 'Lista';
-   const gap = grid ? l.row.gap : card ? l.panel.padding : l.group.gap;
+   const id = libraryKey(movie);
+   const entry = s.library[id];
+   const viewing = entry?.viewing;
+   const progress = entry?.progress;
    return (
       <View
          style={
-            grid ? [l.wrap, { marginHorizontal: -gap / 2, columnGap: 0, rowGap: gap }] : { gap }
+            grid
+               ? { width: `${100 / gridColumns}%`, paddingHorizontal: -l.gridRow.marginHorizontal }
+               : card
+                 ? [library ? l.libraryCard : l.movieCard, { backgroundColor: c.surface }]
+                 : l.row
          }
       >
-         {movies.map((movie) => {
-            const id = libraryKey(movie);
-            const entry = s.library[id];
-            const viewing = entry?.viewing;
-            const progress = entry?.progress;
-            const personal =
-               library && (history || s.list !== 'Por ver')
-                  ? (viewing?.rating ?? progress?.rating ?? undefined)
-                  : undefined;
-            const note =
-               library && progress
-                  ? progressLabel(progress, true)
-                  : history && viewing
-                    ? viewingLabel(viewing)
-                    : undefined;
-            return (
-               <View
-                  key={id}
-                  style={
-                     grid
-                        ? { width: `${100 / gridColumns}%`, paddingHorizontal: gap / 2 }
-                        : card
-                          ? [l.movieCard, { backgroundColor: c.surface }]
-                          : l.row
-                  }
-               >
-                  <Tap
-                     style={[
-                        !grid && !card && l.fill,
-                        homeList && [
-                           l.row,
-                           { paddingBottom: gap, borderBottomWidth: 1, borderColor: c.line },
-                        ],
-                     ]}
-                     onPress={() => {
-                        onOpen?.();
-                        s.open({ name: 'Ficha', movie });
-                     }}
-                  >
-                     <View style={homeList && l.fill}>
-                        <FilmRow
-                           movie={movie}
-                           entry={library ? undefined : entry}
-                           popular={section === 'Explorar'}
-                           personal={personal}
-                           note={note}
-                        />
-                     </View>
-                     {homeList && <Icon name="next" color={c.muted} />}
-                  </Tap>
-                  {history && (viewing?.rating === null || progress?.rating === null) && (
-                     <Tap
-                        style={[l.center, { minHeight: l.circle.height }]}
-                        label={`Calificar ${movie.title}`}
-                        onPress={() =>
-                           s.open(
-                              progress
-                                 ? { name: 'Ficha', movie, editProgress: true }
-                                 : { name: 'Diario', movie }
-                           )
-                        }
-                     >
-                        <T kind="label" color={c.accent}>
-                           Calificar
-                        </T>
-                     </Tap>
-                  )}
-               </View>
-            );
-         })}
+         <Tap
+            style={[
+               !grid && !card && l.fill,
+               homeList && [
+                  l.row,
+                  { paddingBottom: l.group.gap, borderBottomWidth: 1, borderColor: c.line },
+               ],
+            ]}
+            onPress={() => {
+               onOpen?.();
+               s.open({ name: 'Ficha', movie });
+            }}
+         >
+            <View style={homeList && l.fill}>
+               <FilmRow movie={movie} entry={entry} section={section} />
+            </View>
+            {homeList && <Icon name="next" color={c.muted} />}
+         </Tap>
+         {library && (viewing?.rating === null || progress?.rating === null) && (
+            <Tap
+               style={[l.center, { minHeight: grid ? l.chip.minHeight : l.circle.height }]}
+               label={`Calificar ${movie.title}`}
+               onPress={() =>
+                  s.open(
+                     progress
+                        ? { name: 'Ficha', movie, editProgress: true }
+                        : { name: 'Diario', movie }
+                  )
+               }
+            >
+               <T kind={grid ? 'small' : 'label'} color={c.accent}>
+                  Calificar
+               </T>
+            </Tap>
+         )}
+      </View>
+   );
+});
+
+/**
+ * Displays a short catalog collection in the selected layout.
+ * @param props Collection options.
+ * @param props.section Catalog providing the titles.
+ * @param props.movies Ordered titles.
+ * @returns A collection of interactive titles.
+ */
+function Collection({ section, movies }: { section: 'Inicio' | 'Explorar'; movies: Film[] }) {
+   const { display } = useSession();
+   const grid = display.mode === 'Cuadrícula';
+   const gap = display.mode === 'Fichas' ? l.panel.padding : l.group.gap;
+   return (
+      <View style={grid ? [l.wrap, l.gridRow, { columnGap: 0, rowGap: l.row.gap }] : { gap }}>
+         {movies.map((movie) => (
+            <CollectionItem key={libraryKey(movie)} movie={movie} section={section} />
+         ))}
       </View>
    );
 }
@@ -393,20 +370,6 @@ export function Explore() {
          );
       });
 
-   /**
-    * Toggles a genre in the pending selection.
-    * @param genre Genre to add or remove.
-    * @returns Nothing.
-    */
-   function toggleGenre(genre: string) {
-      setDraft((current) => {
-         if (!current) return current;
-         return current.includes(genre)
-            ? current.filter((item) => item !== genre)
-            : [...current, genre];
-      });
-   }
-
    return (
       <Page title="Explorar">
          <Segments
@@ -470,17 +433,7 @@ export function Explore() {
          {draft && (
             <Sheet title="Filtros" close={() => setDraft(null)}>
                <View style={{ gap: 12 }}>
-                  <T kind="item">Géneros</T>
-                  <View style={l.wrap}>
-                     {catalogGenres[catalog].map((genre) => (
-                        <Chip
-                           key={genre}
-                           title={genre}
-                           active={draft.includes(genre)}
-                           onPress={() => toggleGenre(genre)}
-                        />
-                     ))}
-                  </View>
+                  <GenreChoices genres={catalogGenres[catalog]} value={draft} onChange={setDraft} />
                   <Button
                      title={tv ? 'Ver series' : 'Ver películas'}
                      onPress={() => {
@@ -496,173 +449,46 @@ export function Explore() {
 }
 
 /**
- * Displays journal lists and searches saved titles across them.
- * @param props Library screen settings.
- * @param props.active Whether the library is visible.
- * @param props.recentSearches Saved search terms in recency order.
- * @param props.updateRecentSearches Applies a function to the current saved searches.
- * @returns The personal library.
+ * Selects multiple genres from a catalog or library.
+ * @param props Genre choices.
+ * @param props.genres Available labels.
+ * @param props.value Selected labels.
+ * @param props.compact Whether to group choices more tightly on a sheet.
+ * @param props.onChange Receives the updated selection.
+ * @returns A group of genre filters.
  */
-export function LibraryPage({
-   active,
-   recentSearches,
-   updateRecentSearches,
+export function GenreChoices({
+   genres,
+   value,
+   compact,
+   onChange,
 }: {
-   active: boolean;
-   recentSearches: readonly string[];
-   updateRecentSearches: (update: (current: readonly string[]) => string[]) => void;
+   genres: string[];
+   value: string[];
+   compact?: boolean;
+   onChange: (selection: string[]) => void;
 }) {
-   const s = useSession();
-   const c = useColors();
-   const seen = s.list === 'Vistas';
-   const [query, setQuery] = useState('');
-   const [filter, setFilter] = useState<Catalog | 'Todo'>('Todo');
-   const term = normalize(query);
-   const searching = term.length > 0;
-   const showHistory = searching || seen;
-   const searchLabel = 'Buscar en mi biblioteca';
-   const library = Object.values(s.library);
-   const hasSeries = library.some(
-      (entry) => entry.movie.media === 'tv' && (entry.progress || entry.favorite || entry.pending)
-   );
-   const entries = library
-      .filter(
-         ({ movie }) =>
-            searching ||
-            !hasSeries ||
-            filter === 'Todo' ||
-            (filter === 'Series') === (movie.media === 'tv')
-      )
-      .filter((entry) =>
-         searching
-            ? (entry.viewing || entry.progress || entry.pending || entry.favorite) &&
-              normalize(entry.movie.title).includes(term)
-            : seen
-              ? entry.viewing || entry.progress
-              : s.list === 'Por ver'
-                ? entry.pending
-                : entry.favorite
-      )
-      .sort((a, b) =>
-         !searching && seen
-            ? (b.viewing?.saved ?? b.progress?.saved ?? 0) -
-              (a.viewing?.saved ?? a.progress?.saved ?? 0)
-            : b.updated - a.updated
-      );
-
-   /**
-    * Records a nonempty search at the front of the history.
-    * @param search Search text to remember.
-    * @returns Nothing.
-    */
-   function rememberSearch(search: string) {
-      const key = normalize(search);
-      if (!key) return;
-      updateRecentSearches((current) =>
-         [search.trim(), ...current.filter((saved) => normalize(saved) !== key)].slice(
-            0,
-            recentSearchLimit
-         )
-      );
-   }
-
    return (
-      <Page title="Mi biblioteca" scrollToTop={active && searching}>
-         <View style={[l.feedback, { marginBottom: l.group.gap }]}>
-            <T kind="label">{searchLabel}</T>
-            <SearchField
-               label={searchLabel}
-               placeholder="Título de película o serie"
-               value={query}
-               onChange={setQuery}
-               onSubmit={() => rememberSearch(query)}
-               onClear={() => {
-                  rememberSearch(query);
-                  setQuery('');
-               }}
-            />
-            {!query && recentSearches.length > 0 && (
-               <View>
-                  <T kind="label">Búsquedas recientes</T>
-                  {recentSearches.map((search) => (
-                     <View key={search} style={l.row}>
-                        <Tap
-                           label={`Buscar ${search}`}
-                           style={[l.fill, { paddingVertical: l.field.paddingVertical }]}
-                           onPress={() => {
-                              setQuery(search);
-                              rememberSearch(search);
-                           }}
-                        >
-                           <T numberOfLines={1}>{search}</T>
-                        </Tap>
-                        <Round
-                           name="close"
-                           appearance="plain"
-                           label={`Eliminar búsqueda ${search}`}
-                           onPress={() =>
-                              updateRecentSearches((current) =>
-                                 current.filter((saved) => saved !== search)
-                              )
-                           }
-                        />
-                     </View>
-                  ))}
-               </View>
-            )}
+      <View style={l.feedback}>
+         <T kind="item">Géneros</T>
+         <View style={l.wrap}>
+            {genres.map((genre) => (
+               <Chip
+                  key={genre}
+                  title={genre}
+                  active={value.includes(genre)}
+                  compact={compact}
+                  onSurface={compact}
+                  onPress={() =>
+                     onChange(
+                        value.includes(genre)
+                           ? value.filter((item) => item !== genre)
+                           : [...value, genre]
+                     )
+                  }
+               />
+            ))}
          </View>
-         {!searching && <Segments options={lists} value={s.list} onChange={s.selectList} />}
-         {!searching && hasSeries && (
-            <View style={[l.wrap, { marginTop: l.group.gap }]}>
-               {(['Todo', ...catalogs] as const).map((item) => (
-                  <Chip
-                     key={item}
-                     title={item}
-                     active={filter === item}
-                     onPress={() => setFilter(item)}
-                     compact
-                  />
-               ))}
-            </View>
-         )}
-         <T kind="section" style={{ marginTop: 24, marginBottom: 18 }}>
-            {searching
-               ? 'Resultados'
-               : seen
-                 ? hasSeries
-                    ? 'Historial'
-                    : 'Películas vistas'
-                 : s.list === 'Por ver'
-                   ? 'Pendientes'
-                   : 'Tus favoritas'}
-         </T>
-         <View style={{ gap: 20 }}>
-            <Collection
-               section="Biblioteca"
-               movies={entries.map(({ movie }) => movie)}
-               history={showHistory}
-               onOpen={searching ? () => rememberSearch(query) : undefined}
-            />
-            {!entries.length &&
-               (searching ? (
-                  <T color={c.muted} accessibilityLiveRegion="polite">
-                     No hay títulos guardados que coincidan con la búsqueda.
-                  </T>
-               ) : (
-                  <View style={[l.center, { minHeight: 220, gap: 14 }]}>
-                     <StatusIcon
-                        name={seen ? 'check' : s.list === 'Por ver' ? 'bookmark' : 'heart'}
-                     />
-                     <T color={c.muted} style={{ textAlign: 'center' }}>
-                        {seen
-                           ? 'Todavía no hay registros aquí.'
-                           : s.list === 'Por ver'
-                             ? 'No hay títulos pendientes.'
-                             : 'Aún no has elegido favoritas.'}
-                     </T>
-                  </View>
-               ))}
-         </View>
-      </Page>
+      </View>
    );
 }

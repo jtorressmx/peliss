@@ -42,7 +42,7 @@ function episodeCount(movie: Film, progress: Progress) {
  * @param entry Local movie or series.
  * @returns The saved rating or undefined.
  */
-function personalRating(entry: Entry) {
+export function personalRating(entry: Entry) {
    return entry.viewing?.rating ?? entry.progress?.rating ?? undefined;
 }
 

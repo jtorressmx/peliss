@@ -4,7 +4,7 @@ import type { ProfileHighlights } from '@/src/activity';
 import type { Display, Entry, Film, Library } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
-export const lists = ['Vistas', 'Por ver', 'Favoritas'] as const;
+export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas'] as const;
 export type List = (typeof lists)[number];
 export type Tab = 'Portada' | 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';

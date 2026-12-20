@@ -27,9 +27,10 @@ import {
 
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
-import { Explore, Home, LibraryPage } from '@/src/browse';
+import { Explore, Home } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Detail } from '@/src/films';
+import { LibraryPage } from '@/src/library-page';
 import { type Library, libraryKey } from '@/src/model';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
@@ -184,7 +185,7 @@ function Journal({
    const [credential, setCredential] = useState(initial.key);
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
-   const [list, selectList] = useState<List>('Vistas');
+   const [list, selectList] = useState<List>('Todo');
    const [tab, setTab] = useState<Tab>('Portada');
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
@@ -392,7 +393,6 @@ function Journal({
                            <Explore />
                         ) : tab === 'Biblioteca' ? (
                            <LibraryPage
-                              active={!route}
                               recentSearches={recentSearches}
                               updateRecentSearches={updateRecentSearches}
                            />
