@@ -72,7 +72,6 @@ export const layout = StyleSheet.create({
    loadingLine: { height: 10, borderRadius: 5 },
    between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
    center: { alignItems: 'center', justifyContent: 'center' },
-   connectionMark: { width: 36, height: 36 },
    statusIcon: {
       width: 64,
       height: 64,

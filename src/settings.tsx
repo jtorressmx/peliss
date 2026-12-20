@@ -1,6 +1,16 @@
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Switch, TextInput, View } from 'react-native';
+import {
+   ActivityIndicator,
+   Linking,
+   Platform,
+   StyleSheet,
+   Switch,
+   TextInput,
+   View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
 import {
@@ -16,7 +26,7 @@ import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ViewingStats } from '@/src/stats';
 import { saveAutoRatings, saveDisplay, saveTmdbSync } from '@/src/storage';
-import { layout as l, useColors } from '@/src/theme';
+import { ink, layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
@@ -24,6 +34,131 @@ import { Button, Icon, type IconName, Page, Segments, StatusIcon, T, Tap } from 
 
 const apiKeyLength = 32;
 const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
+const cinemaStyles = StyleSheet.create({
+   artwork: { marginHorizontal: -l.pad.paddingHorizontal, overflow: 'hidden' },
+   upper: { height: 172 },
+   lower: { height: 74 },
+   tile: {
+      ...l.center,
+      position: 'absolute',
+      borderWidth: 1,
+      borderColor: ink.white,
+      boxShadow: `0 4px 12px ${ink.navy}18`,
+   },
+   rings: {
+      position: 'absolute',
+      width: 242,
+      height: 242,
+   },
+   upperRings: { top: -75, right: -99 },
+   lowerRings: { top: 9, left: -108 },
+   ring: { position: 'absolute', borderWidth: 1, borderColor: `${ink.cobalt}21` },
+   filmstrip: {
+      position: 'absolute',
+      left: -20,
+      right: -20,
+      top: 86,
+      height: 48,
+      justifyContent: 'space-between',
+      padding: 5,
+      backgroundColor: `${ink.cobalt}07`,
+      borderColor: `${ink.cobalt}12`,
+      borderWidth: StyleSheet.hairlineWidth,
+      transform: [{ rotate: '-15deg' }],
+   },
+   perforations: { flexDirection: 'row', justifyContent: 'space-around' },
+   perforation: { width: 8, height: 5, borderRadius: 2, backgroundColor: `${ink.cobalt}2b` },
+   symbol: { opacity: 0.7 },
+});
+const cinemaTiles = {
+   upper: [
+      { name: 'genre', left: '18%', top: 89, size: 49, tilt: '-15deg' },
+      { name: 'film', left: '41%', top: 43, size: 74, tilt: '-9deg' },
+      { name: 'series', left: '67%', top: 47, size: 58, tilt: '11deg' },
+      { name: 'score', left: '23%', top: 23, size: 34, tilt: '12deg' },
+      { name: 'timer', left: '7%', top: 43, size: 31, tilt: '-9deg' },
+      { name: 'calendar', left: '88%', top: 20, size: 32, tilt: '14deg' },
+      { name: 'heart', left: '86%', top: 105, size: 39, tilt: '12deg' },
+   ],
+   lower: [
+      { name: 'shuffle', left: '12%', top: 20, size: 34, tilt: '-13deg' },
+      { name: 'score', left: '25%', top: 35, size: 25, tilt: '11deg' },
+      { name: 'bookmark', left: '88%', top: 10, size: 43, tilt: '16deg' },
+   ],
+} as const;
+const filmPerforations = Array.from({ length: 16 }, (_, index) => index);
+
+/**
+ * Displays a decorative group of cinema symbols.
+ * @param props Decoration options.
+ * @param props.placement The edge of the welcome content to decorate.
+ * @returns Frosted glass tiles and film motifs.
+ */
+function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
+   const c = useColors();
+   const upper = placement === 'upper';
+   return (
+      <View
+         pointerEvents="none"
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+         style={[cinemaStyles.artwork, cinemaStyles[placement]]}
+      >
+         <View
+            style={[
+               l.center,
+               cinemaStyles.rings,
+               upper ? cinemaStyles.upperRings : cinemaStyles.lowerRings,
+            ]}
+         >
+            {[116, 166, 218].map((diameter) => (
+               <View
+                  key={diameter}
+                  style={[
+                     cinemaStyles.ring,
+                     { width: diameter, height: diameter, borderRadius: diameter / 2 },
+                  ]}
+               />
+            ))}
+         </View>
+         {upper && (
+            <View style={cinemaStyles.filmstrip}>
+               {(['top', 'bottom'] as const).map((edge) => (
+                  <View key={edge} style={cinemaStyles.perforations}>
+                     {filmPerforations.map((index) => (
+                        <View key={index} style={cinemaStyles.perforation} />
+                     ))}
+                  </View>
+               ))}
+            </View>
+         )}
+         {cinemaTiles[placement].map(({ name, left, top, size, tilt }) => (
+            <LinearGradient
+               key={name}
+               colors={[`${ink.white}e6`, `${c.soft}aa`]}
+               start={{ x: 0, y: 0 }}
+               end={{ x: 1, y: 1 }}
+               style={[
+                  cinemaStyles.tile,
+                  {
+                     left,
+                     top,
+                     marginLeft: -size / 2,
+                     width: size,
+                     height: size,
+                     borderRadius: size / 3,
+                     transform: [{ rotate: tilt }],
+                  },
+               ]}
+            >
+               <View style={cinemaStyles.symbol}>
+                  <Icon name={name} color={c.accent} size={Math.round(size * 0.48)} />
+               </View>
+            </LinearGradient>
+         ))}
+      </View>
+   );
+}
 
 /**
  * Shows a setting or an account feature.
@@ -232,39 +367,103 @@ function DisplaySettings({ close }: { close: () => void }) {
 }
 
 /**
+ * Displays a step in the initial TMDB setup.
+ * @param props Setup page content.
+ * @param props.title The heading for the current step.
+ * @param props.description The purpose of the current step.
+ * @param props.children The form or actions for the current step.
+ * @returns The setup page with cinema motifs and TMDB attribution.
+ */
+function TmdbSetupPage({
+   title,
+   description,
+   children,
+}: {
+   title: string;
+   description: string;
+   children: ReactNode;
+}) {
+   const c = useColors();
+   const safe = useSafeAreaInsets();
+   return (
+      <Page contentStyle={{ flexGrow: 1, paddingBottom: safe.bottom + l.group.gap }}>
+         <View
+            style={{
+               flexGrow: 1,
+               justifyContent: 'center',
+               gap: l.pad.paddingHorizontal,
+               paddingVertical: l.pad.paddingHorizontal,
+            }}
+         >
+            <CinemaIcons placement="upper" />
+            <View style={l.feedback}>
+               <T kind="display" accessibilityRole="header">
+                  {title}
+               </T>
+               <T color={c.muted}>{description}</T>
+            </View>
+            <View style={l.feedback}>{children}</View>
+            <CinemaIcons placement="lower" />
+         </View>
+         <View
+            style={{
+               borderTopWidth: StyleSheet.hairlineWidth,
+               borderColor: c.line,
+               paddingTop: l.group.gap,
+            }}
+         >
+            <TmdbAttribution inline />
+         </View>
+      </Page>
+   );
+}
+
+/**
  * Offers optional TMDB account access after catalog setup. Takes no inputs.
  * @returns The account choice and the pending authorization, if any.
  */
 export function LinkAccount() {
    const { back } = useSession();
    const account = useTmdbRating();
-   const c = useColors();
    useEffect(() => {
       if (account.linked) back();
    }, [account.linked, back]);
    return (
-      <Page contentStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-         <View style={l.group}>
-            <T kind="page" accessibilityRole="header">
-               ¿Vincular tu cuenta de TMDB?
-            </T>
-            <T color={c.muted}>
-               Recibe recomendaciones según tus favoritas y sincroniza tus calificaciones con TMDB.
-            </T>
-            <View style={[l.panel, l.feedback, { backgroundColor: c.surface }]}>
-               <Button
-                  title={account.busy ? 'Un momento…' : 'Vincular mi cuenta'}
-                  disabled={account.busy}
-                  onPress={() => account.submit()}
-               />
-               <Button title="Omitir" variant="quiet" disabled={account.busy} onPress={back} />
-            </View>
-            <T kind="small" color={c.muted}>
-               Puedes vincular tu cuenta más tarde desde Perfil.
-            </T>
-         </View>
+      <TmdbSetupPage
+         title={'Vincula tu\ncuenta de TMDB'}
+         description="Sincroniza tus calificaciones y recibe recomendaciones según tus favoritas."
+      >
+         <Button
+            title={account.busy ? 'Un momento…' : 'Vincular mi cuenta'}
+            disabled={account.busy}
+            onPress={() => account.submit()}
+         />
+         <Button title="Ahora no" variant="quiet" disabled={account.busy} onPress={back} />
          <TmdbApproval rating={account} />
-      </Page>
+      </TmdbSetupPage>
+   );
+}
+
+/**
+ * Displays TMDB attribution.
+ * @param props Layout options.
+ * @param props.inline Whether the logo sits beside the disclaimer.
+ * @returns The TMDB logo and disclaimer.
+ */
+function TmdbAttribution({ inline = false }: { inline?: boolean }) {
+   const c = useColors();
+   return (
+      <View style={inline ? l.row : l.feedback}>
+         <Image
+            source={require('@/assets/tmdb.svg')}
+            accessibilityLabel="The Movie Database"
+            contentFit="contain"
+            style={{ width: 84, height: 12 }}
+         />
+         <T kind="small" color={c.muted} style={inline && l.fill}>
+            Peliss utiliza la API de TMDB. TMDB no avala ni certifica esta aplicación.
+         </T>
+      </View>
    );
 }
 
@@ -419,6 +618,7 @@ export function Connection() {
             accessibilityLabel="Clave o token de TMDB"
             placeholder={firstRun ? 'Pega tu clave o token' : 'Pega otra clave o token'}
             autoComplete="off"
+            importantForAutofill="no"
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="go"
@@ -431,7 +631,11 @@ export function Connection() {
             editable={!busy}
             onSubmitEditing={save}
             placeholderTextColor={c.muted}
-            style={[l.field, { color: c.text, backgroundColor: c.bg }]}
+            style={[
+               l.field,
+               { color: c.text, backgroundColor: firstRun ? c.surface : c.bg },
+               firstRun && { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+            ]}
          />
          {!!value && !complete && (
             <T kind="small" color={c.muted} accessibilityLiveRegion="polite">
@@ -456,50 +660,27 @@ export function Connection() {
 
    if (firstRun) {
       return (
-         <Page contentStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-            <View style={l.group}>
-               <View style={l.row}>
-                  <Image
-                     source={require('@/assets/mark.png')}
-                     style={l.connectionMark}
-                     contentFit="contain"
-                  />
-                  <T kind="section">Peliss</T>
-               </View>
-               <View style={l.feedback}>
-                  <T kind="page" accessibilityRole="header">
-                     Conecta TMDB
-                  </T>
-                  <T color={c.muted}>
-                     Usa tu clave o token de TMDB para buscar películas y series y llevar tu
-                     registro.
-                  </T>
-               </View>
-               <View style={[l.panel, l.group, { backgroundColor: c.surface }]}>
-                  {keyForm}
-                  <Button
-                     title={busy ? 'Comprobando…' : 'Continuar'}
-                     disabled={!canSave}
-                     onPress={save}
-                  />
-                  <Button
-                     variant="quiet"
-                     icon="arrow"
-                     title="Obtener una clave en TMDB"
-                     onPress={() =>
-                        Linking.openURL('https://www.themoviedb.org/settings/api').catch(() =>
-                           notify('No pudimos abrir TMDB. Inténtalo más tarde.')
-                        )
-                     }
-                  />
-               </View>
-               <Row
-                  name="library"
-                  label="Importar y exportar datos"
-                  action={() => s.open({ name: 'Copias' })}
-               />
-            </View>
-         </Page>
+         <TmdbSetupPage
+            title={'Bienvenido\na Peliss'}
+            description="Lleva un registro de tus películas y series."
+         >
+            {keyForm}
+            <Button
+               title={busy ? 'Comprobando…' : 'Conectar TMDB'}
+               disabled={!canSave}
+               onPress={save}
+            />
+            <Button
+               variant="quiet"
+               icon="arrow"
+               title="Obtener una clave"
+               onPress={() =>
+                  Linking.openURL('https://www.themoviedb.org/settings/api').catch(() =>
+                     notify('No pudimos abrir TMDB. Inténtalo más tarde.')
+                  )
+               }
+            />
+         </TmdbSetupPage>
       );
    }
 
@@ -604,18 +785,9 @@ export function Connection() {
                paddingTop: 18,
                borderTopWidth: 1,
                borderColor: c.line,
-               gap: 8,
             }}
          >
-            <Image
-               source={require('@/assets/tmdb.svg')}
-               accessibilityLabel="The Movie Database"
-               contentFit="contain"
-               style={{ width: 84, height: 12 }}
-            />
-            <T kind="small" color={c.muted}>
-               Peliss utiliza la API de TMDB. TMDB no avala ni certifica esta aplicación.
-            </T>
+            <TmdbAttribution />
          </View>
          {manage && (
             <Sheet
