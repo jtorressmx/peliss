@@ -21,6 +21,7 @@ import {
    sync,
 } from '@/src/drive';
 import { mergeLibraries } from '@/src/model';
+import { useTabContentStyle } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -319,9 +320,11 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
 export function Profile() {
    const s = useSession();
    const c = useColors();
+   const contentStyle = useTabContentStyle();
    return (
       <Page
          title="Perfil"
+         contentStyle={contentStyle}
          background={
             <>
                <View

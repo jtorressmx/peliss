@@ -6,7 +6,7 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { isRunningInExpoGo } from 'expo';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
    AccessibilityInfo,
    ActivityIndicator,
@@ -34,10 +34,11 @@ import { Favorites } from '@/src/favorites';
 import { Detail } from '@/src/films';
 import { LibraryPage } from '@/src/library-page';
 import { type Library, libraryKey } from '@/src/model';
+import { localTabs, Navigation, tabNames, useTabMotion } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
-import { Context, type List, type Route, type Session, type Tab, useSession } from '@/src/session';
+import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
 import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
 import { load, saveAppearance, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
 import {
@@ -50,15 +51,8 @@ import {
    useColors,
 } from '@/src/theme';
 import { useRatingSync } from '@/src/tmdb-rating';
-import { Button, Icon, type IconName, preloadIcons, T, Tap } from '@/src/ui';
+import { Button, Icon, preloadIcons, T } from '@/src/ui';
 
-const tabs: Record<Tab, [IconName, IconName]> = {
-   Explorar: ['search', 'searchOn'],
-   Biblioteca: ['library', 'libraryOn'],
-   Perfil: ['profile', 'profileOn'],
-};
-const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
-const tabNames: Tab[] = ['Explorar', ...localTabs];
 const previewTabKey = 'peliss.preview.tab';
 const previewFonts =
    Platform.OS === 'web' || isRunningInExpoGo()
@@ -78,70 +72,6 @@ function initialTab(): Tab {
    } catch {
       return 'Explorar';
    }
-}
-
-/**
- * Renders the bottom navigation bar.
- * @param props Navigation options.
- * @param props.tab Selected section.
- * @returns The tabs available for the current connection.
- */
-function Navigation({ tab }: { tab: Tab }) {
-   const s = useSession();
-   const c = useColors();
-   const safe = useSafeAreaInsets();
-   return (
-      <View
-         style={[
-            l.between,
-            {
-               backgroundColor: c.surface,
-               borderColor: c.line,
-               borderTopWidth: 1,
-               paddingTop: 6,
-               paddingHorizontal: 10,
-               paddingBottom: safe.bottom + 5,
-            },
-         ]}
-      >
-         {(s.connected ? tabNames : localTabs).map((item) => {
-            const active = item === tab;
-            const color = active ? c.accent : c.muted;
-            return (
-               <Tap
-                  key={item}
-                  style={[
-                     l.fill,
-                     l.center,
-                     { gap: 5, minHeight: 54, borderRadius: l.action.borderRadius },
-                  ]}
-                  selected={active}
-                  onPress={() => s.selectTab(item)}
-               >
-                  <View
-                     key={active ? 'active' : 'idle'}
-                     collapsable={false}
-                     style={[
-                        l.center,
-                        {
-                           height: 30,
-                           width: 54,
-                           borderRadius: 15,
-                           overflow: 'hidden',
-                           backgroundColor: active ? c.soft : 'transparent',
-                        },
-                     ]}
-                  >
-                     <Icon name={tabs[item][active ? 1 : 0]} color={color} />
-                  </View>
-                  <T kind="tab" color={color}>
-                     {item}
-                  </T>
-               </Tap>
-            );
-         })}
-      </View>
-   );
 }
 
 /**
@@ -247,8 +177,9 @@ function Journal({
          sub.remove();
       };
    }, []);
-   useEffect(() => {
-      if (!motionEnabled) {
+   const tabMotion = useTabMotion(route ? undefined : tab, motionEnabled);
+   useLayoutEffect(() => {
+      if (!motionEnabled || !route) {
          progress.setValue(1);
          return;
       }
@@ -261,14 +192,14 @@ function Journal({
       });
       transition.start();
       return () => transition.stop();
-   }, [tab, route, progress, credential, motionEnabled]);
+   }, [route, progress, motionEnabled]);
    const motion = {
       opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
       transform: [
          {
             translateY: progress.interpolate({
                inputRange: [0, 1],
-               outputRange: [route ? 12 : 5, 0],
+               outputRange: [12, 0],
             }),
          },
       ],
@@ -339,9 +270,9 @@ function Journal({
     * @param next Requested tab.
     * @returns Nothing.
     */
-   function selectTab(next: Tab) {
+   const selectTab = useCallback((next: Tab) => {
       setTab(next);
-      setStack([]);
+      setStack((items) => (items.length ? [] : items));
       if (androidPreviewEnabled && typeof window !== 'undefined') {
          try {
             window.sessionStorage.setItem(previewTabKey, next);
@@ -349,7 +280,7 @@ function Journal({
             return;
          }
       }
-   }
+   }, []);
    const session: Session = {
       appearance,
       setAppearance,
@@ -422,9 +353,7 @@ function Journal({
                   !route && <Connection />
                ) : (
                   <View style={[l.fill, route && { display: 'none' }]}>
-                     <Animated.View
-                        style={[l.fill, tab === 'Perfil' ? { opacity: motion.opacity } : motion]}
-                     >
+                     <Animated.View style={[l.fill, tabMotion]}>
                         {tab === 'Explorar' ? (
                            <Explore active={!route} />
                         ) : tab === 'Biblioteca' ? (
@@ -436,7 +365,12 @@ function Journal({
                            <Profile />
                         )}
                      </Animated.View>
-                     <Navigation tab={tab} />
+                     <Navigation
+                        tab={tab}
+                        connected={connected}
+                        motionEnabled={motionEnabled}
+                        selectTab={selectTab}
+                     />
                   </View>
                )}
                {route && (

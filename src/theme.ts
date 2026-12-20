@@ -18,6 +18,8 @@ export const ink = {
 export const previewWidth = 430;
 export const previewHeight = 860;
 export const selectionDuration = 180;
+export const tabMotion = { duration: 300, distance: 16, opacity: 0.6 };
+export const tabBar = { height: 68, gap: 16, tabWidth: 116, padding: 6, border: 1 };
 export const posterIconSize = 16;
 export const statsDuration = 450;
 export const spinDuration = 3200;
@@ -141,6 +143,28 @@ export const layout = StyleSheet.create({
    loadingSubtitle: { width: '58%' },
    between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
    center: { alignItems: 'center', justifyContent: 'center' },
+   tabDock: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      alignItems: 'center',
+   },
+   tabBar: {
+      height: tabBar.height,
+      padding: tabBar.padding,
+      borderWidth: tabBar.border,
+      borderRadius: tabBar.height / 2,
+      boxShadow: `0 4px 16px ${ink.black}24`,
+   },
+   tabTrack: { flex: 1, flexDirection: 'row' },
+   tabIndicator: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      left: 0,
+      borderRadius: tabBar.height / 2,
+   },
+   tabItem: { gap: 3, borderRadius: tabBar.height / 2 },
    statusIcon: {
       width: 64,
       height: 64,

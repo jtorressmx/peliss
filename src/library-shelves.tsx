@@ -4,6 +4,7 @@ import { FlatList, Platform, View } from 'react-native';
 import { CollectionItem, ShelfHeading, ShelfSeparator } from '@/src/collection';
 import { libraryShelves, shelfRows } from '@/src/library';
 import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
+import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { layout as l } from '@/src/theme';
 import { Button, Round, T } from '@/src/ui';
@@ -87,13 +88,14 @@ export function LibraryShelves({
    controls: ReactElement;
 }) {
    const [limits, setLimits] = useState(new Map<string, number>());
+   const contentStyle = useTabContentStyle();
    const shelves = useMemo(() => libraryShelves(entries, media), [entries, media]);
    const rows = useMemo(() => shelfRows(shelves, limits), [shelves, limits]);
    return (
       <FlatList
          data={rows}
          ListHeaderComponent={controls}
-         contentContainerStyle={[l.pad, l.libraryResults]}
+         contentContainerStyle={[l.pad, contentStyle]}
          keyboardShouldPersistTaps="handled"
          keyboardDismissMode="on-drag"
          showsVerticalScrollIndicator={false}

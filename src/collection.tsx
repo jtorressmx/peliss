@@ -3,6 +3,7 @@ import { FlatList, Keyboard, Platform, RefreshControl, View, type ViewStyle } fr
 
 import { type CollectionSection, FilmTile } from '@/src/films';
 import { type Catalog, type Film, gridColumns, libraryKey } from '@/src/model';
+import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { layout as l, useColors } from '@/src/theme';
 import { Chip, Icon, T, Tap } from '@/src/ui';
@@ -234,6 +235,7 @@ export function CollectionGrid({
    refreshing?: boolean;
 }) {
    const c = useColors();
+   const contentStyle = useTabContentStyle();
    const results = useRef<FlatList<Film>>(null);
    useLayoutEffect(() => {
       results.current?.scrollToOffset({ offset: 0, animated: false });
@@ -245,7 +247,7 @@ export function CollectionGrid({
          data={movies}
          numColumns={gridColumns}
          columnWrapperStyle={l.gridRow}
-         contentContainerStyle={[l.pad, l.libraryResults]}
+         contentContainerStyle={[l.pad, contentStyle]}
          keyboardShouldPersistTaps="handled"
          keyboardDismissMode="on-drag"
          showsVerticalScrollIndicator={false}
