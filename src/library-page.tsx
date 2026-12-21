@@ -3,7 +3,7 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { personalRating, summarize } from '@/src/activity';
-import { CatalogControls, CollectionGrid, titleCount } from '@/src/collection';
+import { CatalogControls, CollectionGrid } from '@/src/collection';
 import { Poster } from '@/src/films';
 import {
    defaultLibraryFilter,
@@ -254,11 +254,6 @@ export function LibraryPage({
    return (
       <Page
          title="Mi biblioteca"
-         headerAction={
-            <T kind="label" color={c.muted} accessibilityLiveRegion="polite">
-               {titleCount(matches.length)}
-            </T>
-         }
          list={
             !term && !favoritesOnly && matches.length ? (
                <LibraryShelves

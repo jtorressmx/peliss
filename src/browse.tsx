@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
    CatalogControls,
@@ -7,7 +7,6 @@ import {
    CollectionPreview,
    GenreChoices,
    ShelfHeading,
-   titleCount,
 } from '@/src/collection';
 import { Hero } from '@/src/films';
 import { indexLibrary, searchLibrary } from '@/src/library';
@@ -254,7 +253,6 @@ export function Explore({ active }: { active: boolean }) {
       const firstPage = feed.firstPage?.filter(visible) ?? results;
       return featureTitle(results, firstPage, s.cover, suggestion);
    }, [discover, results, profile, visible, s.cover, feed.firstPage]);
-   const count = movies.length + (cover ? 1 : 0);
 
    /**
     * Loads the next batch for the current results. Takes no inputs.
@@ -404,24 +402,6 @@ export function Explore({ active }: { active: boolean }) {
    return (
       <Page
          title="Explorar"
-         headerAction={
-            <View style={l.row}>
-               {!!count && (
-                  <T kind="label" color={c.muted} accessibilityLiveRegion="polite">
-                     {titleCount(count)}
-                  </T>
-               )}
-               {Platform.OS === 'web' && (
-                  <Button
-                     compact
-                     title="Actualizar"
-                     variant="soft"
-                     disabled={feed.loading}
-                     onPress={feed.refresh}
-                  />
-               )}
-            </View>
-         }
          list={
             <CollectionGrid
                section="Explorar"
