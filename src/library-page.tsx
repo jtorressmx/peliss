@@ -9,11 +9,13 @@ import {
    defaultLibraryFilter,
    indexLibrary,
    type LibraryFilter,
+   libraryMedia,
    searchLibrary,
 } from '@/src/library';
 import { LibraryFilterSheet } from '@/src/library-filter-sheet';
 import { LibraryShelves } from '@/src/library-shelves';
-import { type Catalog, catalogs, type Entry } from '@/src/model';
+import { type Entry, libraryKey } from '@/src/model';
+import { Sagas } from '@/src/sagas';
 import { searchPhrase } from '@/src/search';
 import { type List, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -114,13 +116,14 @@ export function LibraryPage({
    const s = useSession();
    const c = useColors();
    const [query, setQuery] = useState('');
-   const [catalog, setCatalog] = useState<Catalog>();
+   const [catalog, setCatalog] = useState<LibraryFilter['media']>();
    const [filters, setFilters] = useState(defaults);
    const [sheet, setSheet] = useState<'filters' | 'recent'>();
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const deferred = useDeferredValue(query);
    const term = searchPhrase(deferred);
-   const media = catalog;
+   const onlySagas = catalog === 'Sagas';
+   const media = onlySagas ? undefined : catalog;
    const favoritesOnly = s.list === 'Favoritas';
    /**
     * Searches a list using the current query and media selection.
@@ -136,7 +139,7 @@ export function LibraryPage({
    const summarizeGenres = filters.genres.length > 2;
    const genreTags = summarizeGenres ? [`${filters.genres.length} géneros`] : filters.genres;
    const tags = filters.rating === 'Todas' ? genreTags : [filters.rating, ...genreTags];
-   const filtered = !!tags.length || !!media || s.list !== 'Todo';
+   const filtered = !!tags.length || !!catalog || s.list !== 'Todo';
 
    /**
     * Records an intentional search in recency order.
@@ -175,25 +178,60 @@ export function LibraryPage({
 
    const movies = useMemo(() => matches.map(({ movie }) => movie), [matches]);
 
+   /**
+    * Selects groups by name, category or matching installment.
+    * @param selection Active journal filters.
+    * @returns Matching personal sagas.
+    */
+   function matchingSagas(selection: LibraryFilter) {
+      const keys =
+         selection.list === 'Todo'
+            ? undefined
+            : new Set(
+                 searchLibrary(index.titles, '', selection.list).map((entry) =>
+                    libraryKey(entry.movie)
+                 )
+              );
+      return s.sagas.filter((group) => {
+         const groupMatch = !term || searchPhrase(group.name + ' ' + group.category).includes(term);
+         return group.items.some(({ movie }) => {
+            const key = libraryKey(movie);
+            const entry = s.library[key];
+            const title = entry?.movie ?? movie;
+            return (
+               (!keys || keys.has(key)) &&
+               matchesCatalogFilters(title, selection.genres) &&
+               (selection.rating === 'Todas' ||
+                  (selection.rating === 'Calificadas') ===
+                     !!(entry && personalRating(entry) !== undefined)) &&
+               (groupMatch ||
+                  searchPhrase(
+                     [
+                        title.title,
+                        title.originalTitle,
+                        title.year,
+                        title.director,
+                        title.cast,
+                     ].join(' ')
+                  ).includes(term))
+            );
+         });
+      });
+   }
+   const groups =
+      onlySagas || (!catalog && !tags.length && s.list === 'Todo')
+         ? matchingSagas({ ...filters, list: s.list })
+         : [];
+   const footer =
+      groups.length || onlySagas || (!filtered && !term) ? <Sagas groups={groups} /> : undefined;
    const controls = (
       <View style={l.libraryTools}>
          <CatalogControls
-            options={catalogs}
-            media={media}
+            options={libraryMedia}
+            media={catalog}
             onChange={setCatalog}
             openFilters={() => setSheet('filters')}
             showMediaIcons={false}
-            leading={
-               <Chip
-                  compact
-                  title="Todo"
-                  active={!media && s.list === 'Todo'}
-                  onPress={() => {
-                     setCatalog(undefined);
-                     s.selectList('Todo');
-                  }}
-               />
-            }
          >
             <Chip
                compact
@@ -227,7 +265,7 @@ export function LibraryPage({
                )
             }
          />
-         {!term && !favoritesOnly && <FavoritesLink />}
+         {!term && !onlySagas && !favoritesOnly && <FavoritesLink />}
       </View>
    );
    const empty = (
@@ -256,20 +294,22 @@ export function LibraryPage({
       <Page
          title="Mi biblioteca"
          list={
-            !term && !favoritesOnly && matches.length ? (
+            !onlySagas && !term && !favoritesOnly && matches.length ? (
                <LibraryShelves
                   key={JSON.stringify([media, s.list, filters])}
                   entries={matches}
                   media={media}
                   controls={controls}
+                  footer={footer}
                />
             ) : (
                <CollectionGrid
                   section="Biblioteca"
-                  movies={movies}
+                  movies={onlySagas ? [] : movies}
+                  footer={footer}
                   controls={controls}
-                  empty={empty}
-                  resetKey={JSON.stringify([term, filters, media, s.list])}
+                  empty={onlySagas || groups.length ? null : empty}
+                  resetKey={JSON.stringify([term, filters, catalog, s.list])}
                   onOpen={rememberResult}
                />
             )
@@ -277,7 +317,13 @@ export function LibraryPage({
       >
          <SearchField
             label="Buscar en mi biblioteca"
-            placeholder={recentSearches.length ? 'Buscar' : 'Buscar título, año o persona'}
+            placeholder={
+               onlySagas
+                  ? 'Buscar saga, categoría o título'
+                  : recentSearches.length
+                    ? 'Buscar'
+                    : 'Buscar título, saga, año o persona'
+            }
             compact
             value={query}
             onChange={setQuery}
@@ -293,14 +339,27 @@ export function LibraryPage({
          />
          {sheet === 'filters' && (
             <LibraryFilterSheet
-               genres={index.genres}
-               media={catalogs}
-               initial={{ ...filters, list: s.list, media }}
+               genres={
+                  catalog === 'Sagas'
+                     ? [
+                          ...new Set([
+                             ...index.genres,
+                             ...s.sagas.flatMap((group) =>
+                                group.items.flatMap(({ movie }) => movie.genres ?? [movie.genre])
+                             ),
+                          ]),
+                       ].sort()
+                     : index.genres
+               }
+               media={libraryMedia}
+               initial={{ ...filters, list: s.list, media: catalog }}
                countFor={(selection) =>
-                  filterTitles(
-                     searchLibrary(index.titles, term, selection.list, selection.media),
-                     selection
-                  ).length
+                  selection.media === 'Sagas'
+                     ? matchingSagas(selection).length
+                     : filterTitles(
+                          searchLibrary(index.titles, term, selection.list, selection.media),
+                          selection
+                       ).length
                }
                close={() => setSheet(undefined)}
                apply={({ genres, rating, list, media }) => {

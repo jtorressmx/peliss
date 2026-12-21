@@ -76,16 +76,19 @@ function Watchlist({
  * @param props.entries Filtered records to display.
  * @param props.media Selected catalog filter.
  * @param props.controls Filter controls above the first shelf.
+ * @param props.footer Optional section after the series.
  * @returns A virtualized library with independently expandable shelves.
  */
 export function LibraryShelves({
    entries,
    media,
    controls,
+   footer,
 }: {
    entries: Entry[];
    media?: Catalog;
    controls: ReactElement;
+   footer?: ReactElement;
 }) {
    const [limits, setLimits] = useState(new Map<string, number>());
    const contentStyle = useTabContentStyle();
@@ -95,6 +98,7 @@ export function LibraryShelves({
       <FlatList
          data={rows}
          ListHeaderComponent={controls}
+         ListFooterComponent={footer}
          contentContainerStyle={[l.pad, contentStyle]}
          keyboardShouldPersistTaps="handled"
          keyboardDismissMode="on-drag"

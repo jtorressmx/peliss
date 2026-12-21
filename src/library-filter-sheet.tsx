@@ -9,7 +9,7 @@ import {
    libraryRatings,
    type SavedLibraryFilter,
 } from '@/src/library';
-import { type Catalog, normalize } from '@/src/model';
+import { normalize } from '@/src/model';
 import { lists } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { loadLibraryFilters, saveLibraryFilters } from '@/src/storage';
@@ -38,7 +38,7 @@ export function LibraryFilterSheet({
    apply,
 }: {
    genres: string[];
-   media: readonly Catalog[];
+   media: readonly NonNullable<LibraryFilter['media']>[];
    initial: LibraryFilter;
    countFor: (filter: LibraryFilter) => number;
    close: () => void;
@@ -160,8 +160,16 @@ export function LibraryFilterSheet({
                      </View>
                   )}
                   <Button
-                     title={count ? 'Ver ' + titleCount(count) : 'Aplicar filtros'}
-                     disabled={!count && !hasFilters}
+                     title={
+                        count
+                           ? 'Ver ' +
+                             (draft.media === 'Sagas'
+                                ? count === 1
+                                   ? '1 saga'
+                                   : count + ' sagas'
+                                : titleCount(count))
+                           : 'Aplicar filtros'
+                     }
                      onPress={() => apply(draft)}
                   />
                </View>
@@ -282,16 +290,20 @@ export function LibraryFilterSheet({
                      Lista
                   </T>
                   <View style={l.wrap}>
-                     {lists.map((list) => (
-                        <Chip
-                           key={list}
-                           title={list}
-                           active={draft.list === list}
-                           compact
-                           onSurface
-                           onPress={() => setDraft({ ...draft, list })}
-                        />
-                     ))}
+                     {lists
+                        .filter((list) => list !== 'Todo')
+                        .map((list) => (
+                           <Chip
+                              key={list}
+                              title={list}
+                              active={draft.list === list}
+                              compact
+                              onSurface
+                              onPress={() =>
+                                 setDraft({ ...draft, list: draft.list === list ? 'Todo' : list })
+                              }
+                           />
+                        ))}
                   </View>
                </View>
                <View style={l.feedback}>

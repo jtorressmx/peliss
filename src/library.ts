@@ -12,10 +12,11 @@ import {
 import { indexPhrase, searchPhrase, titleNames, titleScore } from '@/src/search';
 import { type List, lists } from '@/src/session';
 
+export const libraryMedia = [...catalogs, 'Sagas'] as const;
 export const libraryRatings = ['Todas', 'Calificadas', 'Sin calificar'] as const;
 const libraryFilterSchema = z.object({
    list: z.enum(lists),
-   media: z.enum(catalogs).optional(),
+   media: z.enum(libraryMedia).optional(),
    genres: z.array(z.string()),
    rating: z.enum(libraryRatings),
 });

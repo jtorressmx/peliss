@@ -1,7 +1,7 @@
 import { Image, useImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { personalRating } from '@/src/activity';
@@ -10,7 +10,9 @@ import {
    durationLabel,
    type Entry,
    type Film,
+   gridColumns,
    libraryKey,
+   type Person,
    progressLabel,
    seriesWatchLabel,
    type Viewing,
@@ -30,7 +32,9 @@ import {
    shade,
    useColors,
 } from '@/src/theme';
-import { complete, type TmdbProblem, tmdbProblem, tmdbScore } from '@/src/tmdb';
+import { TitleGroups, TitleRows } from '@/src/title-groups';
+import { TitlePicker } from '@/src/title-picker';
+import { complete, relatedTitles, type TmdbProblem, tmdbProblem, tmdbScore } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import {
@@ -178,6 +182,7 @@ function Artwork({
  * @param props.height Poster height.
  * @param props.borderRadius Corner radius for a fixed-size poster.
  * @param props.hero Whether to use a full-bleed still.
+ * @param props.fill Whether to crop the poster to the parent bounds.
  * @param props.tile Whether to fill a portrait grid cell.
  * @param props.fallback Content to display when no artwork is available.
  * @param props.blurRadius Optional blur applied to background artwork.
@@ -190,6 +195,7 @@ export function Poster({
    height = 82,
    borderRadius = l.loadingPoster.borderRadius,
    hero = false,
+   fill,
    tile,
    fallback,
    blurRadius,
@@ -200,6 +206,7 @@ export function Poster({
    height?: number;
    borderRadius?: number;
    hero?: boolean;
+   fill?: boolean;
    tile?: boolean;
    fallback?: ReactNode;
    blurRadius?: number;
@@ -223,7 +230,7 @@ export function Poster({
    }
    if (!hero && backdrop && (!connected || !movie.poster)) sources.push(backdrop);
    const style =
-      hero || blurRadius
+      hero || fill || blurRadius
          ? StyleSheet.absoluteFill
          : tile
            ? l.posterTile
@@ -401,7 +408,9 @@ export function Hero({
    const safe = useSafeAreaInsets();
    const series = movie.media === 'tv';
    const { medium, genre, caption } = filmMetadata(movie);
-   const label = random ? 'HALLAZGO AL AZAR' : (genre ?? medium).toUpperCase();
+   const label = random
+      ? 'HALLAZGO AL AZAR'
+      : (movie.genres?.join(' · ') || genre || medium).toUpperCase();
    const count = movie.seasons?.length;
    const duration = series
       ? count
@@ -529,36 +538,204 @@ function RecordHeading({
 }
 
 /**
- * Displays a title's available synopsis and credits.
+ * Displays related catalog titles on the current detail page.
+ * @param props Source identifier.
+ * @param props.id Catalog number.
+ * @param props.media Optional series marker.
+ * @returns Inline poster rows and loading controls.
+ */
+function SimilarTitles({ id, media }: Pick<Film, 'id' | 'media'>) {
+   const s = useSession();
+   const c = useColors();
+   const [attempt, retry] = useState(0);
+   const [result, setResult] = useState<{ attempt: number; items?: Film[] }>();
+   const [limit, setLimit] = useState(gridColumns * 2);
+   useEffect(() => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      relatedTitles(s.credential, { id, media }, undefined, signal).then(
+         (items) => {
+            if (!signal.aborted) setResult({ attempt, items });
+         },
+         () => {
+            if (!signal.aborted) setResult({ attempt });
+         }
+      );
+      return () => controller.abort();
+   }, [s.credential, id, media, attempt]);
+   const items = result?.items;
+   if (items && !items.length) return null;
+   return (
+      <View style={l.group}>
+         <ShelfHeading title={media ? 'Series similares' : 'Películas similares'} />
+         {result?.attempt !== attempt ? (
+            <ActivityIndicator color={c.accent} />
+         ) : !items ? (
+            <Button
+               variant="soft"
+               title="Volver a cargar similares"
+               onPress={() => retry((n) => n + 1)}
+            />
+         ) : (
+            <>
+               <TitleRows
+                  movies={items.slice(0, limit)}
+                  render={(item) => (
+                     <Tap onPress={() => s.open({ name: 'Ficha', movie: item })}>
+                        <FilmTile
+                           movie={item}
+                           section="Explorar"
+                           entry={s.library[libraryKey(item)]}
+                        />
+                     </Tap>
+                  )}
+               />
+               {items.length > limit && (
+                  <Button
+                     variant="quiet"
+                     title="Ver más"
+                     onPress={() => setLimit(limit + gridColumns * 2)}
+                  />
+               )}
+            </>
+         )}
+      </View>
+   );
+}
+
+/**
+ * Displays a title's synopsis, collections, credits and similar releases.
  * @param props Credit options.
  * @param props.movie Current film or series.
  * @returns The available catalog sections.
  */
 function FilmInfo({ movie }: { movie: Film }) {
+   const s = useSession();
+   const [expanded, setExpanded] = useState(false);
+   const [castExpanded, setCastExpanded] = useState(false);
+   const [picker, setPicker] = useState<Person>();
+   const online = s.connected && !!s.credential;
+   const writers = movie.writers ?? [];
+   const joint =
+      !!writers.length &&
+      movie.directors?.length === writers.length &&
+      writers.every((writer) => movie.directors?.some((director) => director.id === writer.id));
+   const credits = [
+      {
+         label: movie.media ? 'Creada por' : joint ? 'Dirección y guion' : 'Dirección',
+         people: movie.directors,
+         text: movie.director,
+      },
+      {
+         label: 'Guion y obra original',
+         people: movie.writers,
+         text:
+            joint && !movie.media
+               ? undefined
+               : movie.writers?.map((person) => person.name).join(' · '),
+      },
+      { label: 'Reparto', people: movie.actors, text: movie.cast },
+   ];
    const c = useColors();
    return (
       <>
          {!!movie.synopsis.trim() && (
-            <View style={l.feedback}>
-               <ShelfHeading title="Sinopsis" />
-               <T color={c.muted}>{movie.synopsis}</T>
+            <View style={l.filmStatus}>
+               <T numberOfLines={!expanded && movie.synopsis.length > 185 ? 5 : undefined}>
+                  {movie.synopsis}
+               </T>
+               {movie.synopsis.length > 185 && (
+                  <Tap
+                     expanded={expanded}
+                     onPress={() => setExpanded(!expanded)}
+                     style={[l.recordLink, l.row]}
+                  >
+                     <T kind="label" color={c.accent}>
+                        {expanded ? 'Leer menos' : 'Leer sinopsis completa'}
+                     </T>
+                  </Tap>
+               )}
             </View>
          )}
-         {!!movie.director && (
-            <View style={l.filmStatus}>
-               <T kind="item" accessibilityRole="header">
-                  {movie.media === 'tv' ? 'Creada por' : 'Dirección'}
-               </T>
-               <T color={c.muted}>{movie.director}</T>
-            </View>
+         <TitleGroups movie={movie} cover={(item) => <Poster tile movie={item} />} />
+         {credits.map(({ label, people, text }) =>
+            text ? (
+               <View key={label} style={l.feedback}>
+                  <ShelfHeading title={label} />
+                  {online && people?.length ? (
+                     <View style={l.credits}>
+                        {(people === movie.actors && !castExpanded
+                           ? people.slice(0, 4)
+                           : people
+                        ).map((person, index) => (
+                           <Tap
+                              key={person.id + '-' + index}
+                              label={'Ver filmografía de ' + person.name}
+                              style={[l.row, l.credit]}
+                              onPress={() => setPicker(person)}
+                           >
+                              <View style={l.creditPhoto}>
+                                 <Artwork
+                                    key={person.id}
+                                    sources={
+                                       person.profile_path
+                                          ? [artwork + 'w185' + person.profile_path]
+                                          : []
+                                    }
+                                    fallback={
+                                       <T color={ink.white} kind="label">
+                                          {person.name
+                                             .split(' ')
+                                             .slice(0, 2)
+                                             .map((word) => word[0])
+                                             .join('')}
+                                       </T>
+                                    }
+                                 />
+                              </View>
+                              <View style={l.fill}>
+                                 <T kind="label" numberOfLines={2}>
+                                    {person.name}
+                                 </T>
+                                 {!!person.character && (
+                                    <T kind="small" color={c.muted} numberOfLines={2}>
+                                       {person.character}
+                                    </T>
+                                 )}
+                              </View>
+                           </Tap>
+                        ))}
+                        {people === movie.actors && people.length > 4 && (
+                           <Tap
+                              expanded={castExpanded}
+                              style={[l.row, l.recordLink]}
+                              onPress={() => setCastExpanded(!castExpanded)}
+                           >
+                              <T kind="label" color={c.accent}>
+                                 {castExpanded ? 'Mostrar menos' : 'Ver más reparto'}
+                              </T>
+                           </Tap>
+                        )}
+                     </View>
+                  ) : (
+                     <T color={c.muted}>{text}</T>
+                  )}
+               </View>
+            ) : null
          )}
-         {!!movie.cast && (
-            <View style={l.filmStatus}>
-               <T kind="item" accessibilityRole="header">
-                  Reparto
-               </T>
-               <T color={c.muted}>{movie.cast}</T>
-            </View>
+         {online && <SimilarTitles id={movie.id} media={movie.media} />}
+         {picker && (
+            <TitlePicker
+               movie={movie}
+               person={picker}
+               summary={(item) => <FilmSummary movie={item} />}
+               close={() => setPicker(undefined)}
+               choose={(item) => {
+                  setPicker(undefined);
+                  if (libraryKey(movie) !== libraryKey(item))
+                     s.open({ name: 'Ficha', movie: item });
+               }}
+            />
          )}
       </>
    );
@@ -733,6 +910,7 @@ export function Detail({
                   />
                </View>
             )}
+
             <FilmInfo movie={film} />
             {problem && (
                <TmdbFeedback
