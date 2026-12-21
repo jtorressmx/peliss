@@ -847,10 +847,31 @@ export function CategoryTags({
 }
 
 /**
+ * Displays a section heading with a divider.
+ * @param props Heading options.
+ * @param props.title Section label.
+ * @param props.action Optional action next to the heading.
+ * @returns A heading with a divider and optional action.
+ */
+export function ShelfHeading({ title, action }: { title: string; action?: ReactNode }) {
+   const c = useColors();
+   return (
+      <View style={[l.row, l.shelfHeading]}>
+         <T kind="section" accessibilityRole="header">
+            {title}
+         </T>
+         <View style={[l.shelfRule, { backgroundColor: c.line }]} />
+         {action}
+      </View>
+   );
+}
+
+/**
  * Arranges a screen and its persistent actions.
  * @param props Screen settings.
  * @param props.title Page heading.
  * @param props.headerAction Optional action alongside the heading.
+ * @param props.inlineBack Whether the return button shares the heading row.
  * @param props.back Optional return action.
  * @param props.children Content, pinned above the list when provided.
  * @param props.background Optional decorative layer behind the scrolling content.

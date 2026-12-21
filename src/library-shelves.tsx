@@ -1,13 +1,13 @@
 import { type ReactElement, useMemo, useState } from 'react';
 import { FlatList, Platform, View } from 'react-native';
 
-import { CollectionItem, ShelfHeading, ShelfSeparator } from '@/src/collection';
+import { CollectionItem, ShelfSeparator } from '@/src/collection';
 import { libraryShelves, shelfRows } from '@/src/library';
 import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { layout as l } from '@/src/theme';
-import { Button, Round, T } from '@/src/ui';
+import { Button, Round, ShelfHeading, T } from '@/src/ui';
 
 /**
  * Presents a scrollable watchlist and a draw from its full set of titles.

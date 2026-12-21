@@ -114,26 +114,6 @@ export function ShelfSeparator() {
 }
 
 /**
- * Displays a title above a collection of posters.
- * @param props Heading options.
- * @param props.title Section label.
- * @param props.action Optional action for the collection.
- * @returns A heading with a divider and optional action.
- */
-export function ShelfHeading({ title, action }: { title: string; action?: ReactNode }) {
-   const c = useColors();
-   return (
-      <View style={[l.row, l.shelfHeading]}>
-         <T kind="section" accessibilityRole="header">
-            {title}
-         </T>
-         <View style={[l.shelfRule, { backgroundColor: c.line }]} />
-         {action}
-      </View>
-   );
-}
-
-/**
  * Provides media selection and access to the filter sheet.
  * @param props Filter controls.
  * @param props.options Available media choices.

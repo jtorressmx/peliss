@@ -9,13 +9,7 @@ import {
 } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import {
-   CatalogControls,
-   CollectionGrid,
-   CollectionPreview,
-   GenreChoices,
-   ShelfHeading,
-} from '@/src/collection';
+import { CatalogControls, CollectionGrid, CollectionPreview, GenreChoices } from '@/src/collection';
 import { Hero } from '@/src/films';
 import { indexLibrary, searchLibrary } from '@/src/library';
 import { type Catalog, catalogs, type Film, libraryKey } from '@/src/model';
@@ -32,7 +26,17 @@ import {
    type TmdbProblem,
 } from '@/src/tmdb';
 import { TmdbFeedback, TmdbLoading } from '@/src/tmdb-feedback';
-import { Button, CategoryTags, Icon, Page, Round, SearchField, T, Tap } from '@/src/ui';
+import {
+   Button,
+   CategoryTags,
+   Icon,
+   Page,
+   Round,
+   SearchField,
+   ShelfHeading,
+   T,
+   Tap,
+} from '@/src/ui';
 import { useCatalog } from '@/src/use-catalog';
 
 /**
