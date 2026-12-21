@@ -281,11 +281,18 @@ export function LibraryFilterSheet({
                   <T kind="item" accessibilityRole="header">
                      Lista
                   </T>
-                  <Segments
-                     options={lists}
-                     value={draft.list}
-                     onChange={(list) => setDraft({ ...draft, list })}
-                  />
+                  <View style={l.wrap}>
+                     {lists.map((list) => (
+                        <Chip
+                           key={list}
+                           title={list}
+                           active={draft.list === list}
+                           compact
+                           onSurface
+                           onPress={() => setDraft({ ...draft, list })}
+                        />
+                     ))}
+                  </View>
                </View>
                <View style={l.feedback}>
                   <T kind="item" accessibilityRole="header">

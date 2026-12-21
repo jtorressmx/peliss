@@ -6,6 +6,7 @@ import {
    libraryKey,
    type Progress,
    progressLabel,
+   viewingCount,
 } from '@/src/model';
 
 export type ProfileHighlights = { movieTier: readonly string[]; seriesTier: readonly string[] };
@@ -32,9 +33,11 @@ type Metric = {
  * @returns The episode count or undefined for incomplete season data.
  */
 function episodeCount(movie: Film, progress: Progress) {
-   const earlier = movie.seasons?.filter((item) => item.number < progress.season) ?? [];
-   if (earlier.length !== progress.season - 1) return undefined;
-   return earlier.reduce((total, item) => total + item.episodes, progress.episode);
+   const { season, episode } = progress;
+   if (season === undefined || episode === undefined) return undefined;
+   const earlier = movie.seasons?.filter((item) => item.number < season) ?? [];
+   if (earlier.length !== season - 1) return undefined;
+   return earlier.reduce((total, item) => total + item.episodes, episode);
 }
 
 /**
@@ -86,6 +89,7 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
    for (const entry of new Set([favorite, leader, recent])) {
       if (!entry) continue;
       const { movie, viewing, progress } = entry;
+      const views = viewing ? viewingCount(viewing) : 0;
       const format = movie.media === 'tv' ? 'Serie' : 'Película';
       const label =
          entry === favorite
@@ -97,8 +101,8 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
          ? entry === leader
             ? `${peak} capítulos`
             : progressLabel(progress, true)
-         : viewing?.rewatches.length
-           ? `${viewing.rewatches.length + 1} vistas`
+         : views > 1
+           ? `${viewing?.undatedRewatches ? '≈' : ''}${views} vistas`
            : movie.year;
       cards.push({
          movie,
@@ -130,7 +134,7 @@ function favoriteGenres(movies: Entry[], pinned?: string) {
          };
          if (favorite || libraryKey(movie) === pinned) genre.favorites++;
          genre.titles++;
-         genre.plays += 1 + viewing.rewatches.length;
+         genre.plays += viewingCount(viewing);
          if (name === movie.genre) genre.primary++;
          genres.set(name, genre);
       }
@@ -201,7 +205,7 @@ export function summarize(
       }
       if (!viewing) continue;
       films++;
-      const weight = 1 + viewing.rewatches.length;
+      const weight = viewingCount(viewing);
       counts.set(entry, weight);
       if (metadata.minutes > 0) minutes += metadata.minutes * weight;
       else missingDuration = true;

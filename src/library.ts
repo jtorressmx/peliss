@@ -43,8 +43,8 @@ export function indexLibrary(library: Library) {
    const genres = new Set<string>();
    const media = new Set<Catalog>();
    for (const entry of Object.values(library)) {
-      const { movie, viewing, progress, favorite, pending } = entry;
-      if (!viewing && !progress && !favorite && !pending) continue;
+      const { movie, viewing, progress, favorite, liked, pending } = entry;
+      if (!viewing && !progress && !favorite && !liked && !pending) continue;
       media.add(movie.media === 'tv' ? 'Series' : 'Películas');
       const names = movie.genres ?? [movie.genre];
       for (const genre of names) {
@@ -78,10 +78,11 @@ export function searchLibrary(
    const matches: { entry: Entry; rank: number; date: number }[] = [];
    for (const item of titles) {
       const { entry } = item;
-      const { movie, viewing, progress, favorite, pending, updated } = entry;
+      const { movie, viewing, progress, favorite, liked, pending, updated } = entry;
       if (catalog && (catalog === 'Series') !== (movie.media === 'tv')) continue;
       if (list === 'Vistas' && !viewing && !progress) continue;
       if (list === 'Favoritas' && !favorite) continue;
+      if (list === 'Me gusta' && !liked) continue;
       if (list === 'Por ver' && !pending) continue;
       const rank = phrase ? titleScore(item.names, query, movie.year, item.details) : 1;
       if (!rank) continue;
@@ -120,17 +121,23 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       const series = catalog === 'Series';
       const pending: Film[] = [];
       const watched: Entry[] = [];
+      const completed: Entry[] = [];
       const favorites: Film[] = [];
+      const liked: Film[] = [];
       for (const entry of entries) {
          if ((entry.movie.media === 'tv') !== series) continue;
-         if (entry.viewing || entry.progress) watched.push(entry);
+         if (entry.progress?.completed) completed.push(entry);
+         else if (entry.viewing || entry.progress) watched.push(entry);
          else if (entry.pending) pending.push(entry.movie);
          else if (entry.favorite) favorites.push(entry.movie);
+         else if (entry.liked) liked.push(entry.movie);
       }
       const history = watched.sort(latestFirst).map(({ movie }) => movie);
+      const finished = completed.sort(latestFirst).map(({ movie }) => movie);
       if (series && media !== 'Series') {
-         const movies = [...history, ...pending, ...favorites];
+         const movies = [...history, ...finished, ...pending, ...favorites];
          if (movies.length) shelves.push({ title: catalog, movies });
+         if (liked.length) shelves.push({ title: 'Series que te gustan', movies: liked });
          continue;
       }
       if (pending.length) {
@@ -138,12 +145,14 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       }
       if (history.length) {
          shelves.push({
-            title: series ? catalog : 'Películas vistas',
+            title: series ? 'Series en curso' : 'Películas vistas',
             movies: history,
             viewedFilms: !series,
          });
       }
+      if (finished.length) shelves.push({ title: 'Series completadas', movies: finished });
       if (favorites.length) shelves.push({ title: catalog + ' favoritas', movies: favorites });
+      if (liked.length) shelves.push({ title: 'Series que te gustan', movies: liked });
    }
    return shelves;
 }

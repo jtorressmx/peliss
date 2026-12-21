@@ -60,7 +60,7 @@ export const CollectionItem = memo(function CollectionItem({
          >
             <FilmTile movie={movie} entry={entry} section={section} />
          </Tap>
-         {library && (viewing?.rating === null || progress?.rating === null) && (
+         {library && (viewing?.rating === null || (progress?.rating === null && !entry?.liked)) && (
             <Tap
                style={[l.center, { minHeight: l.chip.minHeight }]}
                label={`Calificar ${movie.title}`}

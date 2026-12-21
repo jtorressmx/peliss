@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import type { Film } from '@/src/model';
 import { useSession } from '@/src/session';
 import { layout as l, useColors } from '@/src/theme';
 import { episodeNames } from '@/src/tmdb';
-import { Icon, Round, T, Tap } from '@/src/ui';
+import { Button, Icon, Round, T, Tap } from '@/src/ui';
 
 export type Season = NonNullable<Film['seasons']>[number];
 const pageSize = 10;
@@ -99,7 +99,7 @@ export function ChoiceRow({
  * @param props.current Currently selected episode, if any.
  * @param props.names Optional titles keyed by episode number.
  * @param props.choose Receives the selected episode number.
- * @returns A numbered episode list with a season completion shortcut.
+ * @returns A numbered episode list with direct selection and season completion.
  */
 export function EpisodePicker({
    season,
@@ -114,13 +114,49 @@ export function EpisodePicker({
 }) {
    const c = useColors();
    const count = season.episodes;
+   const [numberText, setNumberText] = useState('');
+   const chapter = Number(numberText);
+   const valid = /^\d+$/.test(numberText) && chapter > 0 && chapter <= count;
    const [offset, setOffset] = useState(
       () => Math.floor(((current || 1) - 1) / pageSize) * pageSize
    );
    const start = offset < count ? offset : 0;
    const end = Math.min(start + pageSize, count);
+
+   /**
+    * Selects the entered episode when available. Takes no inputs.
+    * @returns Nothing.
+    */
+   function selectNumber() {
+      if (valid) choose(chapter);
+   }
+
    return (
       <View style={l.feedback}>
+         {count > pageSize && (
+            <View style={l.feedback}>
+               <T kind="label">Número de capítulo</T>
+               <View style={l.row}>
+                  <TextInput
+                     accessibilityLabel="Número de capítulo"
+                     inputMode="numeric"
+                     returnKeyType="done"
+                     value={numberText}
+                     onChangeText={setNumberText}
+                     onSubmitEditing={selectNumber}
+                     placeholder={`1 – ${count}`}
+                     placeholderTextColor={c.muted}
+                     style={[l.field, l.fill, { backgroundColor: c.bg, color: c.text }]}
+                  />
+                  <Button title="Elegir" compact disabled={!valid} onPress={selectNumber} />
+               </View>
+               {!!numberText && !valid && (
+                  <T kind="small" color={c.danger} accessibilityRole="alert">
+                     Elige un capítulo entre 1 y {count}.
+                  </T>
+               )}
+            </View>
+         )}
          <Tap style={[l.between, l.ratingHeader]} onPress={() => choose(count)}>
             <T kind="label" color={c.accent}>
                Terminé la temporada

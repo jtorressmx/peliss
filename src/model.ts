@@ -45,6 +45,7 @@ export function libraryKey(movie: Film) {
 export const ratingSchema = z.number().min(0).max(10).multipleOf(0.1);
 const viewingFields = z.object({
    date: z.iso.date().nullable(),
+   undatedRewatches: z.number().int().nonnegative().optional(),
    rewatches: z
       .array(z.iso.date())
       .default([])
@@ -65,20 +66,32 @@ const viewingSchema = z.union([
             : null,
       })),
 ]);
+const progressFields = z.object({
+   rating: ratingSchema.nullable(),
+   saved: z.number(),
+   ratingLocalOnly: z.literal(true).optional(),
+   watches: z.number().int().nonnegative().optional(),
+});
+const episodePosition = {
+   season: z.number().int().positive(),
+   episode: z.number().int().positive(),
+};
 const entrySchema = z.object({
    movie: filmSchema,
    favorite: z.boolean(),
    pending: z.boolean(),
+   liked: z.boolean().optional(),
    updated: z.number(),
    viewing: viewingSchema.optional(),
    progress: z
-      .object({
-         season: z.number().int().positive(),
-         episode: z.number().int().positive(),
-         rating: ratingSchema.nullable(),
-         saved: z.number(),
-         ratingLocalOnly: z.literal(true).optional(),
-      })
+      .union([
+         progressFields.extend({ ...episodePosition, completed: z.literal(true).optional() }),
+         progressFields.extend({
+            season: z.undefined().optional(),
+            episode: z.undefined().optional(),
+            completed: z.literal(true),
+         }),
+      ])
       .optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
@@ -90,7 +103,7 @@ export const librarySchema = z
       Object.entries(entries).every(
          ([id, entry]) =>
             id === libraryKey(entry.movie) &&
-            (entry.movie.media === 'tv' ? !entry.viewing : !entry.progress)
+            (entry.movie.media === 'tv' ? !entry.viewing : !entry.progress && !entry.liked)
       )
    );
 export type Library = z.infer<typeof librarySchema>;
@@ -121,7 +134,22 @@ export const preferencesSchema = z.object({
  * @returns A compact season and episode label.
  */
 export function progressLabel(progress: Progress, compact = false) {
+   if (progress.completed) return 'Completada';
    return `${compact ? 'T' : 'Temporada '}${progress.season} · Capítulo ${progress.episode}`;
+}
+
+/**
+ * Formats the number of complete viewings of a series.
+ * @param progress Saved series record.
+ * @returns A localized count, if the series was completed at least once.
+ */
+export function seriesWatchLabel(progress: Progress) {
+   const count = progress.watches ?? (progress.completed ? 1 : 0);
+   return count > 1
+      ? `Vista ${count.toLocaleString('es-MX')} veces`
+      : count === 1
+        ? 'Vista 1 vez'
+        : undefined;
 }
 
 /**
@@ -170,9 +198,20 @@ export function dateLabel(day: string | null) {
  * @returns A compact Spanish history label.
  */
 export function viewingLabel(viewing: Viewing) {
-   const { date, rewatches } = viewing;
-   if (!rewatches.length) return dateLabel(date);
-   return `${rewatches.length + 1} veces · Última vez: ${dateLabel(rewatches.at(-1) ?? date)}`;
+   const { date, rewatches, undatedRewatches } = viewing;
+   const count = viewingCount(viewing);
+   if (count === 1) return dateLabel(date);
+   const total = undatedRewatches ? `Unas ${count} veces` : `${count} veces`;
+   return `${total} · Última vez: ${dateLabel(rewatches.at(-1) ?? date)}`;
+}
+
+/**
+ * Counts the initial viewing and all repeats.
+ * @param viewing Saved movie record.
+ * @returns The total number of viewings.
+ */
+export function viewingCount(viewing: Viewing) {
+   return 1 + viewing.rewatches.length + (viewing.undatedRewatches ?? 0);
 }
 
 /**
@@ -198,4 +237,22 @@ export function normalize(text: string) {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
+}
+
+/**
+ * Groups a movie's catalog genres and personal viewing categories.
+ * @param movie Catalog title.
+ * @param categories Saved or draft viewing categories, if available.
+ * @returns Distinct catalog genres and categories outside the catalog genres.
+ */
+export function viewingCategories(movie: Film, categories: readonly string[] = []) {
+   const genres = new Map<string, string>();
+   for (const genre of [...(movie.genres ?? []), movie.genre]) {
+      const key = normalize(genre);
+      if (key && key !== 'cine' && key !== 'serie' && !genres.has(key)) genres.set(key, genre);
+   }
+   return {
+      genres: [...genres.values()],
+      personal: categories.filter((category) => !genres.has(normalize(category))),
+   };
 }

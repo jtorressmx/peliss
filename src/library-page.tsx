@@ -32,6 +32,7 @@ const emptyLists = {
    Vistas: 'Todavía no hay registros aquí.',
    'Por ver': 'No hay títulos pendientes.',
    Favoritas: 'Aún no has elegido favoritas.',
+   'Me gusta': 'Aún no has marcado series con Me gusta.',
 };
 
 /**

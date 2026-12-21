@@ -64,6 +64,7 @@ function addToLibrary(current: Library, incoming: Library): Library {
               progress: existing.progress ?? entry.progress,
               pending: existing.pending || entry.pending,
               favorite: existing.favorite || entry.favorite,
+              liked: existing.liked || entry.liked,
            }
          : entry;
    }

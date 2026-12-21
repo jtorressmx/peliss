@@ -4,7 +4,7 @@ import type { ProfileHighlights } from '@/src/activity';
 import type { Catalog, Entry, Film, Library } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
-export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas'] as const;
+export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas', 'Me gusta'] as const;
 export type List = (typeof lists)[number];
 export type Tab = 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
@@ -36,7 +36,7 @@ export interface Session {
    commit: (update: (current: Library) => Library) => Promise<void>;
    update: (
       movie: Film,
-      change: Partial<Pick<Entry, 'favorite' | 'pending' | 'viewing' | 'progress'>>
+      change: Partial<Pick<Entry, 'favorite' | 'liked' | 'pending' | 'viewing' | 'progress'>>
    ) => Promise<boolean>;
    setCredential: (key: string) => void;
 }

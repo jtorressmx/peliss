@@ -12,13 +12,16 @@ import {
    type Film,
    libraryKey,
    progressLabel,
+   seriesWatchLabel,
    type Viewing,
+   viewingCategories,
    viewingLabel,
 } from '@/src/model';
 import { ProgressEditor } from '@/src/series';
 import { useSession } from '@/src/session';
 import { Calendar } from '@/src/sheets';
 import {
+   detailCoverSize,
    ink,
    layout as l,
    posterIconSize,
@@ -30,7 +33,17 @@ import {
 import { complete, type TmdbProblem, tmdbProblem, tmdbScore } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
-import { Button, CategoryTags, Icon, Page, RatingValue, Round, T, Tap } from '@/src/ui';
+import {
+   Button,
+   CategoryTags,
+   Icon,
+   Page,
+   RatingValue,
+   Round,
+   ShelfHeading,
+   T,
+   Tap,
+} from '@/src/ui';
 
 /**
  * Toggles a film's favorite status.
@@ -229,28 +242,35 @@ export function Poster({
 }
 
 /**
- * Shows a score badge.
- * @param props Score options.
- * @param props.value Numeric rating.
- * @returns A catalog rating.
+ * Formats the media type, release year and genre for compact covers.
+ * @param movie Catalog title.
+ * @returns The media type, optional genre and compact caption.
  */
-function Badge({ value }: { value: number }) {
+function filmMetadata(movie: Film) {
+   const medium = movie.media === 'tv' ? 'Serie' : 'Película';
+   const genre = movie.genre !== 'Serie' && movie.genre !== 'Cine' ? movie.genre : undefined;
+   return { medium, genre, caption: [medium, movie.year, genre].filter(Boolean).join('  ·  ') };
+}
+
+/**
+ * Identifies a film or series in a journal editor.
+ * @param props Header options.
+ * @param props.movie Title being recorded.
+ * @param props.action Optional action beside the title.
+ * @returns A compact header with the title and its poster.
+ */
+export function FilmSummary({ movie, action }: { movie: Film; action?: ReactNode }) {
    const c = useColors();
    return (
-      <View
-         style={[
-            l.row,
-            l.center,
-            {
-               backgroundColor: c.subtle,
-               paddingHorizontal: 10,
-               borderRadius: 18,
-               minHeight: 32,
-               gap: 4,
-            },
-         ]}
-      >
-         <T kind="small">{`TMDB · ${value.toFixed(1)} / 10`}</T>
+      <View style={l.recordHeader}>
+         {(movie.poster || movie.backdrop) && <Poster movie={movie} />}
+         <View style={[l.fill, l.filmStatus]}>
+            <T kind="item">{movie.title}</T>
+            <T kind="small" color={c.muted}>
+               {filmMetadata(movie).caption}
+            </T>
+         </View>
+         {action}
       </View>
    );
 }
@@ -291,7 +311,7 @@ export function FilmTile({
          : exploring && movie.score > 0
            ? movie.score
            : undefined;
-   const medium = movie.media === 'tv' ? 'Serie' : 'Película';
+   const { medium, genre } = filmMetadata(movie);
    const caption = [medium, movie.year].filter(Boolean).join(' · ');
    return (
       <View style={l.filmStatus}>
@@ -301,7 +321,9 @@ export function FilmTile({
                <View
                   style={[l.center, l.favoritePick, l.posterStatus]}
                   accessible
-                  accessibilityLabel={entry?.progress ? 'En curso' : status}
+                  accessibilityLabel={
+                     entry?.progress && !entry.progress.completed ? 'En curso' : status
+                  }
                >
                   <Icon
                      name={viewed ? 'check' : 'bookmark'}
@@ -334,10 +356,19 @@ export function FilmTile({
             {exploring && (
                <T kind="small" color={c.muted} numberOfLines={2}>
                   {caption}
-                  {movie.genre !== 'Serie' && movie.genre !== 'Cine' && '\n' + movie.genre}
+                  {genre && '\n' + genre}
                </T>
             )}
-            {exploring && entry?.progress && <T kind="small">{status}</T>}
+            {entry?.progress && (exploring || entry.progress.completed) && (
+               <T kind="small" color={c.muted}>
+                  {status}
+               </T>
+            )}
+            {library && entry?.liked && (
+               <T kind="small" color={c.accent}>
+                  Me gusta
+               </T>
+            )}
          </View>
       </View>
    );
@@ -368,53 +399,67 @@ export function Hero({
    const contentWidth = androidPreviewEnabled ? previewWidth : pageWidth;
    const pageHeight = androidPreviewEnabled ? previewHeight : height;
    const safe = useSafeAreaInsets();
-   const label = random ? 'HALLAZGO AL AZAR' : movie.genre.toUpperCase();
+   const series = movie.media === 'tv';
+   const { medium, genre, caption } = filmMetadata(movie);
+   const label = random ? 'HALLAZGO AL AZAR' : (genre ?? medium).toUpperCase();
    const count = movie.seasons?.length;
-   const duration =
-      movie.media === 'tv'
-         ? count
-            ? `${count} ${count === 1 ? 'temporada' : 'temporadas'}`
-            : 'Serie'
-         : durationLabel(movie.minutes);
-   const medium = movie.media === 'tv' ? 'Serie' : 'Película';
-   const genre = movie.genre !== 'Serie' && movie.genre !== 'Cine' ? movie.genre : undefined;
-   const subtitle = (detail ? [movie.year, duration] : [medium, movie.year, genre])
-      .filter(Boolean)
-      .join('  ·  ');
+   const duration = series
+      ? count
+         ? `${count} ${count === 1 ? 'temporada' : 'temporadas'}`
+         : undefined
+      : durationLabel(movie.minutes);
+   const subtitle = detail
+      ? [genre || random ? medium : undefined, movie.year, duration].filter(Boolean).join('  ·  ')
+      : caption;
+   const hasArtwork = !!movie.poster || !!movie.backdrop;
+   const catalogScore = movie.score > 0 && <RatingValue score={movie.score} poster="catalog" />;
+   const { min, max, width: widthRatio, height: heightRatio } = detailCoverSize;
+   const minHeight = Math.max(
+      min,
+      Math.min(max, contentWidth * widthRatio, pageHeight * heightRatio)
+   );
    return (
       <View
          style={
             detail
-               ? {
-                    minHeight: Math.min(
-                       420,
-                       Math.max(304, contentWidth * 0.98),
-                       Math.max(pageHeight * 0.56, 300)
-                    ),
-                    backgroundColor: ink.black,
-                    overflow: 'hidden',
-                    justifyContent: 'flex-end',
-                    paddingHorizontal: 24,
-                    paddingBottom: 46,
-                    paddingTop: safe.top + 75,
-                 }
+               ? [
+                    l.detailCover,
+                    l.pad,
+                    {
+                       minHeight: hasArtwork ? minHeight : undefined,
+                       paddingTop: safe.top + l.circle.height + l.group.gap * 2,
+                    },
+                 ]
                : l.featuredCover
          }
       >
-         <Poster movie={movie} hero />
-         <LinearGradient
-            style={StyleSheet.absoluteFill}
-            colors={detail ? shade.detail : shade.cover}
-            locations={detail ? [0, 0.28, 0.48, 0.75, 1] : [0, 0.28, 0.65, 1]}
-         />
-         {!detail && movie.score > 0 && (
-            <View style={l.featuredScore}>
-               <RatingValue score={movie.score} poster="catalog" />
-            </View>
+         {(hasArtwork || !detail) && <Poster movie={movie} hero />}
+         {!detail && (
+            <LinearGradient
+               style={StyleSheet.absoluteFill}
+               colors={shade.cover}
+               locations={[0, 0.28, 0.65, 1]}
+            />
          )}
-         <View style={[l.row, { alignItems: 'flex-end', gap: 14 }]}>
-            {detail && <Poster movie={movie} width={81} height={122} />}
-            <View style={[l.fill, { gap: 3 }]}>
+         {!detail && catalogScore && <View style={l.featuredScore}>{catalogScore}</View>}
+         <View style={l.coverCaption}>
+            {detail && (
+               <LinearGradient
+                  style={l.detailShade}
+                  colors={shade.detail}
+                  locations={[0, 0.24, 0.72, 1]}
+               />
+            )}
+            {detail && !!movie.poster && (
+               <View>
+                  <Poster movie={movie} {...l.detailPoster} />
+                  {catalogScore && <View style={[l.row, l.posterMarks]}>{catalogScore}</View>}
+               </View>
+            )}
+            <View style={[l.fill, detail ? l.feedback : l.coverTitle]}>
+               {detail && !movie.poster && catalogScore && (
+                  <View style={l.row}>{catalogScore}</View>
+               )}
                {(detail || personalized) && (
                   <T kind="micro" color={ink.warm}>
                      {detail ? label : 'PARA TI'}
@@ -423,14 +468,15 @@ export function Hero({
                <T
                   kind={detail ? 'hero' : 'sheet'}
                   color={ink.white}
-                  numberOfLines={detail ? 3 : 2}
-                  adjustsFontSizeToFit
+                  accessibilityRole={detail ? 'header' : undefined}
+                  numberOfLines={detail ? undefined : 2}
+                  adjustsFontSizeToFit={!detail}
                   minimumFontScale={0.65}
                >
                   {movie.title}
                </T>
                {!!subtitle && (
-                  <T kind="small" color={ink.warm} style={{ marginTop: detail ? 6 : 0 }}>
+                  <T kind="small" color={ink.warm}>
                      {subtitle}
                   </T>
                )}
@@ -442,6 +488,79 @@ export function Hero({
             )}
          </View>
       </View>
+   );
+}
+
+/**
+ * Groups the saved date or episode with the personal rating.
+ * @param props Record options.
+ * @param props.title Name of the journal section.
+ * @param props.subtitle Viewing date or episode description.
+ * @param props.score Personal rating, if set.
+ * @returns A journal summary.
+ */
+function RecordHeading({
+   title,
+   subtitle,
+   score,
+}: {
+   title: string;
+   subtitle: string;
+   score: number | null;
+}) {
+   const c = useColors();
+   return (
+      <View style={l.row}>
+         <View style={[l.fill, l.filmStatus]}>
+            <T kind="item" accessibilityRole="header">
+               {title}
+            </T>
+            <T kind="label" color={c.muted}>
+               {subtitle}
+            </T>
+         </View>
+         {score !== null && (
+            <View style={[l.ratingValue, { backgroundColor: c.soft }]}>
+               <RatingValue score={score} />
+            </View>
+         )}
+      </View>
+   );
+}
+
+/**
+ * Displays a title's available synopsis and credits.
+ * @param props Credit options.
+ * @param props.movie Current film or series.
+ * @returns The available catalog sections.
+ */
+function FilmInfo({ movie }: { movie: Film }) {
+   const c = useColors();
+   return (
+      <>
+         {!!movie.synopsis.trim() && (
+            <View style={l.feedback}>
+               <ShelfHeading title="Sinopsis" />
+               <T color={c.muted}>{movie.synopsis}</T>
+            </View>
+         )}
+         {!!movie.director && (
+            <View style={l.filmStatus}>
+               <T kind="item" accessibilityRole="header">
+                  {movie.media === 'tv' ? 'Creada por' : 'Dirección'}
+               </T>
+               <T color={c.muted}>{movie.director}</T>
+            </View>
+         )}
+         {!!movie.cast && (
+            <View style={l.filmStatus}>
+               <T kind="item" accessibilityRole="header">
+                  Reparto
+               </T>
+               <T color={c.muted}>{movie.cast}</T>
+            </View>
+         )}
+      </>
    );
 }
 
@@ -467,6 +586,8 @@ export function Detail({
    const safe = useSafeAreaInsets();
    const entry = s.library[libraryKey(movie)];
    const tv = movie.media === 'tv';
+   const [liking, setLiking] = useState(false);
+   const likeWrite = useRef(false);
    const [editingProgress, setEditingProgress] = useState(!!editProgress);
    const rating = useTmdbRating(tv ? null : movie.id);
    const localScore = tmdbScore(entry?.viewing?.rating ?? null);
@@ -499,55 +620,49 @@ export function Detail({
          ? failure.problem
          : rating.problem
       : undefined;
+
+   /**
+    * Persists a series preference without changing its progress or rating.
+    * @returns A promise for the library update.
+    */
+   async function toggleLike() {
+      if (likeWrite.current) return;
+      likeWrite.current = true;
+      setLiking(true);
+      try {
+         await s.update(film, { liked: !entry?.liked });
+      } finally {
+         likeWrite.current = false;
+         setLiking(false);
+      }
+   }
+
    return (
       <Page bleed>
          <View>
             <Hero movie={film} detail random={random} />
-            <View
-               style={[
-                  l.between,
-                  l.pad,
-                  { position: 'absolute', top: safe.top + 16, left: 0, right: 0 },
-               ]}
-            >
+            <View style={[l.between, l.pad, l.detailNavigation, { top: safe.top + l.group.gap }]}>
                <Round name="backLight" label="Volver" appearance="translucent" onPress={s.back} />
-            </View>
-         </View>
-         <View
-            style={[
-               l.pad,
-               {
-                  backgroundColor: c.bg,
-                  borderTopLeftRadius: l.panel.borderRadius,
-                  borderTopRightRadius: l.panel.borderRadius,
-                  gap: 20,
-                  marginTop: -24,
-                  paddingTop: 17,
-               },
-            ]}
-         >
-            <View style={l.row}>
-               <T kind="item" style={l.fill}>
-                  {film.director || film.genre}
-               </T>
-               {film.score > 0 && <Badge value={film.score} />}
                <FavoriteButton
+                  overlay
                   favorite={!!entry?.favorite}
                   onPress={() => s.update(film, { favorite: !entry?.favorite })}
                />
             </View>
+         </View>
+         <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
             {entry?.progress ? (
-               <View style={l.feedback}>
-                  <View style={l.row}>
-                     <T kind="item" style={l.fill}>
-                        {progressLabel(entry.progress)}
-                     </T>
-                     {entry.progress.rating !== null && (
-                        <RatingValue score={entry.progress.rating} />
-                     )}
-                  </View>
+               <View style={[l.recordCard, { backgroundColor: c.surface }]}>
+                  <RecordHeading
+                     title="Mi avance"
+                     subtitle={[progressLabel(entry.progress), seriesWatchLabel(entry.progress)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                     score={entry.progress.rating}
+                  />
                   <Button
-                     title={entry.progress.rating === null ? 'Calificar' : 'Actualizar avance'}
+                     rounded
+                     title="Actualizar avance"
                      onPress={() => setEditingProgress(true)}
                   />
                </View>
@@ -571,22 +686,25 @@ export function Detail({
             ) : (
                <View style={l.row}>
                   <Button
-                     title={tv ? 'Registrar avance' : 'Ya la vi'}
-                     icon="check"
+                     title={tv ? 'Registrar avance' : 'Registrar película'}
+                     icon="plus"
+                     rounded
                      onPress={() =>
                         tv ? setEditingProgress(true) : s.open({ name: 'Diario', movie: film })
                      }
                   />
                   <Button
                      variant="soft"
-                     icon={entry?.pending ? 'close' : 'bookmark'}
-                     title={entry?.pending ? 'Quitar de Por ver' : 'Quiero verla'}
+                     rounded
+                     icon={entry?.pending ? 'bookmarkFilled' : 'bookmark'}
+                     selected={!!entry?.pending}
+                     label={entry?.pending ? 'Quitar de Por ver' : 'Quiero verla'}
                      onPress={() => s.update(film, { pending: !entry?.pending })}
                   />
                </View>
             )}
-            {s.connected && typeof remoteScore === 'number' && remoteScore !== localScore && (
-               <View style={{ gap: 8 }}>
+            {!entry?.viewing && s.connected && typeof remoteScore === 'number' && (
+               <View style={l.feedback}>
                   <View style={l.row}>
                      <T kind="item" style={l.fill}>
                         Tu calificación en TMDB
@@ -602,20 +720,20 @@ export function Detail({
                   />
                </View>
             )}
-            {!!film.synopsis.trim() && (
-               <View style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 18, gap: 12 }}>
-                  <T kind="section">Sinopsis</T>
-                  <T color={c.muted}>{film.synopsis}</T>
+            {tv && (
+               <View style={l.wrap}>
+                  <Button
+                     compact
+                     title="Me gusta"
+                     label={entry?.liked ? 'Quitar Me gusta' : 'Guardar en Me gusta'}
+                     variant={entry?.liked ? 'soft' : 'quiet'}
+                     selected={!!entry?.liked}
+                     disabled={liking}
+                     onPress={toggleLike}
+                  />
                </View>
             )}
-            {!!film.cast && (
-               <View style={{ gap: 8, marginTop: 10 }}>
-                  <T kind="item">Reparto</T>
-                  <T kind="small" color={c.muted}>
-                     {film.cast}
-                  </T>
-               </View>
-            )}
+            <FilmInfo movie={film} />
             {problem && (
                <TmdbFeedback
                   problem={problem}
@@ -634,6 +752,7 @@ export function Detail({
          {editingProgress && (
             <ProgressEditor
                movie={film}
+               summary={<FilmSummary movie={film} />}
                previous={entry?.progress}
                loading={s.connected && !loaded && !problem && !film.seasons?.length}
                retry={
@@ -674,7 +793,7 @@ function ViewingRecord({
 }) {
    const c = useColors();
    const s = useSession();
-   const personal = viewing.rating ?? undefined;
+   const { genres, personal } = viewingCategories(movie, viewing.categories);
    const [calendar, setCalendar] = useState(false);
    const [saving, setSaving] = useState(false);
    const writing = useRef(false);
@@ -698,40 +817,37 @@ function ViewingRecord({
    }
 
    return (
-      <View
-         style={{
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderColor: c.line,
-            gap: 8,
-            paddingTop: 12,
-         }}
-      >
-         <View style={l.between}>
-            <T kind="item" accessibilityRole="header">
-               Mi registro
-            </T>
-            {personal !== undefined && <RatingValue score={personal} />}
-         </View>
-         <T kind="small" color={c.muted}>
-            {viewingLabel(viewing)}
-         </T>
+      <View style={[l.recordCard, { backgroundColor: c.surface }]}>
+         <RecordHeading
+            title="Mi registro"
+            subtitle={viewingLabel(viewing)}
+            score={viewing.rating}
+         />
          {!!viewing.review.trim() && <T>{viewing.review}</T>}
-         <CategoryTags names={viewing.categories} />
-         <View style={l.wrap}>
-            <Button title="La volví a ver" icon="calendar" onPress={() => setCalendar(true)} />
+         <CategoryTags names={personal} neutral={genres} />
+         <View style={l.row}>
             <Button
-               variant="quiet"
-               title={personal === undefined ? 'Calificar' : 'Editar'}
+               rounded
+               title="La volví a ver"
+               icon="calendar"
+               onPress={() => setCalendar(true)}
+            />
+            <Button
+               rounded
+               variant="soft"
+               title={viewing.rating === null ? 'Calificar' : 'Editar'}
+               label={viewing.rating === null ? 'Calificar y editar registro' : 'Editar registro'}
                onPress={edit}
             />
-            {send && (
-               <Button
-                  variant="quiet"
-                  title={sending ? 'Enviando…' : 'Enviar a TMDB'}
-                  onPress={send}
-               />
-            )}
          </View>
+         {send && (
+            <Button
+               variant="quiet"
+               title={sending ? 'Enviando…' : 'Enviar a TMDB'}
+               disabled={sending}
+               onPress={send}
+            />
+         )}
          {calendar && (
             <Calendar
                title="La volví a ver"
