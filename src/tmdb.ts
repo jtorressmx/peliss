@@ -1191,3 +1191,117 @@ export async function relatedTitles(
       b.year.localeCompare(a.year)
    );
 }
+
+/**
+ * Reads a linked movie using the same cached details as its page.
+ * @param key Catalog credential.
+ * @param id Linked movie identifier.
+ * @param signal Cancellation signal.
+ * @returns A promise for the eligible movie summary.
+ */
+async function linkedMovie(key: string, id: number, signal: AbortSignal) {
+   const data = await cachedRequest(
+      key,
+      'movie/' + id + '?append_to_response=credits',
+      detailLifetime,
+      false,
+      { signal }
+   );
+   const movie = summary
+      .omit({ genre_ids: true })
+      .extend({ adult: z.boolean().optional(), genres: z.array(z.object({ id: z.number() })) })
+      .parse(data);
+   if (movie.adult || movie.id !== id) return [];
+   return catalogMovies({
+      results: [{ ...movie, genre_ids: movie.genres.map((genre) => genre.id) }],
+   });
+}
+
+/**
+ * Builds movie searches for a series by name and shared cast or genres.
+ * @param movie Source series.
+ * @returns Ordered movie queries.
+ */
+function seriesMovieRoutes(movie: Film) {
+   const title = movie.originalTitle || movie.title;
+   const routes = title.trim()
+      ? catalogRoutes(title, [], 'Películas').map((target) => target.route)
+      : [];
+   const actors = movie.actors?.slice(0, 4).map((person) => person.id) ?? [];
+   const names = new Set(movie.genres?.length ? movie.genres : [movie.genre]);
+   if (names.has('Ciencia ficción y fantasía')) {
+      names.add('Fantasía');
+      names.add('Ciencia ficción');
+   }
+   if (names.has('Acción y aventura')) {
+      names.add('Acción');
+      names.add('Aventura');
+   }
+   if (names.has('Infantil')) names.add('Familia');
+   const ids = Object.entries(genres)
+      .filter(([, name]) => names.has(name))
+      .map(([id]) => id);
+   if (ids.length || actors.length) {
+      const genreQuery = ids.length ? '&with_genres=' + ids.join('%7C') : '';
+      const castQuery = actors.length ? '&with_cast=' + actors.join('%7C') : '';
+      routes.push(discover + '&vote_count.gte=30' + genreQuery + castQuery);
+   }
+   return routes;
+}
+
+/**
+ * Combines explicit movie links with recommendations, preserving priority across partial failures.
+ * @param key Catalog credential.
+ * @param movie Source title.
+ * @param signal Cancellation signal.
+ * @returns A promise for unique movie suggestions.
+ */
+export async function recommendedMovies(key: string, movie: Film, signal: AbortSignal) {
+   const ids = movie.media
+      ? (seriesConnections.get(movie.id) ?? [])
+      : [
+           ...new Set([
+              ...(movieConnections.get(movie.id) ?? []),
+              ...(collectionConnections.get(movie.collection?.id ?? 0) ?? []),
+           ]),
+        ];
+   const routes = movie.media
+      ? seriesMovieRoutes(movie)
+      : ['movie/' + movie.id + '/recommendations?', 'movie/' + movie.id + '/similar?'];
+   const requests = ids.map((id) => linkedMovie(key, id, signal));
+   for (const route of routes) {
+      requests.push(
+         cachedRequest(key, route, detailLifetime, false, { signal }).then((data) =>
+            catalogMovies(data, (item) => !!movie.media || item.id !== movie.id)
+         )
+      );
+   }
+   const results = await Promise.allSettled(requests);
+   const movies = new Map<number, Film>();
+   for (const result of results) {
+      if (result.status !== 'fulfilled') continue;
+      for (const item of result.value) {
+         if (!movies.has(item.id)) movies.set(item.id, item);
+      }
+   }
+   if (!movies.size) {
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
+   }
+   return [...movies.values()];
+}
+
+/**
+ * Finds similar series.
+ * @param key Catalog credential.
+ * @param id Series identifier.
+ * @param signal Cancellation signal.
+ * @returns A promise for similar series.
+ */
+export async function similarSeries(key: string, id: number, signal: AbortSignal) {
+   return catalogMovies(
+      await cachedRequest(key, 'tv/' + id + '/similar?', detailLifetime, false, { signal }),
+      (item) => item.id !== id,
+      'Series'
+   );
+}
