@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import {
+   type ComponentRef,
+   useCallback,
+   useEffect,
+   useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+} from 'react';
+import { ScrollView, View } from 'react-native';
 
 import {
    CatalogControls,
@@ -24,7 +32,7 @@ import {
    type TmdbProblem,
 } from '@/src/tmdb';
 import { TmdbFeedback, TmdbLoading } from '@/src/tmdb-feedback';
-import { Button, CategoryTags, Icon, Page, SearchField, T, Tap } from '@/src/ui';
+import { Button, CategoryTags, Icon, Page, Round, SearchField, T, Tap } from '@/src/ui';
 import { useCatalog } from '@/src/use-catalog';
 
 /**
@@ -93,6 +101,122 @@ function featureTitle(results: Film[], firstPage: Film[], index: number, suggest
       else movies.splice(firstPage.length - 1, 0, popular);
    }
    return { cover, personalized: !!suggestion, movies };
+}
+
+/**
+ * Pages through illustrated catalog titles.
+ * @param props Carousel options.
+ * @param props.covers Titles in display order.
+ * @param props.personalized Whether the first title is a personalized suggestion.
+ * @returns Featured cards and their paging controls.
+ */
+function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personalized: boolean }) {
+   const c = useColors();
+   const s = useSession();
+   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+   const current = useRef(0);
+   const [page, setPage] = useState(0);
+   const [width, setWidth] = useState(0);
+   const last = covers.length - 1;
+
+   useLayoutEffect(() => {
+      if (width && current.current)
+         scroll.current?.scrollTo({ x: width * current.current, animated: false });
+   }, [width]);
+
+   /**
+    * Scrolls to the requested neighboring title.
+    * @param index Destination page.
+    * @returns Nothing.
+    */
+   function goTo(index: number) {
+      scroll.current?.scrollTo({ x: width * index, animated: s.motionEnabled });
+   }
+
+   return (
+      <View
+         style={l.loadingCover}
+         onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+      >
+         {width > 0 && (
+            <ScrollView
+               ref={scroll}
+               horizontal
+               pagingEnabled
+               scrollEnabled={last > 0}
+               showsHorizontalScrollIndicator={false}
+               keyboardShouldPersistTaps="handled"
+               scrollEventThrottle={16}
+               onScroll={({ nativeEvent }) => {
+                  const index = Math.max(
+                     0,
+                     Math.min(last, Math.round(nativeEvent.contentOffset.x / width))
+                  );
+                  if (index !== current.current) {
+                     current.current = index;
+                     setPage(index);
+                  }
+               }}
+            >
+               {covers.map((movie, index) => {
+                  const suggested = index === 0 && personalized;
+                  const hero = <Hero movie={movie} personalized={suggested} />;
+                  return (
+                     <View key={libraryKey(movie)} style={[l.carouselSlide, { width }]}>
+                        {index === page ? (
+                           <Tap
+                              label={suggested ? `Para ti, ${movie.title}` : movie.title}
+                              onPress={() => s.open({ name: 'Ficha', movie })}
+                           >
+                              {hero}
+                           </Tap>
+                        ) : (
+                           <View aria-hidden importantForAccessibility="no-hide-descendants">
+                              {hero}
+                           </View>
+                        )}
+                     </View>
+                  );
+               })}
+            </ScrollView>
+         )}
+         {last > 0 && (
+            <View style={[l.row, l.center]}>
+               <Round
+                  name="back"
+                  appearance="plain"
+                  label="Destacado anterior"
+                  disabled={!width || page === 0}
+                  onPress={() => goTo(page - 1)}
+               />
+               <View
+                  style={l.row}
+                  accessibilityRole="text"
+                  accessibilityLabel={`Destacado ${page + 1} de ${covers.length}`}
+                  accessibilityLiveRegion="polite"
+               >
+                  {covers.map((movie, index) => (
+                     <View
+                        key={libraryKey(movie)}
+                        style={[
+                           l.carouselDot,
+                           { backgroundColor: index === page ? c.accent : c.faint },
+                           index === page && l.carouselCurrentDot,
+                        ]}
+                     />
+                  ))}
+               </View>
+               <Round
+                  name="next"
+                  appearance="plain"
+                  label="Siguiente destacado"
+                  disabled={!width || page === last}
+                  onPress={() => goTo(page + 1)}
+               />
+            </View>
+         )}
+      </View>
+   );
 }
 
 /**
@@ -247,11 +371,18 @@ export function Explore({ active }: { active: boolean }) {
       return (feed.movies.length ? feed.movies : local).filter(visible);
    }, [term, feed.movies, local, visible]);
 
-   const { cover, personalized, movies } = useMemo(() => {
-      if (!discover || results.length < 2) return { movies: results };
+   const { covers, personalized, movies } = useMemo(() => {
+      if (!discover || results.length < 2)
+         return { covers: [], personalized: false, movies: results };
       const suggestion = profile && pickCover(profile.movies.filter(visible), s.cover);
       const firstPage = feed.firstPage?.filter(visible) ?? results;
-      return featureTitle(results, firstPage, s.cover, suggestion);
+      const featured = featureTitle(results, firstPage, s.cover, suggestion);
+      if (!featured.cover) return { covers: [], personalized: false, movies: results };
+      const coverKey = libraryKey(featured.cover);
+      const additional = firstPage
+         .filter((movie) => movie.backdrop && libraryKey(movie) !== coverKey)
+         .slice(0, 4);
+      return { ...featured, covers: [featured.cover, ...additional] };
    }, [discover, results, profile, visible, s.cover, feed.firstPage]);
 
    /**
@@ -328,13 +459,12 @@ export function Explore({ active }: { active: boolean }) {
                local={!!results.length && !feed.movies.length}
             />
          )}
-         {cover && (
-            <Tap
-               label={personalized ? `Para ti, ${cover.title}` : cover.title}
-               onPress={() => s.open({ name: 'Ficha', movie: cover })}
-            >
-               <Hero movie={cover} personalized={personalized} />
-            </Tap>
+         {!!covers.length && (
+            <FeaturedCarousel
+               key={JSON.stringify(covers.map(libraryKey))}
+               covers={covers}
+               personalized={personalized}
+            />
          )}
          {feed.loading ? (
             <View style={l.shelfHeading}>
