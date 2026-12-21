@@ -38,16 +38,9 @@ import { localTabs, Navigation, tabNames, useTabMotion } from '@/src/navigation'
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
-import { SagaPage, Sagas } from '@/src/sagas';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
 import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
-import {
-   load,
-   saveAppearance,
-   saveLibrary,
-   saveRecentLibrarySearches,
-   saveSagas,
-} from '@/src/storage';
+import { load, saveAppearance, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
 import {
    type AppearancePreference,
    ColorsContext,
@@ -88,10 +81,6 @@ function initialTab(): Tab {
  */
 function screen(route: Route) {
    switch (route.name) {
-      case 'Sagas':
-         return <Sagas movie={route.movie} />;
-      case 'Saga':
-         return <SagaPage initial={route.saga} editing={route.editing} />;
       case 'Favoritos':
          return <Favorites />;
       case 'Ruleta':
@@ -138,8 +127,6 @@ function Journal({
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
 }) {
-   const [sagas, setSagas] = useState(initial.sagas);
-   const writingSaga = useRef(false);
    const [library, setLibrary] = useState(initial.library);
    const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
       initial.profileHighlights
@@ -294,34 +281,10 @@ function Journal({
          }
       }
    }, []);
-   /**
-    * Publishes a saga change after local persistence.
-    * @param saga New or updated group.
-    * @param remove Whether to delete the group.
-    * @returns A promise indicating whether the write succeeded.
-    */
-   const changeSaga: Session['changeSaga'] = async (saga, remove) => {
-      if (writingSaga.current) return false;
-      writingSaga.current = true;
-      try {
-         const remaining = sagas.filter((item) => item.id !== saga.id);
-         const next = remove ? remaining : [saga, ...remaining];
-         await saveSagas(next);
-         setSagas(next);
-         return true;
-      } catch {
-         notify('No se pudo guardar la saga', 'Vuelve a intentarlo.');
-         return false;
-      } finally {
-         writingSaga.current = false;
-      }
-   };
    const session: Session = {
       appearance,
       setAppearance,
       library,
-      sagas,
-      changeSaga,
       profileHighlights,
       setProfileHighlights,
       cover: initial.cover,

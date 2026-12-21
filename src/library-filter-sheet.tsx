@@ -160,16 +160,7 @@ export function LibraryFilterSheet({
                      </View>
                   )}
                   <Button
-                     title={
-                        count
-                           ? 'Ver ' +
-                             (draft.media === 'Sagas'
-                                ? count === 1
-                                   ? '1 saga'
-                                   : count + ' sagas'
-                                : titleCount(count))
-                           : 'Aplicar filtros'
-                     }
+                     title={count ? 'Ver ' + titleCount(count) : 'Aplicar filtros'}
                      onPress={() => apply(draft)}
                   />
                </View>

@@ -32,9 +32,16 @@ import {
    shade,
    useColors,
 } from '@/src/theme';
-import { TitleGroups, TitleRows } from '@/src/title-groups';
+import { MovieCollection, TitleRows, useCollection } from '@/src/title-groups';
 import { TitlePicker } from '@/src/title-picker';
-import { complete, relatedTitles, type TmdbProblem, tmdbProblem, tmdbScore } from '@/src/tmdb';
+import {
+   complete,
+   recommendedMovies,
+   similarSeries,
+   type TmdbProblem,
+   tmdbProblem,
+   tmdbScore,
+} from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import {
@@ -538,13 +545,22 @@ function RecordHeading({
 }
 
 /**
- * Displays related catalog titles on the current detail page.
- * @param props Source identifier.
- * @param props.id Catalog number.
- * @param props.media Optional series marker.
- * @returns Inline poster rows and loading controls.
+ * Displays inline recommendations without repeating official collection members.
+ * @param props Recommendation settings.
+ * @param props.movie Source movie or series.
+ * @param props.series Whether to request similar series.
+ * @param props.exclude Official collection members to omit.
+ * @returns Related titles and loading controls.
  */
-function SimilarTitles({ id, media }: Pick<Film, 'id' | 'media'>) {
+function RelatedTitles({
+   movie,
+   series = false,
+   exclude,
+}: {
+   movie: Film;
+   series?: boolean;
+   exclude?: Film[];
+}) {
    const s = useSession();
    const c = useColors();
    const [attempt, retry] = useState(0);
@@ -553,7 +569,10 @@ function SimilarTitles({ id, media }: Pick<Film, 'id' | 'media'>) {
    useEffect(() => {
       const controller = new AbortController();
       const { signal } = controller;
-      relatedTitles(s.credential, { id, media }, undefined, signal).then(
+      const request = series
+         ? similarSeries(s.credential, movie.id, signal)
+         : recommendedMovies(s.credential, movie, signal);
+      request.then(
          (items) => {
             if (!signal.aborted) setResult({ attempt, items });
          },
@@ -562,18 +581,26 @@ function SimilarTitles({ id, media }: Pick<Film, 'id' | 'media'>) {
          }
       );
       return () => controller.abort();
-   }, [s.credential, id, media, attempt]);
-   const items = result?.items;
+   }, [s.credential, movie, series, attempt]);
+   const items = result?.items?.filter((item) => !exclude?.some((other) => other.id === item.id));
    if (items && !items.length) return null;
    return (
       <View style={l.group}>
-         <ShelfHeading title={media ? 'Series similares' : 'Películas similares'} />
+         <ShelfHeading
+            title={
+               series
+                  ? 'Series similares'
+                  : movie.media
+                    ? 'Películas recomendadas'
+                    : 'Películas similares'
+            }
+         />
          {result?.attempt !== attempt ? (
             <ActivityIndicator color={c.accent} />
          ) : !items ? (
             <Button
                variant="soft"
-               title="Volver a cargar similares"
+               title="Volver a cargar recomendaciones"
                onPress={() => retry((n) => n + 1)}
             />
          ) : (
@@ -612,6 +639,7 @@ function SimilarTitles({ id, media }: Pick<Film, 'id' | 'media'>) {
 function FilmInfo({ movie }: { movie: Film }) {
    const s = useSession();
    const [expanded, setExpanded] = useState(false);
+   const collection = useCollection(movie.collection?.id);
    const [castExpanded, setCastExpanded] = useState(false);
    const [picker, setPicker] = useState<Person>();
    const online = s.connected && !!s.credential;
@@ -657,7 +685,11 @@ function FilmInfo({ movie }: { movie: Film }) {
                )}
             </View>
          )}
-         <TitleGroups movie={movie} cover={(item) => <Poster tile movie={item} />} />
+         <MovieCollection
+            movie={movie}
+            state={collection}
+            cover={(item) => <Poster tile movie={item} />}
+         />
          {credits.map(({ label, people, text }) =>
             text ? (
                <View key={label} style={l.feedback}>
@@ -723,10 +755,10 @@ function FilmInfo({ movie }: { movie: Film }) {
                </View>
             ) : null
          )}
-         {online && <SimilarTitles id={movie.id} media={movie.media} />}
+         {online && <RelatedTitles movie={movie} exclude={collection.items} />}
+         {online && movie.media && <RelatedTitles movie={movie} series />}
          {picker && (
             <TitlePicker
-               movie={movie}
                person={picker}
                summary={(item) => <FilmSummary movie={item} />}
                close={() => setPicker(undefined)}

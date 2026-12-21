@@ -4,13 +4,7 @@ import { z } from 'zod';
 import type { ProfileHighlights } from '@/src/activity';
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
 import { type SavedLibraryFilter, savedLibraryFiltersSchema } from '@/src/library';
-import {
-   type Library,
-   librarySchema,
-   preferencesSchema,
-   type Saga,
-   sagasSchema,
-} from '@/src/model';
+import { type Library, librarySchema, preferencesSchema } from '@/src/model';
 import type { TmdbSync } from '@/src/session';
 import { type AppearancePreference, appearances } from '@/src/theme';
 
@@ -95,7 +89,6 @@ export async function load() {
       series,
       tier,
       seriesTier,
-      sagas,
    ] = await Promise.all([
       AsyncStorage.getItem('library'),
       AsyncStorage.getItem('preferences'),
@@ -109,7 +102,6 @@ export async function load() {
       AsyncStorage.getItem('profileFavoriteSeries'),
       AsyncStorage.getItem(movieTierKey),
       AsyncStorage.getItem(seriesTierKey),
-      AsyncStorage.getItem('sagas'),
    ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
@@ -125,7 +117,6 @@ export async function load() {
       cover,
       profileHighlights: { movieTier, seriesTier: rankedSeries },
       library,
-      sagas: sagas ? sagasSchema.parse(JSON.parse(sagas)) : [],
       recentSearches,
       key: key ?? '',
       tmdbSync,
@@ -152,12 +143,17 @@ export function saveRecentLibrarySearches(searches: string[]) {
 }
 
 /**
- * Loads saved library filters. Takes no inputs.
+ * Restores supported library filters and skips obsolete presets. Takes no inputs.
  * @returns A promise for the saved filter presets.
  */
 export async function loadLibraryFilters() {
    const raw = await AsyncStorage.getItem(libraryFiltersKey);
-   return raw ? savedLibraryFiltersSchema.parse(JSON.parse(raw)) : [];
+   if (!raw) return [];
+   const presets = z.array(z.unknown()).parse(JSON.parse(raw));
+   return presets.flatMap((value) => {
+      const result = savedLibraryFiltersSchema.element.safeParse(value);
+      return result.success ? [result.data] : [];
+   });
 }
 
 /**
@@ -194,13 +190,4 @@ export function saveTmdbSync(enabled: boolean) {
  */
 export function saveLibrary(library: Library) {
    return AsyncStorage.setItem('library', JSON.stringify(library));
-}
-
-/**
- * Stores personal collections.
- * @param sagas Updated groups.
- * @returns A promise for the write.
- */
-export function saveSagas(sagas: Saga[]) {
-   return AsyncStorage.setItem('sagas', JSON.stringify(sagasSchema.parse(sagas)));
 }

@@ -124,7 +124,7 @@ export function ShelfSeparator() {
  * @param props.children Additional active filters.
  * @returns Media chips and a filter action.
  */
-export function CatalogControls<M extends Catalog | 'Sagas'>({
+export function CatalogControls({
    options,
    media,
    onChange,
@@ -132,9 +132,9 @@ export function CatalogControls<M extends Catalog | 'Sagas'>({
    showMediaIcons = true,
    children,
 }: {
-   options: readonly M[];
-   media?: M;
-   onChange: (media?: M) => void;
+   options: readonly Catalog[];
+   media?: Catalog;
+   onChange: (media?: Catalog) => void;
    openFilters: () => void;
    showMediaIcons?: boolean;
    children?: ReactNode;

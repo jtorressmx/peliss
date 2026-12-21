@@ -1119,7 +1119,7 @@ export async function publish(
  * Loads a collection in release order.
  * @param key Catalog credential.
  * @param id Collection identifier.
- * @param signal Cancels the import.
+ * @param signal Cancels the collection request.
  * @returns A promise for ordered movies.
  */
 export async function collectionMovies(key: string, id: number, signal: AbortSignal) {
@@ -1148,29 +1148,20 @@ export async function collectionMovies(key: string, id: number, signal: AbortSig
 }
 
 /**
- * Finds related titles or a person's credits.
+ * Reads movie and series credits for a person.
  * @param key Catalog credential.
- * @param movie Current title.
- * @param personId Person identifier for credit searches.
+ * @param personId Person identifier.
  * @param signal Cancellation signal.
  * @returns A promise for distinct titles.
  */
-export async function relatedTitles(
-   key: string,
-   movie: Pick<Film, 'id' | 'media'>,
-   personId: number | undefined,
-   signal: AbortSignal
-) {
-   const route = personId
-      ? 'person/' + personId + '/combined_credits?'
-      : (movie.media ?? 'movie') + '/' + movie.id + '/similar?';
-   const data = await cachedRequest(key, route, detailLifetime, false, { signal });
-   if (!personId)
-      return catalogMovies(
-         data,
-         (item) => item.id !== movie.id,
-         movie.media ? 'Series' : 'Películas'
-      );
+export async function personTitles(key: string, personId: number, signal: AbortSignal) {
+   const data = await cachedRequest(
+      key,
+      'person/' + personId + '/combined_credits?',
+      detailLifetime,
+      false,
+      { signal }
+   );
    const rows = z.array(
       z.object({ media_type: z.string(), adult: z.boolean().optional() }).passthrough()
    );
@@ -1191,6 +1182,28 @@ export async function relatedTitles(
       b.year.localeCompare(a.year)
    );
 }
+
+const seriesConnections = new Map<number, number[]>([
+   [1396, [559969]],
+   [60059, [559969]],
+   [1437, [16320]],
+   [33907, [535544]],
+]);
+const collectionConnections = new Map<number, number[]>([
+   [10, [330459, 348350]],
+   [119, [49051]],
+   [121938, [120]],
+   [1241, [259316]],
+   [435259, [671]],
+]);
+const movieConnections = new Map<number, number[]>([
+   [330459, [11]],
+   [348350, [11]],
+   [49051, [120]],
+   [120, [49051]],
+   [259316, [671]],
+   [671, [259316]],
+]);
 
 /**
  * Reads a linked movie using the same cached details as its page.

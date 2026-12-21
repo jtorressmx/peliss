@@ -52,34 +52,6 @@ export function libraryKey(movie: Film) {
    return movie.media === 'tv' ? `tv:${movie.id}` : String(movie.id);
 }
 
-export const roles = [
-   'Principal',
-   'Precuela',
-   'Secuela',
-   'Historia paralela',
-   'Prólogo',
-   'Epílogo',
-] as const;
-export const sagasSchema = z.array(
-   z.object({
-      id: z.string(),
-      name: z.string().trim().min(1),
-      category: z.string(),
-      collectionId: z.number().optional(),
-      items: z.array(z.object({ movie: filmSchema, role: z.enum(roles), unofficial: z.boolean() })),
-   })
-);
-export type Saga = z.infer<typeof sagasSchema>[number];
-
-/**
- * Creates a regular installment.
- * @param movie Selected title.
- * @returns A group entry.
- */
-export function sagaPart(movie: Film): Saga['items'][number] {
-   return { movie, role: 'Principal', unofficial: false };
-}
-
 export const ratingSchema = z.number().min(0).max(10).multipleOf(0.1);
 const viewingFields = z.object({
    date: z.iso.date().nullable(),
