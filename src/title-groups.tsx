@@ -167,7 +167,8 @@ export function MovieCollection({
    const { items, failed, retry } = state;
    const current = libraryKey(movie);
    const index = items?.findIndex((part) => libraryKey(part) === current) ?? -1;
-   if (!collection || (!items && (!s.connected || !s.credential))) return null;
+   if (!collection || items?.length === 0 || (!items && (!s.connected || !s.credential)))
+      return null;
    return (
       <View style={l.feedback}>
          <View style={l.filmStatus}>

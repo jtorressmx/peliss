@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { filmSchema } from '@/src/model';
 
-const storageKey = 'peliss.catalogPages.v1';
+const storageKey = 'peliss.catalogPages.v2';
 const maxPages = 100;
 const hour = 60 * 60_000;
 const retention = 14 * 24 * hour;

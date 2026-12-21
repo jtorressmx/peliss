@@ -413,6 +413,18 @@ function catalogFilm(movie: z.infer<typeof summary>, catalog: Catalog) {
 }
 
 /**
+ * Checks explicit media types while allowing single-type endpoints to omit the field.
+ * @param item Raw catalog result.
+ * @param catalog Expected media catalog.
+ * @returns Whether the item belongs to the requested catalog.
+ */
+function matchesMedia(item: unknown, catalog: Catalog) {
+   return typeof item === 'object' && item !== null && 'media_type' in item
+      ? item.media_type === (catalog === 'Series' ? 'tv' : 'movie')
+      : true;
+}
+
+/**
  * Reads usable titles from a catalog response.
  * @param data Raw title list.
  * @param eligible Optional inclusion rule for valid summaries.
@@ -425,13 +437,14 @@ function catalogMovies(
    catalog: Catalog = 'Películas'
 ): Film[] {
    const { results } = movieList.parse(data);
-   const movies = results.flatMap((item) => {
+   const titles = results.filter((item) => matchesMedia(item, catalog));
+   const movies = titles.flatMap((item) => {
       const summaryResult = (catalog === 'Series' ? seriesSummary : summary).safeParse(item);
       if (!summaryResult.success) return [];
       const film = catalogFilm(summaryResult.data, catalog);
       return film.success ? [film.data] : [];
    });
-   if (results.length && !movies.length) throw new TmdbError(undefined, undefined, 'response');
+   if (titles.length && !movies.length) throw new TmdbError(undefined, undefined, 'response');
    return movies.filter(eligible);
 }
 
@@ -1126,20 +1139,17 @@ export async function collectionMovies(key: string, id: number, signal: AbortSig
    const data = await cachedRequest(key, 'collection/' + id + '?', detailLifetime, false, {
       signal,
    });
-   const { parts } = z
-      .object({
-         parts: z
-            .array(
-               summary.extend({
-                  release_date: z
-                     .string()
-                     .nullish()
-                     .transform((value) => value ?? ''),
-               })
-            )
-            .min(1),
-      })
-      .parse(data);
+   const raw = z.object({ parts: z.array(z.unknown()) }).parse(data);
+   const parts = z
+      .array(
+         summary.extend({
+            release_date: z
+               .string()
+               .nullish()
+               .transform((value) => value ?? ''),
+         })
+      )
+      .parse(raw.parts.filter((item) => matchesMedia(item, 'Películas')));
    return catalogMovies({
       results: parts.sort((a, b) =>
          (a.release_date || '9999').localeCompare(b.release_date || '9999')
@@ -1220,6 +1230,7 @@ async function linkedMovie(key: string, id: number, signal: AbortSignal) {
       false,
       { signal }
    );
+   if (!matchesMedia(data, 'Películas')) return [];
    const movie = summary
       .omit({ genre_ids: true })
       .extend({ adult: z.boolean().optional(), genres: z.array(z.object({ id: z.number() })) })
