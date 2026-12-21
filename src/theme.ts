@@ -30,6 +30,8 @@ export const reelSize = {
    height: 0.455,
    perspective: 850,
    entrance: 440,
+   discoveryDuration: 2400,
+   mosaicLimit: 12,
    blur: 7,
 };
 export const statStartScale = 0.74;
@@ -332,6 +334,7 @@ export const layout = StyleSheet.create({
       borderRadius: 20,
       overflow: 'hidden',
    },
+   discoveryResult: { minHeight: 158 },
    reelResult: { alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 96 },
    reelActions: { minHeight: 108, gap: 8 },
    gridRow: { marginHorizontal: -collectionGap / 2 },

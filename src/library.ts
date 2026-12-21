@@ -220,7 +220,7 @@ export function shelfRows(shelves: Shelf[], limits: ReadonlyMap<string, number>)
 
 /**
  * Builds a poster reel from the current title to a uniformly selected title.
- * @param movies Eligible titles from one watchlist.
+ * @param movies Eligible titles from a catalog or watchlist.
  * @param previous Last winner to exclude from a repeat draw.
  * @returns The reel and winning index, or nothing without a choice.
  */

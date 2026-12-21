@@ -10,7 +10,7 @@ export type Tab = 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
    | { name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' | 'Favoritos' }
-   | { name: 'Ruleta'; catalog: Catalog; movies: Film[] }
+   | { name: 'Ruleta'; catalog: Catalog | 'Explorar'; movies: Film[] }
    | { name: 'Ficha'; movie: Film; random?: boolean; editProgress?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
