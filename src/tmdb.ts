@@ -2,7 +2,15 @@ import { z } from 'zod';
 
 import { restoreCatalogPages, saveCatalogPage, savedCatalogPage } from '@/src/catalog-cache';
 import { readCredential, sessionKey, writeCredential } from '@/src/credentials';
-import { type Catalog, catalogs, type Film, filmSchema, libraryKey } from '@/src/model';
+import {
+   type Catalog,
+   catalogs,
+   type Film,
+   filmSchema,
+   libraryKey,
+   personSchema,
+   referenceSchema,
+} from '@/src/model';
 import { rankTitles, searchAlternatives } from '@/src/search';
 import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
 
@@ -78,14 +86,15 @@ const ratedMovie = z.object({
 });
 const favoriteMovie = ratedMovie.pick({ id: true });
 const details = z.object({
+   belongs_to_collection: referenceSchema.nullish(),
    runtime: z.number().nullable(),
    credits: z.object({
-      cast: z.array(z.object({ name: z.string() })),
-      crew: z.array(z.object({ name: z.string(), job: z.string() })),
+      cast: z.array(personSchema),
+      crew: z.array(personSchema.extend({ job: z.string() })),
    }),
 });
 const seriesDetails = details.pick({ credits: true }).extend({
-   created_by: z.array(z.object({ name: z.string() })),
+   created_by: z.array(personSchema),
    episode_run_time: z.array(z.number().int().nonnegative()).optional(),
    last_episode_to_air: z
       .object({
@@ -901,6 +910,20 @@ export async function complete(key: string, movie: Film, refresh = false): Promi
       ...movie,
       minutes: ('runtime' in info ? info.runtime : typicalRuntime) || movie.minutes,
       seasons: 'seasons' in info ? availableSeasons(info) : undefined,
+      collection:
+         'belongs_to_collection' in info ? (info.belongs_to_collection ?? undefined) : undefined,
+      directors:
+         'created_by' in info
+            ? info.created_by
+            : info.credits.crew.filter((p) => p.job === 'Director'),
+      writers: [
+         ...new Map(
+            info.credits.crew
+               .filter((p) => ['Writer', 'Screenplay', 'Story', 'Novel'].includes(p.job))
+               .map((p) => [p.id, p])
+         ).values(),
+      ],
+      actors: info.credits.cast.slice(0, 8),
       director:
          'created_by' in info
             ? info.created_by.map((creator) => creator.name).join(', ')
@@ -1090,4 +1113,81 @@ export async function publish(
       if ((await readCredential(sessionKey)) === session) await writeCredential(sessionKey, '');
       return false;
    }
+}
+
+/**
+ * Loads a collection in release order.
+ * @param key Catalog credential.
+ * @param id Collection identifier.
+ * @param signal Cancels the import.
+ * @returns A promise for ordered movies.
+ */
+export async function collectionMovies(key: string, id: number, signal: AbortSignal) {
+   const data = await cachedRequest(key, 'collection/' + id + '?', detailLifetime, false, {
+      signal,
+   });
+   const { parts } = z
+      .object({
+         parts: z
+            .array(
+               summary.extend({
+                  release_date: z
+                     .string()
+                     .nullish()
+                     .transform((value) => value ?? ''),
+               })
+            )
+            .min(1),
+      })
+      .parse(data);
+   return catalogMovies({
+      results: parts.sort((a, b) =>
+         (a.release_date || '9999').localeCompare(b.release_date || '9999')
+      ),
+   });
+}
+
+/**
+ * Finds related titles or a person's credits.
+ * @param key Catalog credential.
+ * @param movie Current title.
+ * @param personId Person identifier for credit searches.
+ * @param signal Cancellation signal.
+ * @returns A promise for distinct titles.
+ */
+export async function relatedTitles(
+   key: string,
+   movie: Pick<Film, 'id' | 'media'>,
+   personId: number | undefined,
+   signal: AbortSignal
+) {
+   const route = personId
+      ? 'person/' + personId + '/combined_credits?'
+      : (movie.media ?? 'movie') + '/' + movie.id + '/similar?';
+   const data = await cachedRequest(key, route, detailLifetime, false, { signal });
+   if (!personId)
+      return catalogMovies(
+         data,
+         (item) => item.id !== movie.id,
+         movie.media ? 'Series' : 'Películas'
+      );
+   const rows = z.array(
+      z.object({ media_type: z.string(), adult: z.boolean().optional() }).passthrough()
+   );
+   const { cast, crew } = z.object({ cast: rows, crew: rows }).parse(data);
+   const credits = [...crew, ...cast].filter((item) => !item.adult);
+   const titles = catalogs.flatMap((catalog) =>
+      catalogMovies(
+         {
+            results: credits.filter(
+               (item) => item.media_type === (catalog === 'Series' ? 'tv' : 'movie')
+            ),
+         },
+         undefined,
+         catalog
+      )
+   );
+   return [...new Map(titles.map((item) => [libraryKey(item), item])).values()].sort((a, b) =>
+      b.year.localeCompare(a.year)
+   );
 }

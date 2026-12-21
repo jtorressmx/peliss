@@ -4,6 +4,12 @@ const path = z
    .string()
    .regex(/^\/[\w.-]+$/)
    .optional();
+export const referenceSchema = z.object({ id: z.number().int().positive(), name: z.string() });
+export const personSchema = referenceSchema.extend({
+   profile_path: path.nullable(),
+   character: z.string().optional(),
+});
+export type Person = z.infer<typeof personSchema>;
 export const filmSchema = z.object({
    id: z.number().int().positive(),
    media: z.literal('tv').optional(),
@@ -24,6 +30,10 @@ export const filmSchema = z.object({
    score: z.number(),
    poster: path,
    backdrop: path,
+   collection: referenceSchema.optional(),
+   directors: z.array(personSchema).optional(),
+   writers: z.array(personSchema).optional(),
+   actors: z.array(personSchema).optional(),
    director: z.string(),
    cast: z.string(),
    minutes: z.number(),
@@ -40,6 +50,34 @@ export type Catalog = (typeof catalogs)[number];
  */
 export function libraryKey(movie: Film) {
    return movie.media === 'tv' ? `tv:${movie.id}` : String(movie.id);
+}
+
+export const roles = [
+   'Principal',
+   'Precuela',
+   'Secuela',
+   'Historia paralela',
+   'Prólogo',
+   'Epílogo',
+] as const;
+export const sagasSchema = z.array(
+   z.object({
+      id: z.string(),
+      name: z.string().trim().min(1),
+      category: z.string(),
+      collectionId: z.number().optional(),
+      items: z.array(z.object({ movie: filmSchema, role: z.enum(roles), unofficial: z.boolean() })),
+   })
+);
+export type Saga = z.infer<typeof sagasSchema>[number];
+
+/**
+ * Creates a regular installment.
+ * @param movie Selected title.
+ * @returns A group entry.
+ */
+export function sagaPart(movie: Film): Saga['items'][number] {
+   return { movie, role: 'Principal', unofficial: false };
 }
 
 export const ratingSchema = z.number().min(0).max(10).multipleOf(0.1);
