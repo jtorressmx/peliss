@@ -415,16 +415,15 @@ export function Explore({ active }: { active: boolean }) {
           : results.length
             ? 'Buscando más resultados…'
             : 'Buscando…';
-   const shuffle = !term && movies.length > 1 && (
+   const candidates = useMemo(() => {
+      if (term) return [];
+      const films = results.filter((movie) => !movie.media);
+      return films.length ? films : results;
+   }, [results, term]);
+   const shuffle = candidates.length > 1 && (
       <Tap
          style={[l.row, l.fieldAction]}
-         onPress={() =>
-            s.open({
-               name: 'Ficha',
-               movie: movies[Math.floor(Math.random() * movies.length)],
-               random: true,
-            })
-         }
+         onPress={() => s.open({ name: 'Ruleta', catalog: 'Explorar', movies: candidates })}
       >
          <Icon name="shuffle" color={c.accent} />
          <T kind="label" color={c.accent}>
