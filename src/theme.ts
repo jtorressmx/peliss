@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 export const ink = {
    white: '#ffffff',
@@ -17,6 +17,7 @@ export const ink = {
 };
 export const previewWidth = 430;
 export const previewHeight = 860;
+export const detailCoverSize = { min: 280, max: 360, width: 0.86, height: 0.44 };
 export const selectionDuration = 180;
 export const tabMotion = { duration: 300, distance: 16, opacity: 0.6 };
 export const tabBar = { height: 68, gap: 16, tabWidth: 116, padding: 6, border: 1 };
@@ -41,7 +42,7 @@ export const shade = {
    bar: [ink.white, '#a2ceff', '#6696ff'],
    story: [ink.cobalt, '#192e85', '#0c1435'],
    cover: ['#11101314', '#11101338', '#111013af', '#111013f5'],
-   detail: ['#1110136b', '#11101300', '#11101305', '#1110138f', '#111013fc'],
+   detail: ['#11101300', '#111013a8', '#111013ca', '#111013fa'],
 } as const;
 
 export const appearances = ['Sistema', 'Claro', 'Oscuro'] as const;
@@ -105,6 +106,8 @@ export function useColors() {
 const heavy = 'Manrope_800ExtraBold';
 const collectionGap = 10;
 const coverFrame = { minHeight: 178, borderRadius: 20 };
+const pageInset = 24;
+const detailInset = 48;
 export const type = StyleSheet.create({
    display: { fontFamily: heavy, fontSize: 44, lineHeight: 49, letterSpacing: -2.2 },
    page: { fontFamily: heavy, fontSize: 36, lineHeight: 42, letterSpacing: -1.8 },
@@ -137,6 +140,44 @@ export const layout = StyleSheet.create({
    },
    featuredScore: { alignSelf: 'flex-start', flexGrow: 1 },
    featuredLink: { backgroundColor: ink.warm },
+   detailCover: {
+      overflow: 'hidden',
+      backgroundColor: ink.black,
+      justifyContent: 'flex-end',
+      paddingBottom: detailInset,
+   },
+   detailShade: {
+      position: 'absolute',
+      left: -pageInset,
+      right: -pageInset,
+      bottom: -detailInset,
+      top: -88,
+   },
+   coverCaption: { flexDirection: 'row', alignItems: 'flex-end', gap: 14 },
+   coverTitle: { gap: 3 },
+   detailPoster: { width: 84, height: 126 },
+   detailNavigation: { position: 'absolute', left: 0, right: 0 },
+   detailContent: {
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      marginTop: -24,
+      paddingTop: 20,
+      gap: 20,
+   },
+   recordCard: { padding: 16, borderRadius: coverFrame.borderRadius, gap: 12 },
+   recordHeader: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+   recordForm: { gap: 20, paddingTop: 20 },
+   recordReview: { minHeight: 96 },
+   recordLink: { minHeight: 44, alignSelf: 'flex-start', gap: 6 },
+   estimateCard: { borderRadius: coverFrame.borderRadius, padding: 12, gap: 8 },
+   estimateInput: { width: 76, textAlign: 'center' },
+   recordRule: { height: StyleSheet.hairlineWidth },
+   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+   sheetBackdrop: {
+      position: 'absolute',
+      inset: 0,
+      ...Platform.select({ web: { backdropFilter: 'blur(5px)' } }),
+   },
    carouselSlide: { flexShrink: 0 },
    carouselDot: { width: 6, height: 6, borderRadius: 3 },
    carouselCurrentDot: { width: 16 },
@@ -195,7 +236,7 @@ export const layout = StyleSheet.create({
    ratingTick: { width: 1, height: 5, borderRadius: 1 },
    ratingTickMajor: { height: 8 },
    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-   pad: { paddingHorizontal: 24 },
+   pad: { paddingHorizontal: pageInset },
    field: {
       ...type.body,
       borderRadius: 16,
@@ -388,6 +429,8 @@ export const layout = StyleSheet.create({
       justifyContent: 'center',
       alignItems: 'center',
    },
+   roundedAction: { borderRadius: 25 },
+   iconAction: { width: 50, paddingHorizontal: 0 },
    chip: {
       maxWidth: '100%',
       minHeight: 36,

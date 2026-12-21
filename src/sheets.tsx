@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { dayKey, normalize } from '@/src/model';
+import { useSession } from '@/src/session';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
 
@@ -49,6 +50,7 @@ export function Sheet({
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
+   const { motionEnabled } = useSession();
    const sheet = (
       <KeyboardAvoidingView
          behavior="padding"
@@ -57,11 +59,7 @@ export function Sheet({
             { justifyContent: 'flex-end', backgroundColor: c.sheetScrim, paddingTop: safe.top + 8 },
          ]}
       >
-         <Pressable
-            accessibilityLabel="Cerrar"
-            style={{ position: 'absolute', inset: 0 }}
-            onPress={close}
-         />
+         <Pressable accessibilityLabel="Cerrar" style={l.sheetBackdrop} onPress={close} />
          <View
             style={[
                l.pad,
@@ -92,7 +90,7 @@ export function Sheet({
             />
             <View style={[l.between, { marginBottom: 10 }]}>
                {back && <Round name="back" label="Volver al paso anterior" onPress={back} />}
-               <T kind="sheet" style={l.fill}>
+               <T kind="sheet" accessibilityRole="header" style={l.fill}>
                   {title}
                </T>
                <Round name="close" label="Cerrar" onPress={close} />
@@ -117,13 +115,63 @@ export function Sheet({
    return (
       <Modal
          transparent
-         animationType="fade"
+         animationType={motionEnabled ? 'fade' : 'none'}
          statusBarTranslucent
          navigationBarTranslucent
          onRequestClose={back ?? close}
       >
          {androidPreviewEnabled ? <AndroidPreview overlay>{sheet}</AndroidPreview> : sheet}
       </Modal>
+   );
+}
+
+/**
+ * Offers the available ways to leave a changed journal draft.
+ * @param props Exit options.
+ * @param props.save Commits the draft when it is valid.
+ * @param props.resume Returns to the editor.
+ * @param props.discard Exits without saving.
+ * @param props.busy Whether a write is in progress.
+ * @returns Save, resume and discard actions.
+ */
+export function ExitActions({
+   save,
+   resume,
+   discard,
+   busy,
+}: {
+   save?: () => void;
+   resume: () => void;
+   discard: () => void;
+   busy: boolean;
+}) {
+   return (
+      <View style={l.feedback}>
+         {save && (
+            <Button
+               rounded
+               title={busy ? 'Guardando…' : 'Guardar y salir'}
+               disabled={busy}
+               onPress={save}
+            />
+         )}
+         <View style={[l.wrap, l.between]}>
+            <Button
+               title="Seguir editando"
+               variant={save ? 'quiet' : 'primary'}
+               rounded
+               disabled={busy}
+               onPress={resume}
+            />
+            <Button
+               title="Salir sin guardar"
+               variant="quiet"
+               danger
+               disabled={busy}
+               onPress={discard}
+            />
+         </View>
+      </View>
    );
 }
 
@@ -178,7 +226,21 @@ export function Calendar({
    const validYear =
       jumpYear >= Number(firstMonth.slice(0, 4)) && jumpYear <= Number(last.slice(0, 4));
    return (
-      <Sheet title={title} close={close}>
+      <Sheet
+         title={title}
+         close={close}
+         footer={
+            !jump && (
+               <Button
+                  rounded
+                  title={busy ? 'Guardando…' : confirmTitle}
+                  icon="check"
+                  disabled={busy || (!!minDate && date < minDate)}
+                  onPress={() => apply(date)}
+               />
+            )
+         }
+      >
          <View style={l.row}>
             <Tap
                label={jump ? 'Volver al calendario' : 'Cambiar mes y año'}
@@ -244,73 +306,64 @@ export function Calendar({
                </View>
             </View>
          ) : (
-            <>
-               <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 22 }}>
-                  {Array.from('LMXJVSD').map((letter) => (
-                     <View key={letter} style={[l.center, { width: '14.285%', height: 32 }]}>
-                        <T kind="small" color={c.muted}>
-                           {letter}
-                        </T>
-                     </View>
-                  ))}
-                  {Array.from({ length: start + count }, (_, i) => {
-                     const number = i + 1 - start;
-                     const key = dayKey(new Date(year, index, number));
-                     return (
-                        <View key={i} style={[l.center, { width: '14.285%', height: 46 }]}>
-                           {number > 0 &&
-                              (key > last || (minDate && key < minDate) ? (
-                                 <T kind="label" color={c.faint}>
+            <View style={l.calendarGrid}>
+               {Array.from('LMXJVSD').map((letter) => (
+                  <View key={letter} style={[l.center, { width: '14.285%', height: 32 }]}>
+                     <T kind="small" color={c.muted}>
+                        {letter}
+                     </T>
+                  </View>
+               ))}
+               {Array.from({ length: start + count }, (_, i) => {
+                  const number = i + 1 - start;
+                  const key = dayKey(new Date(year, index, number));
+                  return (
+                     <View key={i} style={[l.center, { width: '14.285%', height: 46 }]}>
+                        {number > 0 &&
+                           (key > last || (minDate && key < minDate) ? (
+                              <T kind="label" color={c.faint}>
+                                 {number}
+                              </T>
+                           ) : (
+                              <Tap
+                                 label={new Date(year, index, number).toLocaleDateString('es-MX', {
+                                    dateStyle: 'full',
+                                 })}
+                                 selected={key === date}
+                                 onPress={() => setDate(key)}
+                                 style={[
+                                    l.center,
+                                    {
+                                       backgroundColor:
+                                          key === date
+                                             ? c.primary
+                                             : key === today
+                                               ? c.soft
+                                               : undefined,
+                                       width: 38,
+                                       height: 38,
+                                       borderRadius: 19,
+                                    },
+                                 ]}
+                              >
+                                 <T
+                                    kind="label"
+                                    color={
+                                       key === date
+                                          ? ink.white
+                                          : key === today
+                                            ? c.accent
+                                            : undefined
+                                    }
+                                 >
                                     {number}
                                  </T>
-                              ) : (
-                                 <Tap
-                                    label={new Date(year, index, number).toLocaleDateString(
-                                       'es-MX',
-                                       { dateStyle: 'full' }
-                                    )}
-                                    selected={key === date}
-                                    onPress={() => setDate(key)}
-                                    style={[
-                                       l.center,
-                                       {
-                                          backgroundColor:
-                                             key === date
-                                                ? c.primary
-                                                : key === today
-                                                  ? c.soft
-                                                  : undefined,
-                                          width: 38,
-                                          height: 38,
-                                          borderRadius: 19,
-                                       },
-                                    ]}
-                                 >
-                                    <T
-                                       kind="label"
-                                       color={
-                                          key === date
-                                             ? ink.white
-                                             : key === today
-                                               ? c.accent
-                                               : undefined
-                                       }
-                                    >
-                                       {number}
-                                    </T>
-                                 </Tap>
-                              ))}
-                        </View>
-                     );
-                  })}
-               </View>
-               <Button
-                  title={busy ? 'Guardando…' : confirmTitle}
-                  icon="check"
-                  disabled={busy || (!!minDate && date < minDate)}
-                  onPress={() => apply(date)}
-               />
-            </>
+                              </Tap>
+                           ))}
+                     </View>
+                  );
+               })}
+            </View>
          )}
       </Sheet>
    );
@@ -321,6 +374,7 @@ export function Calendar({
  * @param props Category options.
  * @param props.choices Known category names.
  * @param props.initial Active categories.
+ * @param props.excluded Catalog genres already shown on the form.
  * @param props.close Dismiss without saving.
  * @param props.apply Receives the selected names.
  * @returns A category picker.
@@ -328,11 +382,13 @@ export function Calendar({
 export function Categories({
    choices,
    initial,
+   excluded = [],
    apply,
    close,
 }: {
    choices: string[];
    initial: string[];
+   excluded?: string[];
    apply: (values: string[]) => void;
    close: () => void;
 }) {
@@ -345,10 +401,13 @@ export function Categories({
    const [selected, setSelected] = useState(() => [...new Set(initial.map(normalize))]);
    const [name, setName] = useState('');
    const query = normalize(name);
+   const excludedKeys = new Set(excluded.map(normalize));
+   const catalogMatch = excludedKeys.has(query);
    const selectedNames = options.filter((item) => selected.includes(normalize(item)));
-   const suggestions = options.filter(
-      (item) => !selected.includes(normalize(item)) && normalize(item).includes(query)
-   );
+   const suggestions = options.filter((item) => {
+      const key = normalize(item);
+      return !excludedKeys.has(key) && !selected.includes(key) && key.includes(query);
+   });
    const exact = options.find((item) => normalize(item) === query);
 
    /**
@@ -359,7 +418,7 @@ export function Categories({
    function add(item: string) {
       const label = item.trim();
       const key = normalize(label);
-      if (!key) return;
+      if (!key || excludedKeys.has(key)) return;
       if (!options.some((option) => normalize(option) === key)) {
          setOptions((items) => [...items, label].sort((a, b) => a.localeCompare(b, 'es-MX')));
       }
@@ -368,7 +427,11 @@ export function Categories({
    }
 
    return (
-      <Sheet title="Categorías" close={close}>
+      <Sheet
+         title="Categorías"
+         close={close}
+         footer={<Button rounded title="Listo" onPress={() => apply(selectedNames)} />}
+      >
          <View style={{ gap: 14, paddingTop: 8 }}>
             <TextInput
                style={[l.field, { backgroundColor: c.bg, color: c.text }]}
@@ -395,15 +458,25 @@ export function Categories({
                   <T kind="label">Sugerencias</T>
                   <View style={l.wrap}>
                      {suggestions.map((item) => (
-                        <Chip key={item} title={item} active={false} onPress={() => add(item)} />
+                        <Chip
+                           key={item}
+                           title={item}
+                           active={false}
+                           onSurface
+                           onPress={() => add(item)}
+                        />
                      ))}
                   </View>
                </View>
             )}
-            {query && !exact ? (
+            {catalogMatch && (
+               <T kind="small" color={c.muted} accessibilityLiveRegion="polite">
+                  Este género ya aparece en la película.
+               </T>
+            )}
+            {query && !exact && !catalogMatch ? (
                <Button title={`Crear «${name.trim()}»`} variant="soft" onPress={() => add(name)} />
             ) : null}
-            <Button title="Listo" onPress={() => apply(selectedNames)} />
          </View>
       </Sheet>
    );

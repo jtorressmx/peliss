@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ArrowIcon from '@/assets/icons/ArrowUpRight.svg';
 import BookmarkIcon from '@/assets/icons/Bookmark.svg';
+import BookmarkFilledIcon from '@/assets/icons/BookmarkFilled.svg';
 import HomeIcon from '@/assets/icons/BookOpen102.svg';
 import CalendarIcon from '@/assets/icons/CalendarDays.svg';
 import SelectedIcon from '@/assets/icons/CategoriaElegida.svg';
@@ -72,6 +73,7 @@ const illustrations: Record<
 const icons = {
    arrow: ArrowIcon,
    bookmark: BookmarkIcon,
+   bookmarkFilled: BookmarkFilledIcon,
    home: HomeIcon,
    calendar: CalendarIcon,
    selected: SelectedIcon,
@@ -122,6 +124,7 @@ const widths: Partial<Record<IconName, number>> = {
    data: 20,
    cloud: 20,
    bookmark: 20,
+   bookmarkFilled: 20,
    drive: 26,
    catalog: 22,
    next: 18,
@@ -605,13 +608,15 @@ export function SearchField({
 /**
  * Shows a call to action.
  * @param props Button options.
- * @param props.title Visible action.
- * @param props.label Optional accessible action name.
+ * @param props.title Visible action, omitted for an icon-only button.
+ * @param props.label Accessible action name, required for an icon-only button.
  * @param props.compact Whether the action sits alongside a heading.
  * @param props.onPress Action to perform.
  * @param props.variant Button emphasis.
  * @param props.danger Whether the action removes data.
- * @param props.icon Optional action symbol.
+ * @param props.icon Action symbol, required for an icon-only button.
+ * @param props.rounded Whether the button uses a pill shape.
+ * @param props.selected Whether the toggle button is pressed.
  * @param props.disabled Whether activation is unavailable.
  * @returns A flexible button.
  */
@@ -623,17 +628,21 @@ export function Button({
    variant = 'primary',
    danger,
    icon,
+   rounded,
+   selected,
    disabled,
 }: {
-   title: string;
-   label?: string;
    compact?: boolean;
    onPress: () => void;
    variant?: 'primary' | 'soft' | 'quiet';
    danger?: boolean;
-   icon?: IconName;
+   rounded?: boolean;
+   selected?: boolean;
    disabled?: boolean;
-}) {
+} & (
+   | { title: string; label?: string; icon?: IconName }
+   | { title?: undefined; label: string; icon: IconName }
+)) {
    const c = useColors();
    const color =
       variant === 'primary'
@@ -643,33 +652,39 @@ export function Button({
            : variant === 'soft'
              ? c.accent
              : c.text;
+   const backgroundColor =
+      variant === 'primary'
+         ? danger
+            ? c.dangerSurface
+            : c.primary
+         : variant === 'soft'
+           ? c.soft
+           : undefined;
    return (
       <Tap
          onPress={onPress}
          label={label}
+         selected={selected}
          disabled={disabled}
          style={[
             l.action,
             icon && l.row,
             compact && l.compactAction,
+            rounded && l.roundedAction,
+            title === undefined && l.iconAction,
             {
-               flexGrow: compact || variant === 'quiet' ? 0 : 1,
+               flexGrow: title === undefined || compact || variant === 'quiet' ? 0 : 1,
                flexShrink: 1,
-               backgroundColor:
-                  variant === 'primary'
-                     ? danger
-                        ? c.dangerSurface
-                        : c.primary
-                     : variant === 'soft'
-                       ? c.soft
-                       : undefined,
+               backgroundColor,
             },
          ]}
       >
          {icon && <Icon name={icon} size={18} color={color} />}
-         <T kind="label" style={{ flexShrink: 1, textAlign: 'center' }} color={color}>
-            {title}
-         </T>
+         {title !== undefined && (
+            <T kind="label" style={{ flexShrink: 1, textAlign: 'center' }} color={color}>
+               {title}
+            </T>
+         )}
       </Tap>
    );
 }
@@ -795,6 +810,7 @@ export function Segments<S extends string>({
  * Displays text tags with optional removal controls.
  * @param props Tag options.
  * @param props.names Labels to display.
+ * @param props.neutral Read-only labels shown in the default surface color.
  * @param props.onRemove Receives the selected label and its position.
  * @param props.removeLabel Prefix for the accessible removal action.
  * @param props.compact Whether removable tags should match adjacent filter chips.
@@ -802,19 +818,28 @@ export function Segments<S extends string>({
  */
 export function CategoryTags({
    names,
+   neutral = [],
    onRemove,
    removeLabel = 'Quitar categoría',
    compact,
 }: {
    names: string[];
+   neutral?: string[];
    onRemove?: (name: string, index: number) => void;
    removeLabel?: string;
    compact?: boolean;
 }) {
    const c = useColors();
-   if (!names.length) return null;
+   if (!names.length && !neutral.length) return null;
    return (
       <View style={l.wrap}>
+         {neutral.map((name) => (
+            <View key={name} style={[l.chip, l.chipCompact, { backgroundColor: c.subtle }]}>
+               <T kind="small" color={c.muted}>
+                  {name}
+               </T>
+            </View>
+         ))}
          {names.map((name, index) => {
             const style = [l.chip, l.chipCompact, { backgroundColor: c.soft }];
             return onRemove ? (
@@ -887,6 +912,7 @@ export function ShelfHeading({ title, action }: { title: string; action?: ReactN
 export function Page({
    title,
    headerAction,
+   inlineBack,
    back,
    children,
    background,
@@ -900,6 +926,7 @@ export function Page({
 }: {
    title?: string;
    headerAction?: ReactNode;
+   inlineBack?: boolean;
    back?: () => void;
    children: ReactNode;
    background?: ReactNode;
@@ -922,17 +949,26 @@ export function Page({
       },
       contentStyle,
    ];
+   const returnButton = back && <Round name="back" onPress={back} label="Volver" />;
    const content = (
       <>
-         {back && <Round name="back" onPress={back} label="Volver" />}
+         {(!inlineBack || !title) && returnButton}
          {title && (
             <View
                style={[
                   l.row,
-                  { marginTop: back ? 20 : 0, marginBottom: back ? 6 : list ? l.group.gap : 22 },
+                  !inlineBack && {
+                     marginTop: back ? 20 : 0,
+                     marginBottom: back ? 6 : list ? l.group.gap : 22,
+                  },
                ]}
             >
-               <T kind={list ? 'sheet' : 'page'} accessibilityRole="header" style={l.fill}>
+               {inlineBack && returnButton}
+               <T
+                  kind={list || inlineBack ? 'sheet' : 'page'}
+                  accessibilityRole="header"
+                  style={l.fill}
+               >
                   {title}
                </T>
                {headerAction && <View>{headerAction}</View>}
