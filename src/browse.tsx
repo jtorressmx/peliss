@@ -169,7 +169,13 @@ function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personaliz
                      <View key={libraryKey(movie)} style={[l.carouselSlide, { width }]}>
                         {index === page ? (
                            <Tap
-                              label={suggested ? `Para ti, ${movie.title}` : movie.title}
+                              label={[
+                                 suggested ? 'Para ti' : '',
+                                 movie.title,
+                                 movie.media === 'tv' ? 'Serie' : '',
+                              ]
+                                 .filter(Boolean)
+                                 .join(', ')}
                               onPress={() => s.open({ name: 'Ficha', movie })}
                            >
                               {hero}

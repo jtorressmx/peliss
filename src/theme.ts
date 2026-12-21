@@ -361,6 +361,7 @@ export const layout = StyleSheet.create({
    similarRow: { flexDirection: 'row', alignItems: 'flex-start', gap: collectionGap },
    posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
    posterMarks: { position: 'absolute', top: 6, left: 6, right: 6, gap: 4, flexWrap: 'wrap' },
+   seriesBadge: { position: 'absolute', left: 6, bottom: 6 },
    posterStatus: { position: 'absolute', bottom: 6, right: 6 },
    posterMark: {
       backgroundColor: ink.posterScrim,

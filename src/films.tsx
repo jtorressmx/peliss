@@ -289,6 +289,18 @@ export function FilmSummary({ movie, action }: { movie: Film; action?: ReactNode
    );
 }
 
+/**
+ * Marks a series on an exploration poster. Takes no inputs.
+ * @returns An accessible television indicator.
+ */
+function SeriesBadge() {
+   return (
+      <View style={[l.center, l.posterMark]} accessible accessibilityLabel="Serie">
+         <Icon name="series" size={posterIconSize} color={ink.white} />
+      </View>
+   );
+}
+
 export type CollectionSection = 'Explorar' | 'Biblioteca';
 
 /**
@@ -325,12 +337,17 @@ export function FilmTile({
          : exploring && movie.score > 0
            ? movie.score
            : undefined;
-   const { medium, genre } = filmMetadata(movie);
-   const caption = [medium, movie.year].filter(Boolean).join(' · ');
+   const { genre } = filmMetadata(movie);
+   const caption = [movie.year, genre].filter(Boolean).join(' · ');
    return (
       <View style={l.filmStatus}>
          <View>
             <Poster movie={movie} tile />
+            {exploring && movie.media === 'tv' && (
+               <View style={l.seriesBadge}>
+                  <SeriesBadge />
+               </View>
+            )}
             {exploring && status && (
                <View
                   style={[l.center, l.favoritePick, l.posterStatus]}
@@ -367,10 +384,9 @@ export function FilmTile({
             <T kind="label" numberOfLines={2}>
                {movie.title}
             </T>
-            {exploring && (
+            {exploring && !!caption && (
                <T kind="small" color={c.muted} numberOfLines={2}>
                   {caption}
-                  {genre && '\n' + genre}
                </T>
             )}
             {entry?.progress && (exploring || entry.progress.completed) && (
@@ -414,7 +430,7 @@ export function Hero({
    const pageHeight = androidPreviewEnabled ? previewHeight : height;
    const safe = useSafeAreaInsets();
    const series = movie.media === 'tv';
-   const { medium, genre, caption } = filmMetadata(movie);
+   const { medium, genre } = filmMetadata(movie);
    const label = random
       ? 'HALLAZGO AL AZAR'
       : (movie.genres?.join(' · ') || genre || medium).toUpperCase();
@@ -426,7 +442,7 @@ export function Hero({
       : durationLabel(movie.minutes);
    const subtitle = detail
       ? [genre || random ? medium : undefined, movie.year, duration].filter(Boolean).join('  ·  ')
-      : caption;
+      : [movie.year, genre].filter(Boolean).join('  ·  ');
    const hasArtwork = !!movie.poster || !!movie.backdrop;
    const catalogScore = movie.score > 0 && <RatingValue score={movie.score} poster="catalog" />;
    const { min, max, width: widthRatio, height: heightRatio } = detailCoverSize;
@@ -457,7 +473,14 @@ export function Hero({
                locations={[0, 0.28, 0.65, 1]}
             />
          )}
-         {!detail && catalogScore && <View style={l.featuredScore}>{catalogScore}</View>}
+         {!detail && (catalogScore || series) && (
+            <View style={l.featuredScore}>
+               <View style={l.row}>
+                  {catalogScore}
+                  {series && <SeriesBadge />}
+               </View>
+            </View>
+         )}
          <View style={l.coverCaption}>
             {detail && (
                <LinearGradient
