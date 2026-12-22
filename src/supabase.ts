@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 import { z } from 'zod';
 
 import { hasData, importData } from '@/src/backup-data';
@@ -25,6 +26,8 @@ const publishableKey =
    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
    'sb_publishable_w58-G8buW5gHx3OP1R78Pw_K0PZx58m';
 export const configured = !!url && !!publishableKey;
+const runtime: typeof globalThis & { pelissDevSupabase?: SupabaseClient } = globalThis;
+const reuseAcrossRefreshes = __DEV__ && Platform.OS === 'web';
 let client: SupabaseClient | undefined;
 const profilePhotoBucket = 'profile-photos';
 export const profilePhotoLifetime = 300;
@@ -62,11 +65,12 @@ async function request(input: RequestInfo | URL, init?: RequestInit) {
 }
 
 /**
- * Creates a single project client on first use. Takes no inputs.
+ * Reuses the project client across calls and web development refreshes. Takes no inputs.
  * @returns The Peliss client with device-local session storage.
  */
 function supabase() {
    if (!url || !publishableKey) throw new Error('Missing Supabase configuration');
+   if (reuseAcrossRefreshes && runtime.pelissDevSupabase) return runtime.pelissDevSupabase;
    client ??= createClient(url, publishableKey, {
       global: { fetch: request },
       auth: {
@@ -81,6 +85,7 @@ function supabase() {
          detectSessionInUrl: false,
       },
    });
+   if (reuseAcrossRefreshes) runtime.pelissDevSupabase = client;
    return client;
 }
 
