@@ -14,7 +14,6 @@ import {
    Keyboard,
    Platform,
    RefreshControl,
-   ScrollView,
    useWindowDimensions,
    View,
    type ViewStyle,
@@ -27,7 +26,7 @@ import { type Catalog, completedSeries, type Film, gridColumns, libraryKey } fro
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { compactSearchWidth, layout as l, selectionDuration, useColors } from '@/src/theme';
-import { Chip, T, Tap } from '@/src/ui';
+import { Chip, FilterScroll, T, Tap } from '@/src/ui';
 
 export const posterColumn: ViewStyle = {
    width: `${100 / gridColumns}%`,
@@ -221,13 +220,7 @@ export function CatalogControls({
    const order = JSON.stringify(ordered.map((item) => item.id));
    return (
       <View style={l.row}>
-         <ScrollView
-            horizontal
-            directionalLockEnabled
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            style={l.filterChoices}
-         >
+         <FilterScroll>
             <View ref={group} collapsable={false} style={l.libraryFilters}>
                {ordered.map((item) => (
                   <MovingFilter key={item.id} group={group} order={order}>
@@ -235,7 +228,7 @@ export function CatalogControls({
                   </MovingFilter>
                ))}
             </View>
-         </ScrollView>
+         </FilterScroll>
          <Tap
             style={[l.row, l.filterLink]}
             label="Filtros"

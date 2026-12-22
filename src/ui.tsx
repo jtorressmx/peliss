@@ -1,4 +1,5 @@
 import { Image, type ImageRef } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
    type ComponentRef,
    memo,
@@ -181,6 +182,37 @@ const genreIcons = new Map<string, number>([
 ]);
 const loadedIcons = new Map<number, ImageRef>();
 const filmPerforations = Array.from({ length: 16 }, (_, index) => index);
+
+/**
+ * Scrolls choices horizontally with a fade at the trailing edge.
+ * @param props Row options.
+ * @param props.children The choices and their layout.
+ * @returns A scrollable row beside a fixed action.
+ */
+export function FilterScroll({ children }: { children: ReactNode }) {
+   const c = useColors();
+   return (
+      <View style={l.filterChoices}>
+         <ScrollView
+            horizontal
+            directionalLockEnabled
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={l.filterFadeInset}
+         >
+            {children}
+         </ScrollView>
+         <LinearGradient
+            aria-hidden
+            pointerEvents="none"
+            colors={[`${c.bg}00`, c.bg]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={l.filterFade}
+         />
+      </View>
+   );
+}
 
 /**
  * Renders one perforated edge of a film strip.
@@ -793,7 +825,7 @@ export function EmptyState({
  * @param props.active Selected state.
  * @param props.onPress Selection action.
  * @param props.icon Optional leading symbol.
- * @param props.compact Whether to reduce horizontal padding.
+ * @param props.compact Whether to reduce horizontal padding, with a tighter option for date choices.
  * @param props.onSurface Whether to use contrast against a sheet surface.
  * @param props.label Optional accessible name.
  * @param props.disabled Whether selection is unavailable.
@@ -813,7 +845,7 @@ export function Chip({
    active: boolean;
    onPress: () => void;
    icon?: IconName;
-   compact?: boolean;
+   compact?: boolean | 'tight';
    onSurface?: boolean;
    label?: string;
    disabled?: boolean;
@@ -829,7 +861,7 @@ export function Chip({
          onPress={onPress}
          style={[
             l.chip,
-            compact && l.chipCompact,
+            compact === 'tight' ? l.chipTight : compact && l.chipCompact,
             icon && [l.row, { gap: l.feedback.gap }],
             genre && l.genreChip,
             { backgroundColor: active ? c.primary : onSurface ? c.bg : c.surface },

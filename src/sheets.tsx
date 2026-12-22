@@ -15,7 +15,7 @@ import { OrderedArtwork } from '@/src/artwork-order';
 import { compareTags, dateLabel, dayKey, normalize, recent, type ViewingDates } from '@/src/model';
 import { useSession } from '@/src/session';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
-import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
+import { Button, CategoryTags, Chip, FilterScroll, Round, T, Tap } from '@/src/ui';
 
 /**
  * Displays a dismissible dialog named after its heading.
@@ -175,22 +175,20 @@ export function ExitActions({
                onPress={save}
             />
          )}
-         <View style={[l.wrap, l.between]}>
-            <Button
-               title="Seguir editando"
-               variant={save ? 'quiet' : 'primary'}
-               rounded
-               disabled={busy}
-               onPress={resume}
-            />
-            <Button
-               title="Salir sin guardar"
-               variant="quiet"
-               danger
-               disabled={busy}
-               onPress={discard}
-            />
-         </View>
+         <Button
+            title="Seguir editando"
+            variant={save ? 'soft' : 'primary'}
+            rounded
+            disabled={busy}
+            onPress={resume}
+         />
+         <Button
+            title="Salir sin guardar"
+            variant="quiet"
+            danger
+            disabled={busy}
+            onPress={discard}
+         />
       </View>
    );
 }
@@ -236,14 +234,8 @@ export function ViewingDateChoices({
       <View style={l.feedback}>
          <T kind="label">{rewatches.length ? 'Fecha de la primera vista' : 'Fecha de la vista'}</T>
          <View style={l.row}>
-            <ScrollView
-               horizontal
-               directionalLockEnabled
-               showsHorizontalScrollIndicator={false}
-               keyboardShouldPersistTaps="handled"
-               style={l.filterChoices}
-            >
-               <View style={l.libraryFilters}>
+            <FilterScroll>
+               <View style={[l.libraryFilters, l.dateChoices]}>
                   {choices.map(({ day, label }) => (
                      <Chip
                         key={day}
@@ -251,11 +243,11 @@ export function ViewingDateChoices({
                         active={date === day}
                         disabled={busy}
                         onPress={() => change({ date: day, rewatches })}
-                        compact
+                        compact="tight"
                      />
                   ))}
                </View>
-            </ScrollView>
+            </FilterScroll>
             <Tap
                label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
                disabled={busy}
@@ -624,6 +616,22 @@ export function Categories({
                   />
                </View>
             )}
+            {suggestions.length > 0 && (
+               <View style={{ gap: 8 }}>
+                  <T kind="label">Sugerencias</T>
+                  <View style={l.wrap}>
+                     {suggestions.map((item) => (
+                        <Chip
+                           key={item}
+                           title={item}
+                           active={false}
+                           onSurface
+                           onPress={() => add(item)}
+                        />
+                     ))}
+                  </View>
+               </View>
+            )}
             {!query &&
                questions
                   .filter(({ tag }) => !excludedKeys.has(normalize(tag)))
@@ -645,22 +653,6 @@ export function Categories({
                         </View>
                      );
                   })}
-            {suggestions.length > 0 && (
-               <View style={{ gap: 8 }}>
-                  <T kind="label">Sugerencias</T>
-                  <View style={l.wrap}>
-                     {suggestions.map((item) => (
-                        <Chip
-                           key={item}
-                           title={item}
-                           active={false}
-                           onSurface
-                           onPress={() => add(item)}
-                        />
-                     ))}
-                  </View>
-               </View>
-            )}
             {catalogMatch && (
                <T kind="small" color={c.muted} accessibilityLiveRegion="polite">
                   Este género ya aparece en la película.

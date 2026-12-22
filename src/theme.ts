@@ -157,7 +157,7 @@ const pageInset = 24;
 const detailInset = 48;
 export const type = StyleSheet.create({
    display: { fontFamily: heavy, fontSize: 44, lineHeight: 49, letterSpacing: -2.2 },
-   page: { fontFamily: heavy, fontSize: 36, lineHeight: 42, letterSpacing: -1.8 },
+   page: { fontFamily: heavy, fontSize: 36, lineHeight: 48, letterSpacing: -1.8 },
    hero: { fontFamily: heavy, fontSize: 36, lineHeight: 38, letterSpacing: -1.4 },
    sheet: { fontFamily: heavy, fontSize: 29, lineHeight: 36, letterSpacing: -1 },
    section: { fontFamily: heavy, fontSize: 22, lineHeight: 28, letterSpacing: -0.65 },
@@ -477,7 +477,10 @@ export const layout = StyleSheet.create({
    reelActions: { minHeight: 108, gap: 8 },
    gridRow: { marginHorizontal: -collectionGap / 2 },
    libraryFilters: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+   dateChoices: { gap: 4 },
    filterChoices: { flex: 1, minWidth: 0 },
+   filterFade: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 16 },
+   filterFadeInset: { paddingRight: 16 },
    filterSections: { gap: 22, paddingTop: 4 },
    filterReset: { width: '30%' },
    genreDetail: { gap: 6 },
@@ -602,4 +605,5 @@ export const layout = StyleSheet.create({
       justifyContent: 'center',
    },
    chipCompact: { paddingHorizontal: 12 },
+   chipTight: { paddingHorizontal: 8 },
 });
