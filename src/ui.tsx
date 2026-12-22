@@ -360,7 +360,7 @@ export function T({
 }
 
 /**
- * Presents a touch target.
+ * Presents a touch target with optional keyboard focus control.
  * @param props Action properties.
  * @param props.onPress Handler invoked on activation.
  * @param props.label Accessible name.
@@ -368,6 +368,7 @@ export function T({
  * @param props.checked Checkbox state, when the action toggles an independent option.
  * @param props.expanded Whether the content controlled by the action is visible.
  * @param props.dimOnPress Whether to reduce opacity while pressed.
+ * @param props.tabIndex Keyboard tab order for controls with managed focus.
  * @param props.disabled Whether activation is unavailable.
  * @param props.children Action content.
  * @param props.style Layout overrides.
@@ -380,6 +381,7 @@ export function Tap({
    checked,
    expanded,
    dimOnPress = true,
+   tabIndex,
    disabled,
    children,
    style,
@@ -390,6 +392,7 @@ export function Tap({
    checked?: boolean;
    expanded?: boolean;
    dimOnPress?: boolean;
+   tabIndex?: 0 | -1;
    disabled?: boolean;
    children?: ReactNode;
    style?: StyleProp<ViewStyle>;
@@ -401,6 +404,7 @@ export function Tap({
    return (
       <Pressable
          {...webState}
+         tabIndex={tabIndex}
          accessibilityRole={Platform.OS === 'web' || checked === undefined ? 'button' : 'checkbox'}
          accessibilityLabel={label}
          accessibilityState={{ selected, checked, expanded, disabled }}

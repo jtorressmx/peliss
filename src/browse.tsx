@@ -34,7 +34,17 @@ import {
    type TmdbProblem,
 } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
-import { Button, CategoryTags, Icon, Page, SearchField, ShelfHeading, T, Tap } from '@/src/ui';
+import {
+   Button,
+   CategoryTags,
+   Icon,
+   Page,
+   Round,
+   SearchField,
+   ShelfHeading,
+   T,
+   Tap,
+} from '@/src/ui';
 import { useCatalog } from '@/src/use-catalog';
 
 /**
@@ -106,19 +116,33 @@ function featureTitle(results: Film[], firstPage: Film[], index: number) {
  * @param props Carousel options.
  * @param props.covers Titles in display order.
  * @param props.suggestion Key of the personalized suggestion, if available.
- * @returns Swipeable featured cards.
+ * @returns Featured cards with swipe and button navigation.
  */
 function FeaturedCarousel({ covers, suggestion }: { covers: Film[]; suggestion?: string }) {
    const s = useSession();
+   const c = useColors();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-   const current = useRef(0);
+   const [current, setCurrent] = useState(0);
    const [width, setWidth] = useState(0);
    const last = covers.length - 1;
+   if (current > last) setCurrent(last);
+   const previousWidth = useRef(0);
 
    useLayoutEffect(() => {
-      if (width && current.current)
-         scroll.current?.scrollTo({ x: width * current.current, animated: false });
-   }, [width]);
+      if (width && width !== previousWidth.current) {
+         scroll.current?.scrollTo({ x: width * current, animated: false });
+         previousWidth.current = width;
+      }
+   }, [width, current]);
+
+   /**
+    * Navigates to a featured title using the active motion preference.
+    * @param index Zero-based destination in the visible cover set.
+    * @returns Nothing.
+    */
+   function goTo(index: number) {
+      scroll.current?.scrollTo({ x: width * index, animated: s.motionEnabled });
+   }
 
    return (
       <View
@@ -140,14 +164,22 @@ function FeaturedCarousel({ covers, suggestion }: { covers: Film[]; suggestion?:
                      0,
                      Math.min(last, Math.round(nativeEvent.contentOffset.x / width))
                   );
-                  current.current = index;
+                  if (index !== current) setCurrent(index);
                }}
             >
                {covers.map((movie, index) => {
                   const suggested = libraryKey(movie) === suggestion;
                   return (
-                     <View key={libraryKey(movie)} style={[l.carouselSlide, { width }]}>
+                     <View
+                        key={libraryKey(movie)}
+                        style={[l.carouselSlide, { width }]}
+                        aria-hidden={current !== index}
+                        importantForAccessibility={
+                           current === index ? 'auto' : 'no-hide-descendants'
+                        }
+                     >
                         <Tap
+                           tabIndex={current === index ? 0 : -1}
                            dimOnPress={false}
                            label={[
                               suggested ? 'Para ti' : '',
@@ -164,6 +196,41 @@ function FeaturedCarousel({ covers, suggestion }: { covers: Film[]; suggestion?:
                   );
                })}
             </ScrollView>
+         )}
+         {width > 0 && last > 0 && (
+            <View style={[l.row, l.center]}>
+               <Round
+                  name="back"
+                  appearance="plain"
+                  label="Portada anterior"
+                  disabled={current === 0}
+                  onPress={() => goTo(current - 1)}
+               />
+               <View
+                  accessible
+                  accessibilityLiveRegion="polite"
+                  accessibilityLabel={`Portada ${current + 1} de ${covers.length}`}
+                  style={[l.row, l.carouselSteps]}
+               >
+                  {covers.map((movie, index) => (
+                     <View
+                        key={libraryKey(movie)}
+                        style={[
+                           l.carouselDot,
+                           current === index && l.carouselCurrent,
+                           { backgroundColor: current === index ? c.accent : c.faint },
+                        ]}
+                     />
+                  ))}
+               </View>
+               <Round
+                  name="next"
+                  appearance="plain"
+                  label="Portada siguiente"
+                  disabled={current === last}
+                  onPress={() => goTo(current + 1)}
+               />
+            </View>
          )}
       </View>
    );
