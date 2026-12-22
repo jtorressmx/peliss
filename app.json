@@ -8,11 +8,11 @@
          "bundler": "metro",
          "favicon": "./assets/icon.png"
       },
-      "version": "2.14.0",
+      "version": "2.15.0",
       "icon": "./assets/icon.png",
       "android": {
          "package": "io.github.jtorressmx.peliss",
-         "versionCode": 21400,
+         "versionCode": 21500,
          "adaptiveIcon": {
             "foregroundImage": "./assets/adaptive-mark.png",
             "backgroundColor": "#244AD6"
