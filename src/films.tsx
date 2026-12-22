@@ -866,7 +866,10 @@ function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: bool
    const [castExpanded, setCastExpanded] = useState(false);
    const [picker, setPicker] = useState<Person>();
    const online = s.connected && !!s.credential;
-   const { genres } = viewingCategories(movie);
+   const { genres, personal } = viewingCategories(
+      movie,
+      s.library[libraryKey(movie)]?.viewing?.categories
+   );
    const credits = [
       {
          label: movie.media ? 'Creada por' : 'Dirección',
@@ -878,7 +881,12 @@ function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: bool
    const c = useColors();
    return (
       <>
-         <GenreMetadata genres={genres} />
+         {(genres.length > 0 || personal.length > 0) && (
+            <View style={[l.row, l.wrap]}>
+               <GenreMetadata genres={genres} />
+               <CategoryTags neutral={personal} />
+            </View>
+         )}
          {!!movie.synopsis.trim() && <Synopsis key={movie.synopsis} text={movie.synopsis} />}
          <MovieCollection
             movie={movie}
@@ -1174,7 +1182,6 @@ function ViewingRecord({
    sending: boolean;
 }) {
    const s = useSession();
-   const { personal } = viewingCategories(movie, viewing.categories);
    const [calendar, setCalendar] = useState(false);
    const [saving, setSaving] = useState(false);
    const writing = useRef(false);
@@ -1201,7 +1208,6 @@ function ViewingRecord({
       <View style={l.feedback}>
          <WatchHistory record={viewing} />
          {!!viewing.review.trim() && <T>{viewing.review}</T>}
-         {!!personal.length && <CategoryTags names={personal} />}
          <View style={[l.wrap, l.between]}>
             <Button
                compact

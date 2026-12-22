@@ -843,7 +843,7 @@ export function GenreMetadata({ genres }: { genres: string[] }) {
 /**
  * Displays text tags with optional removal controls.
  * @param props Tag options.
- * @param props.names Labels to display.
+ * @param props.names Optional labels to display.
  * @param props.neutral Read-only labels shown in the default surface color.
  * @param props.onRemove Receives the selected label and its position.
  * @param props.removeLabel Prefix for the accessible removal action.
@@ -851,13 +851,13 @@ export function GenreMetadata({ genres }: { genres: string[] }) {
  * @returns A wrapping group of category tags.
  */
 export function CategoryTags({
-   names,
+   names = [],
    neutral = [],
    onRemove,
    removeLabel = 'Quitar categoría',
    compact,
 }: {
-   names: string[];
+   names?: string[];
    neutral?: string[];
    onRemove?: (name: string, index: number) => void;
    removeLabel?: string;
