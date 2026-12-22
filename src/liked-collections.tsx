@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ArtworkSection } from '@/src/artwork-order';
 import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
 import { posterColumn, ShelfSeparator } from '@/src/collection';
 import { PickPoster } from '@/src/favorites';
@@ -242,21 +243,23 @@ export function LikedCollections({
       list.current?.scrollToOffset({ offset: 0, animated: false });
    }, [resetKey]);
    return (
-      <FlatList
-         ref={list}
-         data={collections}
-         numColumns={gridColumns}
-         columnWrapperStyle={l.gridRow}
-         contentContainerStyle={[l.pad, contentStyle]}
-         keyboardShouldPersistTaps="handled"
-         keyboardDismissMode="on-drag"
-         showsVerticalScrollIndicator={false}
-         ListHeaderComponent={controls}
-         ListEmptyComponent={empty}
-         ItemSeparatorComponent={ShelfSeparator}
-         keyExtractor={(collection) => String(collection.id)}
-         renderItem={({ item }) => <CollectionCard collection={item} onOpen={onOpen} />}
-      />
+      <ArtworkSection key={resetKey}>
+         <FlatList
+            ref={list}
+            data={collections}
+            numColumns={gridColumns}
+            columnWrapperStyle={l.gridRow}
+            contentContainerStyle={[l.pad, contentStyle]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={controls}
+            ListEmptyComponent={empty}
+            ItemSeparatorComponent={ShelfSeparator}
+            keyExtractor={(collection) => String(collection.id)}
+            renderItem={({ item }) => <CollectionCard collection={item} onOpen={onOpen} />}
+         />
+      </ArtworkSection>
    );
 }
 
@@ -601,42 +604,50 @@ export function CollectionDetail({ collection }: { collection: SavedCollection }
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
             {!!movies.length && (
-               <View style={l.group}>
-                  <ShelfHeading
-                     title="Películas"
-                     action={
-                        highlight !== undefined && (
-                           <Button
-                              compact
-                              variant="gold"
-                              icon="personal"
-                              title={favoriteAction}
-                              onPress={() => setChoosingHighlight(true)}
+               <ArtworkSection>
+                  <View style={l.group}>
+                     <ShelfHeading
+                        title="Películas"
+                        waitForArtwork
+                        action={
+                           highlight !== undefined && (
+                              <Button
+                                 compact
+                                 variant="gold"
+                                 icon="personal"
+                                 title={favoriteAction}
+                                 onPress={() => setChoosingHighlight(true)}
+                              />
+                           )
+                        }
+                     />
+                     {movies.map((movie, index) => (
+                        <View key={libraryKey(movie)} style={l.group}>
+                           {index > 0 && (
+                              <View style={[l.recordRule, { backgroundColor: c.line }]} />
+                           )}
+                           <CollectionMovie
+                              movie={movie}
+                              position={index + 1}
+                              highlighted={movie === favorite}
                            />
-                        )
-                     }
-                  />
-                  {movies.map((movie, index) => (
-                     <View key={libraryKey(movie)} style={l.group}>
-                        {index > 0 && <View style={[l.recordRule, { backgroundColor: c.line }]} />}
-                        <CollectionMovie
-                           movie={movie}
-                           position={index + 1}
-                           highlighted={movie === favorite}
-                        />
-                     </View>
-                  ))}
-               </View>
+                        </View>
+                     ))}
+                  </View>
+               </ArtworkSection>
             )}
             {!!upcoming.length && (
-               <View style={l.group}>
-                  <ShelfHeading
-                     title={upcoming.length === 1 ? 'Próximo estreno' : 'Próximos estrenos'}
-                  />
-                  {upcoming.map((movie) => (
-                     <UpcomingRelease key={libraryKey(movie)} movie={movie} />
-                  ))}
-               </View>
+               <ArtworkSection>
+                  <View style={l.group}>
+                     <ShelfHeading
+                        title={upcoming.length === 1 ? 'Próximo estreno' : 'Próximos estrenos'}
+                        waitForArtwork
+                     />
+                     {upcoming.map((movie) => (
+                        <UpcomingRelease key={libraryKey(movie)} movie={movie} />
+                     ))}
+                  </View>
+               </ArtworkSection>
             )}
          </View>
          {choosingHighlight && highlight !== undefined && (

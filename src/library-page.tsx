@@ -339,7 +339,9 @@ export function LibraryPage({
             }
          />
          {isLibraryHome && <FavoritesLink />}
-         {showCollections && matchingCollections.length > 0 && <ShelfHeading title="Colecciones" />}
+         {showCollections && matchingCollections.length > 0 && (
+            <ShelfHeading title="Colecciones" waitForArtwork />
+         )}
          {!showCollections && showSeriesFavorites && !hasSeriesShelf && (
             <ShelfHeading title="Series" action={<SeriesFavoritesButton />} />
          )}

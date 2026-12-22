@@ -20,6 +20,7 @@ import {
    type ViewStyle,
 } from 'react-native';
 
+import { ArtworkSection } from '@/src/artwork-order';
 import { type CollectionSection, FilmTile } from '@/src/films';
 import { type Catalog, completedSeries, type Film, gridColumns, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
@@ -307,37 +308,39 @@ export function CollectionGrid({
    }, [resetKey]);
 
    return (
-      <FlatList
-         ref={results}
-         data={movies}
-         numColumns={gridColumns}
-         columnWrapperStyle={l.gridRow}
-         contentContainerStyle={[l.pad, contentStyle]}
-         keyboardShouldPersistTaps="handled"
-         keyboardDismissMode="on-drag"
-         showsVerticalScrollIndicator={false}
-         ListHeaderComponent={controls}
-         ListEmptyComponent={empty ?? undefined}
-         ListFooterComponent={footer}
-         onEndReached={onEndReached}
-         onEndReachedThreshold={0.65}
-         refreshControl={
-            onRefresh && Platform.OS !== 'web' ? (
-               <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={onRefresh}
-                  tintColor={c.accent}
-                  colors={[c.accent]}
-                  progressBackgroundColor={c.surface}
-               />
-            ) : undefined
-         }
-         ItemSeparatorComponent={ShelfSeparator}
-         keyExtractor={libraryKey}
-         renderItem={({ item }) => (
-            <CollectionItem section={section} movie={item} onOpen={onOpen} />
-         )}
-      />
+      <ArtworkSection key={resetKey}>
+         <FlatList
+            ref={results}
+            data={movies}
+            numColumns={gridColumns}
+            columnWrapperStyle={l.gridRow}
+            contentContainerStyle={[l.pad, contentStyle]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={controls}
+            ListEmptyComponent={empty ?? undefined}
+            ListFooterComponent={footer}
+            onEndReached={onEndReached}
+            onEndReachedThreshold={0.65}
+            refreshControl={
+               onRefresh && Platform.OS !== 'web' ? (
+                  <RefreshControl
+                     refreshing={refreshing}
+                     onRefresh={onRefresh}
+                     tintColor={c.accent}
+                     colors={[c.accent]}
+                     progressBackgroundColor={c.surface}
+                  />
+               ) : undefined
+            }
+            ItemSeparatorComponent={ShelfSeparator}
+            keyExtractor={libraryKey}
+            renderItem={({ item }) => (
+               <CollectionItem section={section} movie={item} onOpen={onOpen} />
+            )}
+         />
+      </ArtworkSection>
    );
 }
 

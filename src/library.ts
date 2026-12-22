@@ -223,8 +223,7 @@ export function favoriteGroups(entries: Entry[]) {
 export const shelfPageSize = 6;
 type ShelfRow =
    | { key: string; kind: 'pending'; title: string; catalog: Catalog; movies: Film[] }
-   | { key: string; kind: 'heading'; title: string }
-   | { key: string; kind: 'titles'; movies: Film[] }
+   | { key: string; kind: 'titles'; movies: Film[]; title?: string }
    | { key: string; kind: 'more'; title: string; nextLimit: number };
 
 /**
@@ -240,13 +239,13 @@ export function shelfRows(shelves: Shelf[], limits: ReadonlyMap<string, number>)
          rows.push({ key: title, kind: 'pending', title, catalog: pending, movies });
          continue;
       }
-      rows.push({ key: title, kind: 'heading', title });
       const initial = shelfPageSize + (viewedFilms ? 2 * gridColumns : 0);
       const limit = Math.min(limits.get(title) ?? initial, movies.length);
       for (let i = 0; i < limit; i += gridColumns) {
          rows.push({
             key: title + i,
             kind: 'titles',
+            title: i === 0 ? title : undefined,
             movies: movies.slice(i, Math.min(i + gridColumns, limit)),
          });
       }

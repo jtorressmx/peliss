@@ -1,6 +1,7 @@
 import { type ReactElement, useMemo, useState } from 'react';
 import { FlatList, Platform, View } from 'react-native';
 
+import { ArtworkSection } from '@/src/artwork-order';
 import { CollectionItem, ShelfSeparator } from '@/src/collection';
 import { libraryShelves, shelfRows } from '@/src/library';
 import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
@@ -35,38 +36,41 @@ function Watchlist({
    const itemWidth = width ? (width - visible * gap) / (visible + 0.5) : target;
 
    return (
-      <View style={l.feedback}>
-         <ShelfHeading
-            title={title}
-            action={
-               movies.length > 1 ? (
-                  <Round
-                     name="shuffle"
-                     appearance="plain"
-                     label={catalog === 'Series' ? 'Ruleta de series' : 'Ruleta de películas'}
-                     onPress={() => s.open({ name: 'Ruleta', catalog, movies })}
-                  />
-               ) : undefined
-            }
-         />
-         <FlatList
-            horizontal
-            data={movies}
-            keyExtractor={libraryKey}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={l.watchTrack}
-            pagingEnabled={Platform.OS === 'web'}
-            snapToInterval={itemWidth + gap}
-            snapToAlignment="start"
-            decelerationRate="fast"
-            onLayout={({ nativeEvent }) => {
-               if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width);
-            }}
-            renderItem={({ item }) => (
-               <CollectionItem section="Biblioteca" watchWidth={itemWidth} movie={item} />
-            )}
-         />
-      </View>
+      <ArtworkSection key={movies[0] && libraryKey(movies[0])}>
+         <View style={l.feedback}>
+            <ShelfHeading
+               title={title}
+               waitForArtwork
+               action={
+                  movies.length > 1 ? (
+                     <Round
+                        name="shuffle"
+                        appearance="plain"
+                        label={catalog === 'Series' ? 'Ruleta de series' : 'Ruleta de películas'}
+                        onPress={() => s.open({ name: 'Ruleta', catalog, movies })}
+                     />
+                  ) : undefined
+               }
+            />
+            <FlatList
+               horizontal
+               data={movies}
+               keyExtractor={libraryKey}
+               showsHorizontalScrollIndicator={false}
+               contentContainerStyle={l.watchTrack}
+               pagingEnabled={Platform.OS === 'web'}
+               snapToInterval={itemWidth + gap}
+               snapToAlignment="start"
+               decelerationRate="fast"
+               onLayout={({ nativeEvent }) => {
+                  if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width);
+               }}
+               renderItem={({ item }) => (
+                  <CollectionItem section="Biblioteca" watchWidth={itemWidth} movie={item} />
+               )}
+            />
+         </View>
+      </ArtworkSection>
    );
 }
 
@@ -125,19 +129,8 @@ export function LibraryShelves({
                   return (
                      <Watchlist title={item.title} catalog={item.catalog} movies={item.movies} />
                   );
-               case 'heading':
-                  return (
-                     <ShelfHeading
-                        title={item.title}
-                        action={
-                           showSeriesFavorites && item.title === 'Series' ? (
-                              <SeriesFavoritesButton />
-                           ) : undefined
-                        }
-                     />
-                  );
-               case 'titles':
-                  return (
+               case 'titles': {
+                  const posters = (
                      <View style={[l.libraryRow, l.gridRow]}>
                         {item.movies.map((movie) => (
                            <CollectionItem
@@ -148,6 +141,24 @@ export function LibraryShelves({
                         ))}
                      </View>
                   );
+                  if (!item.title) return posters;
+                  return (
+                     <ArtworkSection key={item.movies[0] && libraryKey(item.movies[0])}>
+                        <View style={l.feedback}>
+                           <ShelfHeading
+                              title={item.title}
+                              waitForArtwork
+                              action={
+                                 showSeriesFavorites && item.title === 'Series' ? (
+                                    <SeriesFavoritesButton />
+                                 ) : undefined
+                              }
+                           />
+                           {posters}
+                        </View>
+                     </ArtworkSection>
+                  );
+               }
                case 'more':
                   return (
                      <View style={l.moreTitles}>
