@@ -3,7 +3,13 @@ import { z } from 'zod';
 
 import type { ProfileHighlights } from '@/src/activity';
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
-import { type Library, librarySchema, preferencesSchema } from '@/src/model';
+import {
+   type Library,
+   librarySchema,
+   preferencesSchema,
+   type SavedCollection,
+   savedCollectionsSchema,
+} from '@/src/model';
 import type { TmdbSync } from '@/src/session';
 import { type AppearancePreference, appearances } from '@/src/theme';
 
@@ -12,9 +18,34 @@ const appearanceSchema = z.enum(appearances);
 const recentLibrarySearchesKey = 'recentLibrarySearches';
 const recentLibrarySearchesSchema = z.array(z.string());
 const movieTierKey = 'movieTier';
+const savedCollectionsKey = 'savedCollections';
 const seriesTierKey = 'seriesTier';
 const movieKey = z.string().regex(/^\d+$/);
 const seriesKey = z.string().regex(/^tv:\d+$/);
+
+/**
+ * Restores saved collections from local storage. Takes no inputs.
+ * @returns A promise for the available saved collections.
+ */
+async function loadSavedCollections() {
+   const saved = await AsyncStorage.getItem(savedCollectionsKey);
+   if (!saved) return [];
+   try {
+      return savedCollectionsSchema.safeParse(JSON.parse(saved)).data ?? [];
+   } catch (error) {
+      if (error instanceof SyntaxError) return [];
+      throw error;
+   }
+}
+
+/**
+ * Persists collection references and their last loaded installments.
+ * @param collections Saved collections in display order.
+ * @returns A promise for the storage write.
+ */
+export function saveCollections(collections: SavedCollection[]) {
+   return AsyncStorage.setItem(savedCollectionsKey, JSON.stringify(collections));
+}
 
 /**
  * Restores optional search history. Takes no inputs.
@@ -87,6 +118,7 @@ export async function load() {
       series,
       tier,
       seriesTier,
+      savedCollections,
    ] = await Promise.all([
       AsyncStorage.getItem('library'),
       AsyncStorage.getItem('preferences'),
@@ -100,6 +132,7 @@ export async function load() {
       AsyncStorage.getItem('profileFavoriteSeries'),
       AsyncStorage.getItem(movieTierKey),
       AsyncStorage.getItem(seriesTierKey),
+      loadSavedCollections(),
    ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
@@ -115,6 +148,7 @@ export async function load() {
       cover,
       profileHighlights: { movieTier, seriesTier: rankedSeries },
       library,
+      savedCollections,
       recentSearches,
       key: key ?? '',
       tmdbSync,

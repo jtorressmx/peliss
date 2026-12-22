@@ -40,7 +40,13 @@ import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
 import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
-import { load, saveAppearance, saveLibrary, saveRecentLibrarySearches } from '@/src/storage';
+import {
+   load,
+   saveAppearance,
+   saveCollections,
+   saveLibrary,
+   saveRecentLibrarySearches,
+} from '@/src/storage';
 import {
    type AppearancePreference,
    ColorsContext,
@@ -130,6 +136,9 @@ function Journal({
    setAppearance: (appearance: AppearancePreference) => void;
 }) {
    const [library, setLibrary] = useState(initial.library);
+   const [savedCollections, setSavedCollections] = useState(initial.savedCollections);
+   const latestCollections = useRef(initial.savedCollections);
+   const pendingCollectionWrite = useRef(Promise.resolve());
    const [popularLibrary, setPopularLibrary] = useState(initial.library);
    const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
       initial.profileHighlights
@@ -288,6 +297,24 @@ function Journal({
       appearance,
       setAppearance,
       library,
+      savedCollections,
+      setCollectionLiked: (collection, liked) => {
+         const write = pendingCollectionWrite.current.then(async () => {
+            const current = latestCollections.current;
+            const others = current.filter(({ id }) => id !== collection.id);
+            if (liked === (others.length !== current.length)) return;
+            const next = liked ? [collection, ...others] : others;
+            try {
+               await saveCollections(next);
+               latestCollections.current = next;
+               setSavedCollections(next);
+            } catch {
+               notify('No se pudo guardar la colección', 'Vuelve a intentarlo.');
+            }
+         });
+         pendingCollectionWrite.current = write;
+         return write;
+      },
       profileHighlights,
       setProfileHighlights,
       cover: initial.cover,

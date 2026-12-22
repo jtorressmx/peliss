@@ -40,6 +40,10 @@ export const filmSchema = z.object({
    synopsis: z.string(),
 });
 export type Film = z.infer<typeof filmSchema>;
+export const savedCollectionsSchema = z.array(
+   referenceSchema.extend({ movies: z.array(filmSchema) })
+);
+export type SavedCollection = z.infer<typeof savedCollectionsSchema>[number];
 export const documentaryGenre = 'Documental';
 
 /**

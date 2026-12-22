@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
 import type { ProfileHighlights } from '@/src/activity';
-import type { Catalog, Entry, Film, Library } from '@/src/model';
+import type { Catalog, Entry, Film, Library, SavedCollection } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
 export const lists = ['Todo', 'Vistas', 'Por ver', 'Favoritas', 'Me gusta'] as const;
@@ -18,6 +18,8 @@ export type Route =
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
    library: Library;
+   savedCollections: SavedCollection[];
+   setCollectionLiked: (collection: SavedCollection, liked: boolean) => Promise<void>;
    profileHighlights: ProfileHighlights;
    setProfileHighlights: (highlights: ProfileHighlights) => void;
    appearance: AppearancePreference;
