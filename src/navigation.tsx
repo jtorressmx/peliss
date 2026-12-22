@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { androidPreviewEnabled } from '@/src/android-preview';
 import type { Tab } from '@/src/session';
-import { layout as l, previewWidth, selectionDuration, tabBar, useColors } from '@/src/theme';
+import { ink, layout as l, previewWidth, selectionDuration, tabBar, useColors } from '@/src/theme';
 import { Icon, type IconName, T, Tap } from '@/src/ui';
 
 const icons: Record<Tab, IconName> = {
@@ -59,7 +59,7 @@ const TabButton = memo(function TabButton({
    selectTab: (tab: Tab) => void;
 }) {
    const c = useColors();
-   const color = active ? c.accent : c.muted;
+   const color = active ? ink.navy : c.muted;
    return (
       <Tap style={[l.fill, l.center, l.tabItem]} selected={active} onPress={() => selectTab(item)}>
          <Icon name={icons[item]} color={color} />
@@ -133,7 +133,7 @@ export const Navigation = memo(function Navigation({
                   style={[
                      l.tabIndicator,
                      {
-                        backgroundColor: c.soft,
+                        backgroundColor: ink.gold,
                         width: itemWidth,
                         transform: [{ translateX: position }],
                      },

@@ -32,12 +32,21 @@ import { useAndroidKeyboard } from '@/src/navigation';
 import { searchPhrase } from '@/src/search';
 import { type List, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { compactSearchWidth, ink, layout as l, shade, useColors } from '@/src/theme';
+import {
+   compactMascotWidth,
+   compactSearchWidth,
+   ink,
+   layout as l,
+   mascotSize,
+   shade,
+} from '@/src/theme';
 import { matchesCatalogFilters } from '@/src/tmdb';
 import {
    Button,
    CategoryTags,
    Chip,
+   EmptyState,
+   FilmEdge,
    Icon,
    Page,
    Round,
@@ -50,7 +59,7 @@ import {
 
 const recentSearchLimit = 5;
 const emptyLists = {
-   Todo: 'Aún no has guardado películas ni series.',
+   Todo: 'Guarda las películas y series que quieres ver o registra las que ya viste.',
    Vistas: 'Todavía no hay registros aquí.',
    'Por ver': 'No hay títulos pendientes.',
    Favoritas: 'Aún no has elegido favoritas.',
@@ -83,6 +92,8 @@ function filterTitles(entries: Entry[], filters: LibraryFilter) {
  */
 function FavoritesLink() {
    const s = useSession();
+   const width = useScaledWidth();
+   const compact = width < compactMascotWidth;
    const { library, data: profileHighlights } = s;
    const favorite = useMemo(() => {
       const { banners } = summarize(library, profileHighlights, new Map());
@@ -99,33 +110,37 @@ function FavoritesLink() {
             <Tap
                label="Favoritos"
                onPress={() => s.open({ name: 'Favoritos' })}
-               style={[l.row, l.favoritesLink]}
+               style={l.favoritesLink}
             >
-               {favorite && (
-                  <Poster movie={favorite} hero onSettled={(result) => settle(0, result)} />
-               )}
-               <LinearGradient
-                  colors={shade.favorites}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={StyleSheet.absoluteFill}
-               />
-               <T kind="sheet" color={ink.white} style={l.fill}>
-                  Favoritos
-               </T>
-               <LinearGradient
-                  colors={shade.favoriteHeart}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0.7, y: 1 }}
-                  style={[l.circle, l.favoriteLens]}
-                  pointerEvents="none"
-                  aria-hidden
-               >
-                  <View style={[StyleSheet.absoluteFill, l.center, l.favoriteHalo]}>
-                     <Icon name="heartFilled" size={l.favoriteHeart.width} color={ink.ice} />
+               {favorite ? (
+                  <>
+                     <Poster movie={favorite} hero onSettled={(result) => settle(0, result)} />
+                     <LinearGradient
+                        colors={shade.favorites}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={StyleSheet.absoluteFill}
+                     />
+                  </>
+               ) : (
+                  <View style={l.favoriteStrip} aria-hidden>
+                     <FilmEdge color={ink.mist} />
+                     <FilmEdge color={ink.mist} />
                   </View>
-                  <Icon name="heart" size={l.favoriteHeart.width} color={ink.white} />
-               </LinearGradient>
+               )}
+               <View style={[l.row, l.favoriteLinkContent]}>
+                  <T kind={compact ? 'section' : 'sheet'} color={ink.white} style={l.fill}>
+                     Favoritos
+                  </T>
+                  {width >= compactSearchWidth && (
+                     <View style={l.favoriteMascot} aria-hidden>
+                        <Icon
+                           name="favoritePopcorn"
+                           size={compact ? mascotSize.smallFavorite : mascotSize.favorite}
+                        />
+                     </View>
+                  )}
+               </View>
             </Tap>
          )}
       </CardReveal>
@@ -138,7 +153,6 @@ function FavoritesLink() {
  */
 export function SeriesFavorites() {
    const { library, back } = useSession();
-   const c = useColors();
    const lists = useMemo(() => {
       const { titles } = indexLibrary(library);
       return {
@@ -159,13 +173,14 @@ export function SeriesFavorites() {
                movies={lists[choice]}
                resetKey={choice}
                empty={
-                  <View style={[l.center, l.emptyLibrary]}>
-                     <T kind="label" color={c.muted} style={l.centerText}>
-                        {choice === 'Favoritas'
+                  <EmptyState
+                     art="favoritePopcorn"
+                     message={
+                        choice === 'Favoritas'
                            ? 'Aún no has marcado series como favoritas.'
-                           : emptyLists['Me gusta']}
-                     </T>
-                  </View>
+                           : emptyLists['Me gusta']
+                     }
+                  />
                }
             />
          }
@@ -196,7 +211,6 @@ export function LibraryPage({
    updateRecentSearches: (update: (current: readonly string[]) => string[]) => void;
 }) {
    const s = useSession();
-   const c = useColors();
    const [query, setQuery] = useState('');
    const [catalog, setCatalog] = useState<Catalog>();
    const [showCollections, setShowCollections] = useState(false);
@@ -353,14 +367,24 @@ export function LibraryPage({
       </View>
    );
    const empty = (
-      <View style={[l.center, l.emptyLibrary, !!term && l.emptySearch]}>
-         <T kind="label" style={l.centerText} color={c.muted} accessibilityLiveRegion="polite">
-            {term
+      <EmptyState
+         compact={typing}
+         art={
+            term || media || hasFilters
+               ? 'searchPopcorn'
+               : favoritesOnly
+                 ? 'favoritePopcorn'
+                 : 'journalPopcorn'
+         }
+         title={isLibraryHome ? 'Empieza tu colección' : undefined}
+         message={
+            term
                ? 'No encontramos coincidencias.'
                : media || hasFilters
                  ? 'No hay títulos con estos filtros.'
-                 : emptyLists[s.list]}
-         </T>
+                 : emptyLists[s.list]
+         }
+      >
          {filtered ? (
             <Button
                compact
@@ -370,8 +394,10 @@ export function LibraryPage({
             />
          ) : term ? (
             <Button compact variant="soft" title="Limpiar búsqueda" onPress={() => setQuery('')} />
-         ) : null}
-      </View>
+         ) : (
+            <Button compact title="Explorar títulos" onPress={() => s.selectTab('Explorar')} />
+         )}
+      </EmptyState>
    );
 
    return (
@@ -383,18 +409,15 @@ export function LibraryPage({
                   collections={matchingCollections}
                   controls={controls}
                   empty={
-                     <View style={[l.center, l.emptyLibrary]}>
-                        <T
-                           kind="label"
-                           style={l.centerText}
-                           color={c.muted}
-                           accessibilityLiveRegion="polite"
-                        >
-                           {s.savedCollections.length
+                     <EmptyState
+                        compact={typing}
+                        art={s.savedCollections.length ? 'searchPopcorn' : 'journalPopcorn'}
+                        message={
+                           s.savedCollections.length
                               ? 'No hay colecciones que coincidan.'
-                              : 'Marca una colección con Me gusta desde la ficha de una película para verla aquí.'}
-                        </T>
-                     </View>
+                              : 'Marca una colección con Me gusta desde la ficha de una película para verla aquí.'
+                        }
+                     />
                   }
                   resetKey={JSON.stringify([term, filters])}
                   onOpen={rememberResult}

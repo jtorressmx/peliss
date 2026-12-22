@@ -67,17 +67,22 @@ import ProfileIcon from '@/assets/icons/UserRound.svg';
 import OfflineIcon from '@/assets/icons/WifiOff.svg';
 import CloseIcon from '@/assets/icons/X.svg';
 import { OrderedArtwork, useSectionArtworkReady } from '@/src/artwork-order';
-import { ink, layout as l, posterIconSize, type, useColors } from '@/src/theme';
+import { ink, layout as l, mascotSize, posterIconSize, type, useColors } from '@/src/theme';
 
+type Mascot = 'popcorn' | 'journalPopcorn' | 'searchPopcorn' | 'favoritePopcorn' | 'bowlPopcorn';
 const illustrations: Record<
-   'filmGlass' | 'favoriteGlass' | 'genreGlass' | 'seriesGlass' | 'scoreGlass',
+   'filmGlass' | 'favoriteGlass' | 'genreGlass' | 'seriesGlass' | Mascot,
    number
 > = {
    filmGlass: require('@/assets/icons/ClapperboardGlass.png'),
    favoriteGlass: require('@/assets/icons/genres/Heart.png'),
    genreGlass: require('@/assets/icons/DramaGlass.png'),
    seriesGlass: require('@/assets/icons/TvMinimalPlayGlass.png'),
-   scoreGlass: require('@/assets/icons/StarGlass.png'),
+   popcorn: require('@/assets/mark.png'),
+   journalPopcorn: require('@/assets/mascot/journal.png'),
+   searchPopcorn: require('@/assets/mascot/search.png'),
+   favoritePopcorn: require('@/assets/mascot/favorite.png'),
+   bowlPopcorn: require('@/assets/mascot/bowl.png'),
 };
 const icons = {
    arrow: ArrowIcon,
@@ -309,11 +314,11 @@ export function RatingValue({
       : score.toLocaleString('es-MX', { maximumFractionDigits: 1 });
    if (poster) {
       return (
-         <View style={[l.row, l.posterMark, catalog && l.posterCatalogMark]}>
-            {!catalog && <Icon name="personal" size={posterIconSize} color={ink.white} />}
+         <View style={[l.row, l.posterMark, catalog ? l.posterCatalogMark : l.posterPersonalMark]}>
+            {!catalog && <Icon name="personal" size={posterIconSize} color={ink.navy} />}
             <T
                kind={catalog ? 'tab' : 'small'}
-               color={ink.white}
+               color={catalog ? ink.white : ink.navy}
                accessibilityLabel={`${catalog ? 'TMDB' : 'Tu calificación'}, ${value} de 10`}
             >
                {catalog ? `TMDB · ${value}` : value}
@@ -604,15 +609,11 @@ export function SearchField({
       <View
          style={[
             l.row,
-            compact && [l.searchFrame, { borderColor: focused ? c.accent : c.surface }],
-            {
-               backgroundColor: c.surface,
-               paddingHorizontal: l.field.paddingHorizontal,
-               borderRadius: l.field.borderRadius,
-            },
+            l.searchFrame,
+            { borderColor: focused ? c.accent : c.line, backgroundColor: c.surface },
          ]}
       >
-         <Icon name="search" color={c.muted} />
+         <Icon name="search" color={focused ? c.accent : c.muted} />
          <TextInput
             value={value}
             onChangeText={onChange}
@@ -742,6 +743,50 @@ export function StatusIcon({ name, prominent }: { name: IconName; prominent?: bo
 }
 
 /**
+ * Presents a journal or catalog state with a matching illustration.
+ * @param props Empty state options.
+ * @param props.art Character scene for the current state.
+ * @param props.title Optional heading.
+ * @param props.message Explanation of the empty result.
+ * @param props.compact Whether to use the smaller search layout.
+ * @param props.children Optional recovery action.
+ * @returns A centered message and its available action.
+ */
+export function EmptyState({
+   art,
+   title,
+   message,
+   compact,
+   children,
+}: {
+   art: Mascot;
+   title?: string;
+   message: string;
+   compact?: boolean;
+   children?: ReactNode;
+}) {
+   const c = useColors();
+   return (
+      <View style={[l.center, l.emptyLibrary, compact && l.emptySearch]}>
+         <View aria-hidden>
+            <Icon name={art} size={compact ? mascotSize.compact : mascotSize.empty} />
+         </View>
+         <View style={l.emptyCopy} accessibilityLiveRegion="polite">
+            {title && (
+               <T kind="section" accessibilityRole="header" aria-level={2} style={l.centerText}>
+                  {title}
+               </T>
+            )}
+            <T color={c.muted} style={l.centerText}>
+               {message}
+            </T>
+         </View>
+         {children}
+      </View>
+   );
+}
+
+/**
  * Renders a filter choice.
  * @param props Choice settings.
  * @param props.title Label.
@@ -751,6 +796,7 @@ export function StatusIcon({ name, prominent }: { name: IconName; prominent?: bo
  * @param props.compact Whether to reduce horizontal padding.
  * @param props.onSurface Whether to use contrast against a sheet surface.
  * @param props.label Optional accessible name.
+ * @param props.disabled Whether selection is unavailable.
  * @returns A rounded choice.
  */
 export function Chip({
@@ -761,6 +807,7 @@ export function Chip({
    compact,
    onSurface,
    label,
+   disabled,
 }: {
    title: string;
    active: boolean;
@@ -769,13 +816,15 @@ export function Chip({
    compact?: boolean;
    onSurface?: boolean;
    label?: string;
+   disabled?: boolean;
 }) {
    const c = useColors();
-   const color = active ? c.accent : c.muted;
+   const color = active ? ink.white : c.muted;
    const genre = icon === 'genreGlass';
    return (
       <Tap
          label={label}
+         disabled={disabled}
          selected={active}
          onPress={onPress}
          style={[
@@ -783,7 +832,7 @@ export function Chip({
             compact && l.chipCompact,
             icon && [l.row, { gap: l.feedback.gap }],
             genre && l.genreChip,
-            { backgroundColor: active ? c.soft : onSurface ? c.bg : c.surface },
+            { backgroundColor: active ? c.primary : onSurface ? c.bg : c.surface },
          ]}
       >
          {genre ? (
@@ -817,7 +866,7 @@ export function Segments<S extends string>({
 }) {
    const c = useColors();
    return (
-      <View style={[l.row, { backgroundColor: c.subtle, padding: 4, borderRadius: 16, gap: 0 }]}>
+      <View style={[l.row, l.segmentTrack, { backgroundColor: c.subtle }]}>
          {options.map((item) => (
             <Tap
                key={item}
@@ -826,14 +875,11 @@ export function Segments<S extends string>({
                style={[
                   l.fill,
                   l.center,
-                  {
-                     minHeight: 36,
-                     borderRadius: 13,
-                     backgroundColor: item === value ? c.surface : undefined,
-                  },
+                  l.segment,
+                  { backgroundColor: item === value ? c.primary : undefined },
                ]}
             >
-               <T kind="small" color={item === value ? c.accent : c.muted} style={l.centerText}>
+               <T kind="small" color={item === value ? ink.white : c.muted} style={l.centerText}>
                   {item}
                </T>
             </Tap>
@@ -1045,7 +1091,7 @@ export function Page({
             >
                {inlineBack && returnButton}
                <T
-                  kind={list || inlineBack ? 'sheet' : 'page'}
+                  kind={inlineBack || (list && back) ? 'sheet' : 'page'}
                   accessibilityRole="header"
                   style={l.fill}
                >

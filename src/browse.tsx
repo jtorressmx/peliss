@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import {
    type ComponentRef,
    useCallback,
@@ -27,7 +28,13 @@ import { recommendationsFor } from '@/src/recommendations';
 import { rankTitles, searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { compactSearchWidth, layout as l, useColors } from '@/src/theme';
+import {
+   compactMascotWidth,
+   compactSearchWidth,
+   layout as l,
+   mascotSize,
+   useColors,
+} from '@/src/theme';
 import {
    allGenres,
    catalogGenres,
@@ -39,6 +46,7 @@ import { TmdbFeedback } from '@/src/tmdb-feedback';
 import {
    Button,
    CategoryTags,
+   EmptyState,
    Icon,
    Page,
    Round,
@@ -366,7 +374,9 @@ export function Explore({
    const [catalog, setCatalog] = useState<Catalog>();
    const [selection, setSelection] = useState(defaultCatalogFilters);
    const [filtering, setFiltering] = useState(false);
-   const narrow = useScaledWidth() < compactSearchWidth;
+   const width = useScaledWidth();
+   const narrow = width < compactSearchWidth;
+   const compactMascot = width < compactMascotWidth;
    const typing = useAndroidKeyboard();
    const term = query.trim().replace(/\s+/g, ' ');
    const feed = useCatalog(term, selection, catalog);
@@ -554,14 +564,18 @@ export function Explore({
          slowLabel="El catálogo está tardando más de lo habitual."
       />
    ) : feed.problem || footer ? null : (
-      <View style={[l.center, l.emptyLibrary, !!term && l.emptySearch]}>
-         <T kind="label" color={c.muted} style={l.centerText} accessibilityLiveRegion="polite">
-            {filtered
+      <EmptyState
+         art="searchPopcorn"
+         compact={typing}
+         title={term && !filtered ? 'No encontramos coincidencias' : undefined}
+         message={
+            filtered
                ? 'No hay títulos con estos filtros.'
                : term
-                 ? 'No encontramos coincidencias. Prueba con otra palabra del título.'
-                 : 'No hay títulos disponibles por ahora.'}
-         </T>
+                 ? 'Prueba con otra palabra del título.'
+                 : 'No hay títulos disponibles por ahora.'
+         }
+      >
          {filtered ? (
             <Button
                compact
@@ -577,12 +591,41 @@ export function Explore({
          ) : (
             <Button compact variant="soft" title="Reintentar" onPress={feed.retry} />
          )}
-      </View>
+      </EmptyState>
    );
 
    return (
       <Page
          title={typing ? undefined : 'Explorar'}
+         headerAction={
+            !narrow &&
+            (!!results.length || feed.loading) && (
+               <View
+                  style={[l.marquee, compactMascot && l.compactMarquee]}
+                  aria-hidden
+                  pointerEvents="none"
+               >
+                  {!compactMascot && (
+                     <>
+                        <Image
+                           source={require('@/assets/opening/kernel-1.png')}
+                           style={l.kernelLeft}
+                        />
+                        <Image
+                           source={require('@/assets/opening/kernel-2.png')}
+                           style={l.kernelRight}
+                        />
+                     </>
+                  )}
+                  <View style={[l.peek, compactMascot && l.compactPeek]}>
+                     <Icon
+                        name={term ? 'searchPopcorn' : 'popcorn'}
+                        size={compactMascot ? mascotSize.smallPeek : mascotSize.peek}
+                     />
+                  </View>
+               </View>
+            )
+         }
          list={
             <CollectionGrid
                section="Explorar"
