@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 
+import { useScaledWidth } from '@/src/android-preview';
 import { CatalogControls, CollectionGrid, GenreChoices } from '@/src/collection';
 import { Hero } from '@/src/films';
 import { indexLibrary, searchLibrary } from '@/src/library';
@@ -21,11 +22,12 @@ import {
    type Library,
    libraryKey,
 } from '@/src/model';
+import { useAndroidKeyboard } from '@/src/navigation';
 import { recommendationsFor } from '@/src/recommendations';
 import { rankTitles, searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { layout as l, useColors } from '@/src/theme';
+import { compactSearchWidth, layout as l, useColors } from '@/src/theme';
 import {
    allGenres,
    catalogGenres,
@@ -342,7 +344,7 @@ function MoreResults({
 }
 
 /**
- * Presents featured titles and searches local and connected catalogs.
+ * Presents featured titles and searches local and connected catalogs in the available space.
  * @param props Discovery options.
  * @param props.active Whether the catalog is the visible screen.
  * @param props.popularLibrary Library snapshot from the last catalog refresh.
@@ -364,6 +366,8 @@ export function Explore({
    const [catalog, setCatalog] = useState<Catalog>();
    const [selection, setSelection] = useState(defaultCatalogFilters);
    const [filtering, setFiltering] = useState(false);
+   const narrow = useScaledWidth() < compactSearchWidth;
+   const typing = useAndroidKeyboard();
    const term = query.trim().replace(/\s+/g, ' ');
    const feed = useCatalog(term, selection, catalog);
    const filtered = !!catalog || !!selection.length;
@@ -467,6 +471,7 @@ export function Explore({
    const controls = (
       <View style={l.libraryTools}>
          <CatalogControls
+            showIcons={!narrow}
             options={catalogs}
             media={catalog}
             onChange={(media) => {
@@ -549,7 +554,7 @@ export function Explore({
          slowLabel="El catálogo está tardando más de lo habitual."
       />
    ) : feed.problem || footer ? null : (
-      <View style={[l.center, l.emptyLibrary]}>
+      <View style={[l.center, l.emptyLibrary, !!term && l.emptySearch]}>
          <T kind="label" color={c.muted} style={l.centerText} accessibilityLiveRegion="polite">
             {filtered
                ? 'No hay títulos con estos filtros.'
@@ -577,7 +582,7 @@ export function Explore({
 
    return (
       <Page
-         title="Explorar"
+         title={typing ? undefined : 'Explorar'}
          list={
             <CollectionGrid
                section="Explorar"
@@ -597,7 +602,7 @@ export function Explore({
          <SearchField
             compact
             label={searchLabel}
-            placeholder={searchLabel}
+            placeholder={narrow && !catalog ? 'Buscar título' : searchLabel}
             value={query}
             onChange={setQuery}
             onSubmit={feed.submit}

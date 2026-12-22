@@ -14,19 +14,19 @@ import {
    Keyboard,
    Platform,
    RefreshControl,
-   ScrollView,
    useWindowDimensions,
    View,
    type ViewStyle,
 } from 'react-native';
 
+import { useScaledWidth } from '@/src/android-preview';
 import { ArtworkSection } from '@/src/artwork-order';
 import { type CollectionSection, FilmTile } from '@/src/films';
 import { type Catalog, completedSeries, type Film, gridColumns, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { useTabListScroll } from '@/src/tab-scroll';
-import { layout as l, selectionDuration, useColors } from '@/src/theme';
+import { compactSearchWidth, layout as l, selectionDuration, useColors } from '@/src/theme';
 import { Chip, Icon, T, Tap } from '@/src/ui';
 
 export const posterColumn: ViewStyle = {
@@ -177,9 +177,8 @@ function MovingFilter({
  * @param props.onChange Receives the requested media type or clears the restriction.
  * @param props.openFilters Opens the filter sheet.
  * @param props.showIcons Whether the media chips and filter action include icons.
- * @param props.horizontal Whether to keep filters in a scrollable row.
  * @param props.extra Additional filters with stable identifiers and their selection state.
- * @returns Media chips and a filter action.
+ * @returns Wrapping controls with filter access beside the media choices on narrow screens.
  */
 export function CatalogControls({
    options,
@@ -187,7 +186,6 @@ export function CatalogControls({
    onChange,
    openFilters,
    showIcons = true,
-   horizontal = false,
    extra = [],
 }: {
    options: readonly Catalog[];
@@ -195,25 +193,23 @@ export function CatalogControls({
    onChange: (media?: Catalog) => void;
    openFilters: () => void;
    showIcons?: boolean;
-   horizontal?: boolean;
    extra?: FilterItem[];
 }) {
    const c = useColors();
    const group = useRef<FilterGroup>(null);
+   const narrow = useScaledWidth() < compactSearchWidth;
    const items: FilterItem[] = [
       ...options.map((item) => ({
          id: item,
          active: media === item,
          content: (
-            <View style={horizontal ? l.filterStrip : l.wrap}>
-               <Chip
-                  title={item}
-                  icon={showIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
-                  active={media === item}
-                  onPress={() => onChange(media === item ? undefined : item)}
-                  compact
-               />
-            </View>
+            <Chip
+               title={item}
+               icon={showIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
+               active={media === item}
+               onPress={() => onChange(media === item ? undefined : item)}
+               compact
+            />
          ),
       })),
       ...extra,
@@ -223,42 +219,32 @@ export function CatalogControls({
       ...items.filter((item) => !item.active),
    ];
    const order = JSON.stringify(ordered.map((item) => item.id));
-   const chips = (
-      <View ref={group} collapsable={false} style={horizontal ? l.filterStrip : [l.fill, l.wrap]}>
-         {ordered.map((item) => (
-            <MovingFilter key={item.id} group={group} order={order}>
-               {item.content}
-            </MovingFilter>
-         ))}
-      </View>
+   const controls = ordered.map((item) => (
+      <MovingFilter key={item.id} group={group} order={order}>
+         {item.content}
+      </MovingFilter>
+   ));
+   controls.splice(
+      narrow ? options.length : controls.length,
+      0,
+      <Tap
+         key="filters"
+         style={[l.row, l.filterLink]}
+         label="Filtros"
+         onPress={() => {
+            Keyboard.dismiss();
+            openFilters();
+         }}
+      >
+         <T kind={narrow ? 'small' : 'label'} color={c.accent}>
+            Filtros
+         </T>
+         {showIcons && <Icon name="next" color={c.accent} />}
+      </Tap>
    );
    return (
-      <View style={horizontal ? l.row : l.libraryFilters}>
-         {horizontal ? (
-            <ScrollView
-               horizontal
-               style={l.fill}
-               showsHorizontalScrollIndicator={false}
-               keyboardShouldPersistTaps="handled"
-            >
-               {chips}
-            </ScrollView>
-         ) : (
-            chips
-         )}
-         <Tap
-            style={[l.row, l.filterLink]}
-            label="Filtros"
-            onPress={() => {
-               Keyboard.dismiss();
-               openFilters();
-            }}
-         >
-            <T kind="label" color={c.accent}>
-               Filtros
-            </T>
-            {showIcons && <Icon name="next" color={c.accent} />}
-         </Tap>
+      <View ref={group} collapsable={false} style={l.libraryFilters}>
+         {controls}
       </View>
    );
 }

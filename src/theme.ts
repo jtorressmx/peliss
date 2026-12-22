@@ -50,6 +50,7 @@ export const reelSize = {
 };
 export const statStartScale = 0.74;
 export const statsBreakpoints = { months: 360, metrics: 390 };
+export const compactSearchWidth = 270;
 export const shade = {
    favorites: ['#080b12ed', '#080b1299', '#080b1226', '#080b128c'],
    favoriteHeart: [ink.mist, ink.glass, '#ffffff08'],
@@ -438,7 +439,6 @@ export const layout = StyleSheet.create({
    reelActions: { minHeight: 108, gap: 8 },
    gridRow: { marginHorizontal: -collectionGap / 2 },
    libraryFilters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-   filterStrip: { flexDirection: 'row', alignItems: 'center', gap: 8 },
    filterSections: { gap: 22, paddingTop: 4 },
    filterReset: { width: '30%' },
    genreDetail: { gap: 6 },
@@ -446,6 +446,7 @@ export const layout = StyleSheet.create({
    genreChipIcon: { width: 22 },
    filterLink: { marginLeft: 'auto', minHeight: 36, gap: 4 },
    emptyLibrary: { minHeight: 180, gap: 12, paddingHorizontal: 16 },
+   emptySearch: { minHeight: 112, paddingHorizontal: 0 },
    centerText: { textAlign: 'center' },
    circle: {
       width: 44,

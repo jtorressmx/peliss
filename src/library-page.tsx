@@ -3,6 +3,7 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { summarize } from '@/src/activity';
+import { useScaledWidth } from '@/src/android-preview';
 import { CardReveal } from '@/src/card-reveal';
 import { CatalogControls, CollectionGrid } from '@/src/collection';
 import { Poster } from '@/src/films';
@@ -26,10 +27,11 @@ import {
    normalize,
    viewingCategories,
 } from '@/src/model';
+import { useAndroidKeyboard } from '@/src/navigation';
 import { searchPhrase } from '@/src/search';
 import { type List, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { ink, layout as l, shade, useColors } from '@/src/theme';
+import { compactSearchWidth, ink, layout as l, shade, useColors } from '@/src/theme';
 import { matchesCatalogFilters } from '@/src/tmdb';
 import {
    Button,
@@ -179,7 +181,7 @@ export function SeriesFavorites() {
 }
 
 /**
- * Displays journal lists and searches saved titles across them.
+ * Displays journal lists and adapts the search area to the Android keyboard.
  * @param props Library screen settings.
  * @param props.recentSearches Saved search terms in recency order.
  * @param props.updateRecentSearches Applies a function to the current saved searches.
@@ -197,6 +199,8 @@ export function LibraryPage({
    const [query, setQuery] = useState('');
    const [catalog, setCatalog] = useState<Catalog>();
    const [showCollections, setShowCollections] = useState(false);
+   const narrow = useScaledWidth() < compactSearchWidth;
+   const typing = useAndroidKeyboard();
    const [filters, setFilters] = useState(defaultLibraryFilter);
    const [sheet, setSheet] = useState<'filters' | 'recent'>();
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
@@ -348,7 +352,7 @@ export function LibraryPage({
       </View>
    );
    const empty = (
-      <View style={[l.center, l.emptyLibrary]}>
+      <View style={[l.center, l.emptyLibrary, !!term && l.emptySearch]}>
          <T kind="label" style={l.centerText} color={c.muted} accessibilityLiveRegion="polite">
             {term
                ? 'No encontramos coincidencias.'
@@ -371,7 +375,7 @@ export function LibraryPage({
 
    return (
       <Page
-         title="Mi biblioteca"
+         title={typing ? undefined : 'Mi biblioteca'}
          list={
             showCollections ? (
                <LikedCollections
@@ -417,10 +421,10 @@ export function LibraryPage({
          <SearchField
             label="Buscar en mi biblioteca"
             placeholder={
-               showCollections
-                  ? 'Buscar colección o película'
-                  : recentSearches.length
-                    ? 'Buscar'
+               narrow || recentSearches.length
+                  ? 'Buscar'
+                  : showCollections
+                    ? 'Buscar colección o película'
                     : 'Buscar título, año o persona'
             }
             compact
@@ -446,7 +450,6 @@ export function LibraryPage({
                }}
                openFilters={() => setSheet('filters')}
                showIcons={false}
-               horizontal
                extra={[
                   {
                      id: 'collections',

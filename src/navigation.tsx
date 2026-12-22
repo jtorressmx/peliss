@@ -1,5 +1,5 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, useWindowDimensions, View } from 'react-native';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Easing, Keyboard, Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { androidPreviewEnabled } from '@/src/android-preview';
@@ -14,6 +14,24 @@ const icons: Record<Tab, IconName> = {
 };
 export const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
 export const tabNames: Tab[] = ['Explorar', ...localTabs];
+
+/**
+ * Tracks Android keyboard visibility for tab screens. Takes no inputs.
+ * @returns Whether the software keyboard is visible on Android.
+ */
+export function useAndroidKeyboard() {
+   const [typing, setTyping] = useState(() => Platform.OS === 'android' && Keyboard.isVisible());
+   useEffect(() => {
+      if (Platform.OS !== 'android') return;
+      const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+      const hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+      return () => {
+         show.remove();
+         hide.remove();
+      };
+   }, []);
+   return typing;
+}
 
 /**
  * Reserves space below the last scrollable item. Takes no inputs.
@@ -54,7 +72,7 @@ const TabButton = memo(function TabButton({
 });
 
 /**
- * Displays the floating bar above the system gestures.
+ * Displays the floating bar above system gestures while the Android keyboard is closed.
  * @param props Navigation options.
  * @param props.tab Selected section.
  * @param props.connected Whether the catalog is available.
@@ -83,6 +101,7 @@ export const Navigation = memo(function Navigation({
    const target = tabs.indexOf(tab) * itemWidth;
    const [position] = useState(() => new Animated.Value(target));
    const previousWidth = useRef(itemWidth);
+   const typing = useAndroidKeyboard();
    useLayoutEffect(() => {
       if (!motionEnabled || previousWidth.current !== itemWidth) {
          previousWidth.current = itemWidth;
@@ -99,6 +118,7 @@ export const Navigation = memo(function Navigation({
       return () => animation.stop();
    }, [itemWidth, target, motionEnabled, position]);
 
+   if (typing) return null;
    return (
       <View pointerEvents="box-none" style={[l.tabDock, { bottom: safe.bottom + tabBar.gap }]}>
          <View
