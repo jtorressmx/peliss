@@ -26,17 +26,7 @@ import {
    type TmdbProblem,
 } from '@/src/tmdb';
 import { TmdbFeedback, TmdbLoading } from '@/src/tmdb-feedback';
-import {
-   Button,
-   CategoryTags,
-   Icon,
-   Page,
-   Round,
-   SearchField,
-   ShelfHeading,
-   T,
-   Tap,
-} from '@/src/ui';
+import { Button, CategoryTags, Icon, Page, SearchField, ShelfHeading, T, Tap } from '@/src/ui';
 import { useCatalog } from '@/src/use-catalog';
 
 /**
@@ -104,7 +94,7 @@ function featureTitle(results: Film[], firstPage: Film[], index: number, suggest
       if (slot >= 0) movies[slot] = popular;
       else movies.splice(firstPage.length - 1, 0, popular);
    }
-   return { cover, personalized: !!suggestion, movies };
+   return { cover, popular, personalized: !!suggestion, movies };
 }
 
 /**
@@ -112,14 +102,12 @@ function featureTitle(results: Film[], firstPage: Film[], index: number, suggest
  * @param props Carousel options.
  * @param props.covers Titles in display order.
  * @param props.personalized Whether the first title is a personalized suggestion.
- * @returns Featured cards and their paging controls.
+ * @returns Swipeable featured cards.
  */
 function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personalized: boolean }) {
-   const c = useColors();
    const s = useSession();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
    const current = useRef(0);
-   const [page, setPage] = useState(0);
    const [width, setWidth] = useState(0);
    const last = covers.length - 1;
 
@@ -127,15 +115,6 @@ function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personaliz
       if (width && current.current)
          scroll.current?.scrollTo({ x: width * current.current, animated: false });
    }, [width]);
-
-   /**
-    * Scrolls to the requested neighboring title.
-    * @param index Destination page.
-    * @returns Nothing.
-    */
-   function goTo(index: number) {
-      scroll.current?.scrollTo({ x: width * index, animated: s.motionEnabled });
-   }
 
    return (
       <View
@@ -147,6 +126,7 @@ function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personaliz
                ref={scroll}
                horizontal
                pagingEnabled
+               removeClippedSubviews={false}
                scrollEnabled={last > 0}
                showsHorizontalScrollIndicator={false}
                keyboardShouldPersistTaps="handled"
@@ -156,74 +136,30 @@ function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personaliz
                      0,
                      Math.min(last, Math.round(nativeEvent.contentOffset.x / width))
                   );
-                  if (index !== current.current) {
-                     current.current = index;
-                     setPage(index);
-                  }
+                  current.current = index;
                }}
             >
                {covers.map((movie, index) => {
                   const suggested = index === 0 && personalized;
-                  const hero = <Hero movie={movie} personalized={suggested} />;
                   return (
                      <View key={libraryKey(movie)} style={[l.carouselSlide, { width }]}>
-                        {index === page ? (
-                           <Tap
-                              label={[
-                                 suggested ? 'Para ti' : '',
-                                 movie.title,
-                                 movie.media === 'tv' ? 'Serie' : '',
-                              ]
-                                 .filter(Boolean)
-                                 .join(', ')}
-                              onPress={() => s.open({ name: 'Ficha', movie })}
-                           >
-                              {hero}
-                           </Tap>
-                        ) : (
-                           <View aria-hidden importantForAccessibility="no-hide-descendants">
-                              {hero}
-                           </View>
-                        )}
+                        <Tap
+                           dimOnPress={false}
+                           label={[
+                              suggested ? 'Para ti' : '',
+                              movie.title,
+                              movie.media === 'tv' ? 'Serie' : '',
+                           ]
+                              .filter(Boolean)
+                              .join(', ')}
+                           onPress={() => s.open({ name: 'Ficha', movie })}
+                        >
+                           <Hero movie={movie} personalized={suggested} />
+                        </Tap>
                      </View>
                   );
                })}
             </ScrollView>
-         )}
-         {last > 0 && (
-            <View style={[l.row, l.center]}>
-               <Round
-                  name="back"
-                  appearance="plain"
-                  label="Destacado anterior"
-                  disabled={!width || page === 0}
-                  onPress={() => goTo(page - 1)}
-               />
-               <View
-                  style={l.row}
-                  accessibilityRole="text"
-                  accessibilityLabel={`Destacado ${page + 1} de ${covers.length}`}
-                  accessibilityLiveRegion="polite"
-               >
-                  {covers.map((movie, index) => (
-                     <View
-                        key={libraryKey(movie)}
-                        style={[
-                           l.carouselDot,
-                           { backgroundColor: index === page ? c.accent : c.faint },
-                           index === page && l.carouselCurrentDot,
-                        ]}
-                     />
-                  ))}
-               </View>
-               <Round
-                  name="next"
-                  appearance="plain"
-                  label="Siguiente destacado"
-                  disabled={!width || page === last}
-                  onPress={() => goTo(page + 1)}
-               />
-            </View>
          )}
       </View>
    );
@@ -468,13 +404,7 @@ export function Explore({ active }: { active: boolean }) {
                local={!!results.length && !feed.movies.length}
             />
          )}
-         {!!covers.length && (
-            <FeaturedCarousel
-               key={JSON.stringify(covers.map(libraryKey))}
-               covers={covers}
-               personalized={personalized}
-            />
-         )}
+         {!!covers.length && <FeaturedCarousel covers={covers} personalized={personalized} />}
          {feed.loading ? (
             <View style={l.shelfHeading}>
                <TmdbLoading

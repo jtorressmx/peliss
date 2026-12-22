@@ -349,6 +349,7 @@ export function T({
  * @param props.selected Current selection state.
  * @param props.checked Checkbox state, when the action toggles an independent option.
  * @param props.expanded Whether the content controlled by the action is visible.
+ * @param props.dimOnPress Whether to reduce opacity while pressed.
  * @param props.disabled Whether activation is unavailable.
  * @param props.children Action content.
  * @param props.style Layout overrides.
@@ -360,6 +361,7 @@ export function Tap({
    selected,
    checked,
    expanded,
+   dimOnPress = true,
    disabled,
    children,
    style,
@@ -369,6 +371,7 @@ export function Tap({
    selected?: boolean;
    checked?: boolean;
    expanded?: boolean;
+   dimOnPress?: boolean;
    disabled?: boolean;
    children?: ReactNode;
    style?: StyleProp<ViewStyle>;
@@ -387,7 +390,7 @@ export function Tap({
          onPress={onPress}
          style={({ pressed }) => [
             style,
-            (pressed || disabled) && { opacity: disabled ? 0.5 : 0.72 },
+            ((pressed && dimOnPress) || disabled) && { opacity: disabled ? 0.5 : 0.72 },
          ]}
       >
          {children}

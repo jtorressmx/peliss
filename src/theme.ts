@@ -181,8 +181,6 @@ export const layout = StyleSheet.create({
       ...Platform.select({ web: { backdropFilter: 'blur(5px)' } }),
    },
    carouselSlide: { flexShrink: 0 },
-   carouselDot: { width: 6, height: 6, borderRadius: 3 },
-   carouselCurrentDot: { width: 16 },
    loadingPoster: { width: 58, height: 82, borderRadius: 13 },
    loadingLine: { height: 10, borderRadius: 5 },
    loadingTitle: { width: '85%' },
