@@ -18,6 +18,7 @@ import {
    progressLabel,
    seriesWatchLabel,
    type Viewing,
+   viewingCount,
    viewingCategories,
    viewingLabel,
 } from '@/src/model';
@@ -49,6 +50,7 @@ import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import {
    Button,
    CategoryTags,
+   GenreMetadata,
    Icon,
    Page,
    RatingValue,
@@ -357,9 +359,18 @@ function filmMetadata(movie: Film) {
  * @param props Header options.
  * @param props.movie Title being recorded.
  * @param props.action Optional action beside the title.
+ * @param props.showGenres Whether to show all genres with their icons.
  * @returns A compact header with the title and its poster.
  */
-export function FilmSummary({ movie, action }: { movie: Film; action?: ReactNode }) {
+export function FilmSummary({
+   movie,
+   action,
+   showGenres = false,
+}: {
+   movie: Film;
+   action?: ReactNode;
+   showGenres?: boolean;
+}) {
    const c = useColors();
    return (
       <CardReveal
@@ -375,8 +386,11 @@ export function FilmSummary({ movie, action }: { movie: Film; action?: ReactNode
                <View style={[l.fill, l.filmStatus]}>
                   <T kind="item">{movie.title}</T>
                   <T kind="small" color={c.muted}>
-                     {filmMetadata(movie).caption}
+                     {showGenres
+                        ? [filmMetadata(movie).medium, movie.year].filter(Boolean).join(' · ')
+                        : filmMetadata(movie).caption}
                   </T>
+                  {showGenres && <GenreMetadata genres={viewingCategories(movie).genres} />}
                </View>
                {action}
             </View>
@@ -405,16 +419,19 @@ export type CollectionSection = 'Explorar' | 'Biblioteca';
  * @param props.movie Selected movie.
  * @param props.entry Saved journal record, when available.
  * @param props.section Collection determining the metadata.
+ * @param props.collectionPosition Optional one-based position in the collection.
  * @returns A film summary in a poster tile.
  */
 export function FilmTile({
    movie,
    entry,
    section,
+   collectionPosition,
 }: {
    movie: Film;
    entry?: Entry;
    section: CollectionSection;
+   collectionPosition?: number;
 }) {
    const c = useColors();
    const library = section === 'Biblioteca';
@@ -445,8 +462,21 @@ export function FilmTile({
             <View style={l.filmStatus}>
                <View>
                   <Poster movie={movie} tile onSettled={(result) => settle(0, result)} />
+                  {collectionPosition !== undefined && (
+                     <View style={[l.posterLeadingStatus, l.center, l.favoritePick]}>
+                        <T
+                           kind="label"
+                           color={ink.white}
+                           accessibilityLabel={
+                              'Película ' + collectionPosition + ' de la colección'
+                           }
+                        >
+                           {collectionPosition}
+                        </T>
+                     </View>
+                  )}
                   {exploring && movie.media === 'tv' && (
-                     <View style={l.seriesBadge}>
+                     <View style={l.posterLeadingStatus}>
                         <SeriesBadge />
                      </View>
                   )}
@@ -535,9 +565,6 @@ export function Hero({
    const safe = useSafeAreaInsets();
    const series = movie.media === 'tv';
    const { medium, genre } = filmMetadata(movie);
-   const label = random
-      ? 'HALLAZGO AL AZAR'
-      : (movie.genres?.join(' · ') || genre || medium).toUpperCase();
    const count = movie.seasons?.length;
    const duration = series
       ? count
@@ -545,7 +572,7 @@ export function Hero({
          : undefined
       : durationLabel(movie.minutes);
    const subtitle = detail
-      ? [genre || random ? medium : undefined, movie.year, duration].filter(Boolean).join('  ·  ')
+      ? [medium, movie.year, duration].filter(Boolean).join('  ·  ')
       : [movie.year, genre].filter(Boolean).join('  ·  ');
    const hasArtwork = !!movie.poster || !!movie.backdrop;
    const catalogScore = movie.score > 0 && <RatingValue score={movie.score} poster="catalog" />;
@@ -615,9 +642,9 @@ export function Hero({
                      {detail && !movie.poster && catalogScore && (
                         <View style={l.row}>{catalogScore}</View>
                      )}
-                     {(detail || personalized) && (
+                     {(detail ? random : personalized) && (
                         <T kind="micro" color={ink.warm}>
-                           {detail ? label : 'PARA TI'}
+                           {detail ? 'HALLAZGO AL AZAR' : 'PARA TI'}
                         </T>
                      )}
                      <T
@@ -651,36 +678,41 @@ export function Hero({
 /**
  * Groups the saved date or episode with the personal rating.
  * @param props Record options.
- * @param props.title Name of the journal section.
+ * @param props.title Optional label for the journal section.
  * @param props.subtitle Viewing date or episode description.
  * @param props.score Personal rating, if set.
  * @returns A journal summary.
  */
-function RecordHeading({
+function RecordSummary({
    title,
    subtitle,
    score,
 }: {
-   title: string;
+   title?: string;
    subtitle: string;
    score: number | null;
 }) {
    const c = useColors();
    return (
-      <View style={l.row}>
-         <View style={[l.fill, l.filmStatus]}>
-            <T kind="item" accessibilityRole="header">
+      <View style={l.feedback}>
+         {title && (
+            <T kind="small" color={c.muted} accessibilityRole="header">
                {title}
             </T>
-            <T kind="label" color={c.muted}>
+         )}
+         <View style={l.row}>
+            <T kind="item" style={l.fill}>
                {subtitle}
             </T>
+            {score !== null && (
+               <View style={l.row}>
+                  <View aria-hidden>
+                     <Icon name="personal" size={posterIconSize} color={c.accent} />
+                  </View>
+                  <RatingValue score={score} prominent />
+               </View>
+            )}
          </View>
-         {score !== null && (
-            <View style={[l.ratingValue, { backgroundColor: c.soft }]}>
-               <RatingValue score={score} />
-            </View>
-         )}
       </View>
    );
 }
@@ -771,133 +803,172 @@ function RelatedTitles({
 }
 
 /**
+ * Reveals a group of credits after every portrait has loaded.
+ * @param props Credits options.
+ * @param props.people People in display order.
+ * @param props.choose Receives the person whose filmography to open.
+ * @returns A two-column grid of credits.
+ */
+function CreditGrid({ people, choose }: { people: Person[]; choose: (person: Person) => void }) {
+   const c = useColors();
+   return (
+      <CardReveal
+         key={JSON.stringify(people.map((person) => [person.id, person.profile_path]))}
+         images={people.length}
+         shape="people"
+      >
+         {(settle) => (
+            <View style={l.credits}>
+               {people.map((person, index) => (
+                  <View key={person.id + '-' + index} style={l.credit}>
+                     <Tap
+                        label={'Ver filmografía de ' + person.name}
+                        style={l.row}
+                        onPress={() => choose(person)}
+                     >
+                        <View style={l.creditPhoto}>
+                           <Artwork
+                              onSettled={(result) => settle(index, result)}
+                              sources={
+                                 person.profile_path ? [artwork + 'w185' + person.profile_path] : []
+                              }
+                              fallback={<Icon name="profile" color={ink.white} />}
+                           />
+                        </View>
+                        <View style={l.fill}>
+                           <T kind="label" numberOfLines={2}>
+                              {person.name}
+                           </T>
+                           {!!person.character && (
+                              <T kind="small" color={c.muted} numberOfLines={2}>
+                                 {person.character}
+                              </T>
+                           )}
+                        </View>
+                     </Tap>
+                  </View>
+               ))}
+            </View>
+         )}
+      </CardReveal>
+   );
+}
+
+/**
+ * Collapses the synopsis when its rendered text exceeds the preview.
+ * @param props Synopsis options.
+ * @param props.text Full text returned by the catalog.
+ * @returns A synopsis with an expansion control only when needed.
+ */
+function Synopsis({ text }: { text: string }) {
+   const c = useColors();
+   const [expanded, setExpanded] = useState(false);
+   const [fullHeight, setFullHeight] = useState(0);
+   const [previewHeight, setPreviewHeight] = useState(0);
+   const canExpand = fullHeight > previewHeight + 1 && previewHeight > 0;
+   return (
+      <View style={l.filmStatus}>
+         <View style={l.synopsisText}>
+            <T
+               numberOfLines={expanded ? undefined : 5}
+               onLayout={(event) => {
+                  if (!expanded) setPreviewHeight(event.nativeEvent.layout.height);
+               }}
+            >
+               {text}
+            </T>
+            <T
+               aria-hidden
+               importantForAccessibility="no-hide-descendants"
+               style={l.synopsisMeasure}
+               onLayout={(event) => setFullHeight(event.nativeEvent.layout.height)}
+            >
+               {text}
+            </T>
+         </View>
+         {(canExpand || expanded) && (
+            <Tap
+               expanded={expanded}
+               onPress={() => setExpanded(!expanded)}
+               style={[l.recordLink, l.row]}
+            >
+               <T kind="label" color={c.accent}>
+                  {expanded ? 'Leer menos' : 'Leer sinopsis completa'}
+               </T>
+            </Tap>
+         )}
+      </View>
+   );
+}
+
+/**
  * Displays a title's synopsis, collections, credits and similar releases.
  * @param props Credit options.
  * @param props.movie Current film or series.
+ * @param props.loadingCredits Whether updated credits are pending.
  * @returns The available catalog sections.
  */
-function FilmInfo({ movie }: { movie: Film }) {
+function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: boolean }) {
    const s = useSession();
-   const [expanded, setExpanded] = useState(false);
    const collection = useCollection(movie.collection?.id);
    const [castExpanded, setCastExpanded] = useState(false);
    const [picker, setPicker] = useState<Person>();
    const online = s.connected && !!s.credential;
-   const writers = movie.writers ?? [];
-   const joint =
-      !!writers.length &&
-      movie.directors?.length === writers.length &&
-      writers.every((writer) => movie.directors?.some((director) => director.id === writer.id));
+   const { genres } = viewingCategories(movie);
    const credits = [
       {
-         label: movie.media ? 'Creada por' : joint ? 'Dirección y guion' : 'Dirección',
+         label: movie.media ? 'Creada por' : 'Dirección',
          people: movie.directors,
          text: movie.director,
-      },
-      {
-         label: 'Guion y obra original',
-         people: movie.writers,
-         text:
-            joint && !movie.media
-               ? undefined
-               : movie.writers?.map((person) => person.name).join(' · '),
       },
       { label: 'Reparto', people: movie.actors, text: movie.cast },
    ];
    const c = useColors();
    return (
       <>
-         {!!movie.synopsis.trim() && (
-            <View style={l.filmStatus}>
-               <T numberOfLines={!expanded && movie.synopsis.length > 185 ? 5 : undefined}>
-                  {movie.synopsis}
-               </T>
-               {movie.synopsis.length > 185 && (
-                  <Tap
-                     expanded={expanded}
-                     onPress={() => setExpanded(!expanded)}
-                     style={[l.recordLink, l.row]}
-                  >
-                     <T kind="label" color={c.accent}>
-                        {expanded ? 'Leer menos' : 'Leer sinopsis completa'}
-                     </T>
-                  </Tap>
-               )}
-            </View>
-         )}
+         <GenreMetadata genres={genres} />
+         {!!movie.synopsis.trim() && <Synopsis key={movie.synopsis} text={movie.synopsis} />}
          <MovieCollection
             movie={movie}
             state={collection}
-            cover={(item, onSettled) => <Poster tile movie={item} onSettled={onSettled} />}
+            tile={(item, position) => (
+               <FilmTile
+                  movie={item}
+                  section="Explorar"
+                  entry={s.library[libraryKey(item)]}
+                  collectionPosition={position}
+               />
+            )}
          />
          {credits.map(({ label, people, text }) =>
             text ? (
                <View key={label} style={l.feedback}>
                   <ShelfHeading title={label} />
                   {online && people?.length ? (
-                     <View style={l.credits}>
-                        {(people === movie.actors && !castExpanded
-                           ? people.slice(0, 4)
-                           : people
-                        ).map((person, index) => (
-                           <CardReveal
-                              key={JSON.stringify([person.id, index, person.profile_path])}
-                              images={person.profile_path ? 1 : 0}
-                              shape="person"
-                              style={l.credit}
-                           >
-                              {(settle) => (
-                                 <Tap
-                                    label={'Ver filmografía de ' + person.name}
-                                    style={l.row}
-                                    onPress={() => setPicker(person)}
-                                 >
-                                    <View style={l.creditPhoto}>
-                                       <Artwork
-                                          key={person.id}
-                                          onSettled={(result) => settle(0, result)}
-                                          sources={
-                                             person.profile_path
-                                                ? [artwork + 'w185' + person.profile_path]
-                                                : []
-                                          }
-                                          fallback={
-                                             <T color={ink.white} kind="label">
-                                                {person.name
-                                                   .split(' ')
-                                                   .slice(0, 2)
-                                                   .map((word) => word[0])
-                                                   .join('')}
-                                             </T>
-                                          }
-                                       />
-                                    </View>
-                                    <View style={l.fill}>
-                                       <T kind="label" numberOfLines={2}>
-                                          {person.name}
-                                       </T>
-                                       {!!person.character && (
-                                          <T kind="small" color={c.muted} numberOfLines={2}>
-                                             {person.character}
-                                          </T>
-                                       )}
-                                    </View>
-                                 </Tap>
-                              )}
-                           </CardReveal>
-                        ))}
+                     <>
+                        <CreditGrid
+                           people={people === movie.actors ? people.slice(0, 4) : people}
+                           choose={setPicker}
+                        />
                         {people === movie.actors && people.length > 4 && (
-                           <Tap
-                              expanded={castExpanded}
-                              style={[l.row, l.recordLink]}
-                              onPress={() => setCastExpanded(!castExpanded)}
-                           >
-                              <T kind="label" color={c.accent}>
-                                 {castExpanded ? 'Mostrar menos' : 'Ver más reparto'}
-                              </T>
-                           </Tap>
+                           <>
+                              {castExpanded && (
+                                 <CreditGrid people={people.slice(4)} choose={setPicker} />
+                              )}
+                              <Tap
+                                 expanded={castExpanded}
+                                 style={[l.row, l.recordLink]}
+                                 onPress={() => setCastExpanded(!castExpanded)}
+                              >
+                                 <T kind="label" color={c.accent}>
+                                    {castExpanded ? 'Mostrar menos' : 'Ver más reparto'}
+                                 </T>
+                              </Tap>
+                           </>
                         )}
-                     </View>
+                     </>
+                  ) : loadingCredits ? (
+                     <Loading label={'Cargando ' + label.toLowerCase()} preview="controls" />
                   ) : (
                      <T color={c.muted}>{text}</T>
                   )}
@@ -1010,19 +1081,22 @@ export function Detail({
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
             {entry?.progress ? (
-               <View style={[l.recordCard, { backgroundColor: c.surface }]}>
-                  <RecordHeading
+               <View style={l.group}>
+                  <RecordSummary
                      title="Mi avance"
                      subtitle={[progressLabel(entry.progress), seriesWatchLabel(entry.progress)]
                         .filter(Boolean)
                         .join(' · ')}
                      score={entry.progress.rating}
                   />
-                  <Button
-                     rounded
-                     title="Actualizar avance"
-                     onPress={() => setEditingProgress(true)}
-                  />
+                  <View style={l.wrap}>
+                     <Button
+                        compact
+                        variant="soft"
+                        title="Actualizar avance"
+                        onPress={() => setEditingProgress(true)}
+                     />
+                  </View>
                </View>
             ) : entry?.viewing ? (
                <ViewingRecord
@@ -1092,7 +1166,12 @@ export function Detail({
                </View>
             )}
 
-            <FilmInfo movie={film} />
+            <FilmInfo
+               movie={film}
+               loadingCredits={
+                  s.connected && !!s.credential && !loaded && failure?.attempt !== attempt
+               }
+            />
             {problem && (
                <TmdbFeedback
                   problem={problem}
@@ -1150,9 +1229,9 @@ function ViewingRecord({
    send?: () => void;
    sending: boolean;
 }) {
-   const c = useColors();
    const s = useSession();
-   const { genres, personal } = viewingCategories(movie, viewing.categories);
+   const { personal } = viewingCategories(movie, viewing.categories);
+   const c = useColors();
    const [calendar, setCalendar] = useState(false);
    const [saving, setSaving] = useState(false);
    const writing = useRef(false);
@@ -1176,24 +1255,27 @@ function ViewingRecord({
    }
 
    return (
-      <View style={[l.recordCard, { backgroundColor: c.surface }]}>
-         <RecordHeading
-            title="Mi registro"
-            subtitle={viewingLabel(viewing)}
+      <View style={l.feedback}>
+         <RecordSummary
+            subtitle={
+               viewingCount(viewing) === 1
+                  ? `Vista · ${viewingLabel(viewing)}`
+                  : viewingLabel(viewing)
+            }
             score={viewing.rating}
          />
          {!!viewing.review.trim() && <T>{viewing.review}</T>}
-         <CategoryTags names={personal} neutral={genres} />
-         <View style={l.row}>
+         <CategoryTags names={personal} />
+         <View style={[l.wrap, l.between]}>
+            <Tap style={[l.row, l.recordLink]} onPress={() => setCalendar(true)}>
+               <Icon name="calendar" size={posterIconSize} color={c.accent} />
+               <T kind="label" color={c.accent}>
+                  La volví a ver
+               </T>
+            </Tap>
             <Button
-               rounded
-               title="La volví a ver"
-               icon="calendar"
-               onPress={() => setCalendar(true)}
-            />
-            <Button
-               rounded
-               variant="soft"
+               compact
+               variant="quiet"
                title={viewing.rating === null ? 'Calificar' : 'Editar'}
                label={viewing.rating === null ? 'Calificar y editar registro' : 'Editar registro'}
                onPress={edit}

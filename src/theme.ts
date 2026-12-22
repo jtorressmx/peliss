@@ -27,6 +27,7 @@ export const loadingMotion = {
    previewDelay: 180,
    travel: loadingTrackWidth - loadingSegmentWidth,
 };
+export const collectionPosterRatio = 0.64;
 export const selectionDuration = 180;
 export const ratingFace = {
    preview: 32,
@@ -143,6 +144,8 @@ export const layout = StyleSheet.create({
    fill: { flex: 1 },
    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
    filmStatus: { gap: 5 },
+   synopsisText: { overflow: 'hidden' },
+   synopsisMeasure: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
    libraryFilterHeader: { paddingTop: 12 },
    feedback: { gap: 8 },
    offlineNotice: { paddingVertical: 8 },
@@ -397,6 +400,7 @@ export const layout = StyleSheet.create({
    libraryFilters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
    filterSections: { gap: 22, paddingTop: 4 },
    filterReset: { width: '30%' },
+   genreDetail: { gap: 6 },
    genreChip: { minHeight: 42, paddingLeft: 10, gap: 6 },
    genreChipIcon: { width: 22 },
    filterLink: { marginLeft: 'auto', minHeight: 36, gap: 4 },
@@ -420,7 +424,7 @@ export const layout = StyleSheet.create({
    similarRow: { flexDirection: 'row', alignItems: 'flex-start', gap: collectionGap },
    posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
    posterMarks: { position: 'absolute', top: 6, left: 6, right: 6, gap: 4, flexWrap: 'wrap' },
-   seriesBadge: { position: 'absolute', left: 6, bottom: 6 },
+   posterLeadingStatus: { position: 'absolute', left: 6, bottom: 6 },
    posterStatus: { position: 'absolute', bottom: 6, right: 6 },
    posterMark: {
       backgroundColor: ink.posterScrim,

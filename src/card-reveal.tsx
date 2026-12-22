@@ -23,7 +23,7 @@ export function CardReveal({
    children,
 }: {
    images: number;
-   shape: 'poster' | 'row' | 'cover' | 'person';
+   shape: 'poster' | 'row' | 'cover' | 'people';
    style?: StyleProp<ViewStyle>;
    children: (settled: (index: number, result: ArtworkResult) => void) => ReactNode;
 }) {
@@ -117,9 +117,21 @@ export function CardReveal({
             >
                {shape === 'cover' ? (
                   <View style={[l.fill, l.cardCoverPlaceholder, fill]} />
-               ) : shape === 'row' || shape === 'person' ? (
+               ) : shape === 'people' ? (
+                  <View style={l.credits}>
+                     {Array.from({ length: images }, (_, index) => (
+                        <View key={index} style={[l.row, l.credit]}>
+                           <View style={[l.creditPhoto, fill]} />
+                           <View style={[l.fill, l.feedback]}>
+                              <View style={[l.loadingLine, l.loadingTitle, fill]} />
+                              <View style={[l.loadingLine, l.loadingSubtitle, fill]} />
+                           </View>
+                        </View>
+                     ))}
+                  </View>
+               ) : shape === 'row' ? (
                   <View style={l.recordHeader}>
-                     <View style={[shape === 'person' ? l.creditPhoto : l.loadingPoster, fill]} />
+                     <View style={[l.loadingPoster, fill]} />
                      <View style={[l.fill, l.feedback]}>
                         <View style={[l.loadingLine, l.loadingTitle, fill]} />
                         <View style={[l.loadingLine, l.loadingSubtitle, fill]} />

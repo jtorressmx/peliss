@@ -824,6 +824,31 @@ export function Segments<S extends string>({
 }
 
 /**
+ * Displays catalog genres as inline metadata.
+ * @param props Genre options.
+ * @param props.genres Catalog genres in display order.
+ * @returns A list of genres with their existing icons.
+ */
+export function GenreMetadata({ genres }: { genres: string[] }) {
+   const c = useColors();
+   if (!genres.length) return null;
+   return (
+      <View style={l.wrap} accessibilityRole="list" accessibilityLabel="Géneros">
+         {genres.map((genre) => (
+            <View key={genre} accessibilityRole="listitem" style={[l.row, l.genreDetail]}>
+               <View aria-hidden>
+                  <Icon name="genreGlass" genre={genre} size={posterIconSize} />
+               </View>
+               <T kind="small" color={c.muted}>
+                  {genre}
+               </T>
+            </View>
+         ))}
+      </View>
+   );
+}
+
+/**
  * Displays text tags with optional removal controls.
  * @param props Tag options.
  * @param props.names Labels to display.
