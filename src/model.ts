@@ -394,7 +394,7 @@ export function addRewatch(dates: ViewingDates, day: string): ViewingDates | nul
  * @returns A Spanish date label.
  */
 export function dateLabel(day: string | null) {
-   if (!day) return 'Hace mucho tiempo';
+   if (!day) return 'Sin fecha';
    if (day === recent(0)) return 'Hoy';
    if (day === recent(1)) return 'Ayer';
    return new Date(day + 'T12:00:00').toLocaleDateString('es-MX', {

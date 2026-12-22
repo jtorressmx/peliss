@@ -36,6 +36,7 @@ import {
    ink,
    layout as l,
    loadingMotion,
+   mascotSize,
    posterIconSize,
    previewHeight,
    previewWidth,
@@ -243,11 +244,12 @@ function Artwork({
    }
    if (!source) {
       return (
-         <View onLayout={reportDisplay} style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
+         <View
+            onLayout={fallback == null ? undefined : reportDisplay}
+            style={[l.fill, l.center, { backgroundColor: c.artwork }]}
+         >
             {fallback ?? (
-               <T kind="section" color={ink.white}>
-                  P
-               </T>
+               <Icon name="popcorn" size={mascotSize.placeholder} onReady={reportDisplay} />
             )}
          </View>
       );
@@ -392,39 +394,70 @@ function filmMetadata(movie: Film) {
  * @param props.movie Title being recorded.
  * @param props.action Optional action beside the title.
  * @param props.showGenres Whether to show all genres with their icons.
+ * @param props.banner Whether to use the journal banner layout.
  * @returns A compact header with the title and its poster.
  */
 export function FilmSummary({
    movie,
    action,
    showGenres = false,
+   banner = false,
 }: {
    movie: Film;
    action?: ReactNode;
    showGenres?: boolean;
+   banner?: boolean;
 }) {
    const c = useColors();
+   const backdrop = banner && !!movie.backdrop;
    return (
       <CardReveal
          key={JSON.stringify([movie.id, movie.poster, movie.backdrop])}
-         images={movie.poster || movie.backdrop ? 1 : 0}
+         images={Number(!!(movie.poster || movie.backdrop)) + Number(backdrop)}
          shape="row"
       >
          {(settle) => (
-            <View style={l.recordHeader}>
-               {(movie.poster || movie.backdrop) && (
-                  <Poster movie={movie} onSettled={(result) => settle(0, result)} />
+            <View style={banner && [l.recordBanner, { backgroundColor: ink.navy }]}>
+               {backdrop && (
+                  <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+                     <Poster movie={movie} hero onSettled={(result) => settle(1, result)} />
+                     <LinearGradient
+                        colors={[ink.navy, ink.posterScrim]}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={StyleSheet.absoluteFill}
+                     />
+                  </View>
                )}
-               <View style={[l.fill, l.filmStatus]}>
-                  <T kind="item">{movie.title}</T>
-                  <T kind="small" color={c.muted}>
-                     {showGenres
-                        ? [filmMetadata(movie).medium, movie.year].filter(Boolean).join(' · ')
-                        : filmMetadata(movie).caption}
-                  </T>
-                  {showGenres && <GenreMetadata genres={viewingCategories(movie).genres} />}
+               <View style={[l.recordHeader, banner && l.recordBannerRow]}>
+                  {(banner || movie.poster || movie.backdrop) && (
+                     <Poster
+                        movie={movie}
+                        width={banner ? l.recordBannerPoster.width : undefined}
+                        height={banner ? l.recordBannerPoster.height : undefined}
+                        onSettled={(result) => settle(0, result)}
+                     />
+                  )}
+                  <View style={[l.fill, l.filmStatus]}>
+                     <T kind={banner ? 'section' : 'item'} color={banner ? ink.white : undefined}>
+                        {movie.title}
+                     </T>
+                     <T kind="small" color={banner ? ink.ice : c.muted}>
+                        {showGenres
+                           ? [filmMetadata(movie).medium, movie.year].filter(Boolean).join(' · ')
+                           : filmMetadata(movie).caption}
+                     </T>
+                     {banner && showGenres && (
+                        <T kind="small" color={ink.ice}>
+                           {viewingCategories(movie).genres.join(' · ')}
+                        </T>
+                     )}
+                     {showGenres && !banner && (
+                        <GenreMetadata genres={viewingCategories(movie).genres} />
+                     )}
+                  </View>
+                  {action}
                </View>
-               {action}
             </View>
          )}
       </CardReveal>

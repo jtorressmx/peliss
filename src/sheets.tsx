@@ -18,7 +18,7 @@ import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
 
 /**
- * Displays a dismissible bottom sheet named after its heading.
+ * Displays a dismissible dialog named after its heading.
  * @param props Sheet properties.
  * @param props.title Heading.
  * @param props.close Dismiss action.
@@ -28,6 +28,7 @@ import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
  * @param props.scrollKey Identifies the results that should start at the top.
  * @param props.selfScrolling Whether the content manages its own scrolling.
  * @param props.compact Whether the panel opens at the standard reduced height.
+ * @param props.centered Whether to center the panel instead of anchoring it to the bottom.
  * @param props.footer Optional actions pinned below the scroll area.
  * @returns A modal sheet.
  */
@@ -40,6 +41,7 @@ export function Sheet({
    scrollKey,
    selfScrolling,
    compact,
+   centered,
    footer,
 }: {
    title: string;
@@ -50,6 +52,7 @@ export function Sheet({
    scrollKey?: string;
    selfScrolling?: boolean;
    compact?: boolean;
+   centered?: boolean;
    footer?: ReactNode;
 }) {
    const c = useColors();
@@ -60,7 +63,13 @@ export function Sheet({
          behavior="padding"
          style={[
             l.fill,
-            { justifyContent: 'flex-end', backgroundColor: c.sheetScrim, paddingTop: safe.top + 8 },
+            centered && l.pad,
+            {
+               justifyContent: centered ? 'center' : 'flex-end',
+               backgroundColor: c.sheetScrim,
+               paddingTop: safe.top + l.feedback.gap,
+               paddingBottom: centered ? safe.bottom + l.feedback.gap : undefined,
+            },
          ]}
       >
          <Pressable accessibilityLabel="Cerrar" style={l.sheetBackdrop} onPress={close} />
@@ -80,18 +89,21 @@ export function Sheet({
                   borderTopRightRadius: 28,
                   paddingBottom: safe.bottom + 16,
                },
+               centered && [l.centeredSheet, { paddingVertical: l.group.gap }],
             ]}
          >
-            <View
-               style={{
-                  alignSelf: 'center',
-                  backgroundColor: c.line,
-                  width: 40,
-                  height: 4,
-                  borderRadius: 3,
-                  marginVertical: 9,
-               }}
-            />
+            {!centered && (
+               <View
+                  style={{
+                     alignSelf: 'center',
+                     backgroundColor: c.line,
+                     width: 40,
+                     height: 4,
+                     borderRadius: 3,
+                     marginVertical: 9,
+                  }}
+               />
+            )}
             <View style={[l.between, { marginBottom: 10 }]}>
                {back && <Round name="back" label="Volver al paso anterior" onPress={back} />}
                <T kind="sheet" accessibilityRole="header" style={l.fill}>
@@ -104,7 +116,7 @@ export function Sheet({
                children
             ) : (
                <ScrollView
-                  style={compact ? l.fill : undefined}
+                  style={compact ? l.fill : centered ? l.centeredSheetScroll : undefined}
                   key={scrollKey ?? title}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
@@ -205,60 +217,102 @@ export function ViewingDateChoices({
 }) {
    const c = useColors();
    const maxDate = rewatches[0];
-   const choices = [recent(0), recent(1), null].filter((day) => !day || !maxDate || day <= maxDate);
-   const exactDate = date && !choices.includes(date) ? dateLabel(date) : undefined;
+   const today = new Date();
+   const monthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
+   const lastMonth = new Date(
+      monthEnd.getFullYear(),
+      monthEnd.getMonth(),
+      Math.min(today.getDate(), monthEnd.getDate())
+   );
+   const choices = [
+      { day: dayKey(today), label: 'Hoy' },
+      { day: recent(1), label: 'Ayer' },
+      { day: recent(7), label: 'La semana pasada' },
+      { day: dayKey(lastMonth), label: 'El mes pasado' },
+   ].filter(({ day }) => !maxDate || day <= maxDate);
+   const exactDate = date && !choices.some(({ day }) => day === date) ? dateLabel(date) : undefined;
+   const history = date || rewatches.length ? [date, ...rewatches] : [];
    return (
       <View style={l.feedback}>
-         <View style={l.between}>
-            <T kind="label">{maxDate ? 'Primera vista' : 'Fecha de la vista'}</T>
-            {!!maxDate && (
-               <Button
-                  compact
-                  variant="quiet"
-                  title="Quitar"
-                  label={`Quitar primera vista, ${dateLabel(date)}`}
-                  disabled={busy}
-                  onPress={() => change({ date: maxDate, rewatches: rewatches.slice(1) })}
-               />
-            )}
-         </View>
-         <View style={l.wrap}>
-            {choices.map((day) => (
-               <Chip
-                  key={day ?? 'past'}
-                  title={dateLabel(day)}
-                  active={date === day}
-                  onPress={() => change({ date: day, rewatches })}
-                  compact
-               />
-            ))}
-            <Chip
-               title={exactDate ?? 'Fecha'}
+         <T kind="label">{rewatches.length ? 'Fecha de la primera vista' : 'Fecha de la vista'}</T>
+         <View style={l.row}>
+            <ScrollView
+               horizontal
+               directionalLockEnabled
+               showsHorizontalScrollIndicator={false}
+               keyboardShouldPersistTaps="handled"
+               style={l.filterChoices}
+            >
+               <View style={l.libraryFilters}>
+                  {choices.map(({ day, label }) => (
+                     <Chip
+                        key={day}
+                        title={label}
+                        active={date === day}
+                        disabled={busy}
+                        onPress={() => change({ date: day, rewatches })}
+                        compact
+                     />
+                  ))}
+               </View>
+            </ScrollView>
+            <Tap
                label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
-               active={!!exactDate}
+               disabled={busy}
                onPress={openCalendar}
-               icon="calendar"
-               compact
-            />
-         </View>
-         {!!maxDate && <T kind="label">Repeticiones</T>}
-         {rewatches.map((day, index) => (
-            <View key={`${day}-${index}`} style={[l.row, l.choiceRow, { backgroundColor: c.bg }]}>
-               <T kind="label" style={l.fill}>
-                  {dateLabel(day)}
+               style={[l.row, l.filterLink]}
+            >
+               <T kind="label" color={c.accent}>
+                  Fecha
                </T>
-               <Button
-                  compact
-                  variant="quiet"
-                  title="Quitar"
-                  label={`Quitar repetición ${index + 1}, ${dateLabel(day)}`}
-                  disabled={busy}
-                  onPress={() =>
-                     change({ date, rewatches: rewatches.filter((_, i) => i !== index) })
-                  }
-               />
+            </Tap>
+         </View>
+         {history.length > 0 && (
+            <View>
+               {history.map((day, index) => (
+                  <View key={`${day}-${index}`} style={l.historyEvent}>
+                     <View style={l.historyRail} aria-hidden>
+                        <View
+                           style={[
+                              l.historyDot,
+                              { backgroundColor: index === 0 ? c.accent : c.faint },
+                           ]}
+                        />
+                        {index < history.length - 1 && (
+                           <View style={[l.historyLine, { backgroundColor: c.line }]} />
+                        )}
+                     </View>
+                     <View style={[l.row, l.fill, index < history.length - 1 && l.historySpacing]}>
+                        <View style={l.fill}>
+                           <T kind="item">{dateLabel(day)}</T>
+                           <T kind="small" color={c.muted}>
+                              {index === 0 ? 'Primera vista' : `Repetición ${index}`}
+                           </T>
+                        </View>
+                        {rewatches.length > 0 && (
+                           <Button
+                              compact
+                              variant="quiet"
+                              title="Quitar"
+                              label={`Quitar ${index === 0 ? 'primera vista' : `repetición ${index}`}, ${dateLabel(day)}`}
+                              disabled={busy}
+                              onPress={() =>
+                                 change(
+                                    index === 0
+                                       ? { date: rewatches[0], rewatches: rewatches.slice(1) }
+                                       : {
+                                            date,
+                                            rewatches: rewatches.filter((_, i) => i !== index - 1),
+                                         }
+                                 )
+                              }
+                           />
+                        )}
+                     </View>
+                  </View>
+               ))}
             </View>
-         ))}
+         )}
       </View>
    );
 }
@@ -468,6 +522,9 @@ export function Calendar({
  * @param props.choices Known category names.
  * @param props.initial Active categories.
  * @param props.excluded Catalog genres already shown on the form.
+ * @param props.questions Optional prompts that toggle short personal tags.
+ * @param props.questions[].question Prompt displayed beside the selection control.
+ * @param props.questions[].tag Tag selected when the answer is affirmative.
  * @param props.close Dismiss without saving.
  * @param props.apply Receives the selected names.
  * @returns A category picker.
@@ -476,30 +533,43 @@ export function Categories({
    choices,
    initial,
    excluded = [],
+   questions = [],
    apply,
    close,
 }: {
    choices: string[];
    initial: string[];
    excluded?: string[];
+   questions?: readonly { question: string; tag: string }[];
    apply: (values: string[]) => void;
    close: () => void;
 }) {
    const c = useColors();
    const [options, setOptions] = useState(() =>
-      [...new Map([...choices, ...initial].map((item) => [normalize(item), item])).values()].sort(
-         compareTags
-      )
+      [
+         ...new Map(
+            [...choices, ...questions.map(({ tag }) => tag), ...initial].map((item) => [
+               normalize(item),
+               item,
+            ])
+         ).values(),
+      ].sort(compareTags)
    );
    const [selected, setSelected] = useState(() => [...new Set(initial.map(normalize))]);
    const [name, setName] = useState('');
    const query = normalize(name);
    const excludedKeys = new Set(excluded.map(normalize));
+   const questionKeys = new Set(questions.map(({ tag }) => normalize(tag)));
    const catalogMatch = excludedKeys.has(query);
    const selectedNames = options.filter((item) => selected.includes(normalize(item)));
    const suggestions = options.filter((item) => {
       const key = normalize(item);
-      return !excludedKeys.has(key) && !selected.includes(key) && key.includes(query);
+      return (
+         !excludedKeys.has(key) &&
+         !selected.includes(key) &&
+         key.includes(query) &&
+         (!!query || !questionKeys.has(key))
+      );
    });
    const exact = options.find((item) => normalize(item) === query);
 
@@ -517,6 +587,15 @@ export function Categories({
       }
       setSelected((items) => (items.includes(key) ? items : [...items, key]));
       setName('');
+   }
+
+   /**
+    * Changes the selection of a tag from a question or a selected chip.
+    * @param item Existing tag label.
+    * @returns Nothing.
+    */
+   function remove(item: string) {
+      setSelected((items) => items.filter((key) => key !== normalize(item)));
    }
 
    return (
@@ -541,12 +620,31 @@ export function Categories({
                   <CategoryTags
                      names={selectedNames}
                      removeLabel="Quitar etiqueta"
-                     onRemove={(item) =>
-                        setSelected((items) => items.filter((key) => key !== normalize(item)))
-                     }
+                     onRemove={remove}
                   />
                </View>
             )}
+            {!query &&
+               questions
+                  .filter(({ tag }) => !excludedKeys.has(normalize(tag)))
+                  .map(({ question, tag }) => {
+                     const active = selected.includes(normalize(tag));
+                     return (
+                        <View key={tag} style={l.row}>
+                           <T kind="label" style={l.fill}>
+                              {question}
+                           </T>
+                           <Chip
+                              title="Sí"
+                              label={question + ' Sí'}
+                              compact
+                              onSurface
+                              active={active}
+                              onPress={() => (active ? remove(tag) : add(tag))}
+                           />
+                        </View>
+                     );
+                  })}
             {suggestions.length > 0 && (
                <View style={{ gap: 8 }}>
                   <T kind="label">Sugerencias</T>

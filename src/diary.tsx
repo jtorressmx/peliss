@@ -23,6 +23,26 @@ type Draft = Omit<Viewing, 'saved' | 'undatedRewatches'> & {
    favorite: boolean;
 };
 
+const shorterTags = new Map([
+   ['volver a ver el proximo ano', 'Repetir en un año'],
+   ['para ver en familia', 'Familiar'],
+]);
+const tagQuestions = [
+   { question: '¿La volverías a ver el próximo año?', tag: 'Repetir en un año' },
+   { question: '¿La verías en familia?', tag: 'Familiar' },
+   { question: '¿Tiene contenido sensible?', tag: 'Contenido sensible' },
+] as const;
+
+/**
+ * Converts the earlier viewing suggestions to their shorter labels.
+ * @param names Personal tags from a saved or in-progress viewing.
+ * @returns Tags with unique names and the preferred labels.
+ */
+function shortenTags(names: readonly string[]) {
+   const tags = names.map((name) => shorterTags.get(normalize(name)) ?? name);
+   return [...new Map(tags.map((name) => [normalize(name), name])).values()];
+}
+
 /**
  * Compares a draft against the last saved values or the initial defaults.
  * @param draft Current form values.
@@ -37,7 +57,7 @@ function hasDraftChanges(draft: Draft, baseline: Draft) {
       draft.favorite !== baseline.favorite ||
       draft.review.trim() !== baseline.review.trim() ||
       JSON.stringify([...draft.categories].sort()) !==
-         JSON.stringify([...baseline.categories].sort())
+         JSON.stringify(shortenTags(baseline.categories).sort())
    );
 }
 
@@ -82,7 +102,8 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       rewatches: baseline.rewatches,
    });
    const { date, rewatches } = dates;
-   const [categories, setCategories] = useState(baseline.categories);
+   const [draftCategories, setCategories] = useState(baseline.categories);
+   const categories = shortenTags(draftCategories);
    const { genres, personal } = viewingCategories(movie, categories);
    const [favorite, setFavorite] = useState(baseline.favorite);
    const [review, setReview] = useState(baseline.review);
@@ -105,7 +126,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       Keyboard.dismiss();
       setSheet('exit');
       return true;
-   }, [dirty, tmdb.busy]);
+   }, [dirty, setSheet, tmdb.busy]);
 
    useEffect(() => registerBackGuard(guardBack), [registerBackGuard, guardBack]);
    useEffect(() => {
@@ -214,10 +235,15 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          <View style={l.recordForm}>
             <View style={l.group}>
                <FilmSummary
+                  banner
                   movie={movie}
                   showGenres
                   action={
-                     <FavoriteButton favorite={favorite} onPress={() => setFavorite(!favorite)} />
+                     <FavoriteButton
+                        overlay
+                        favorite={favorite}
+                        onPress={() => setFavorite(!favorite)}
+                     />
                   }
                />
                <RatingSlider score={rating} onChange={setRating} />
@@ -253,7 +279,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                   removeLabel="Quitar etiqueta"
                   onRemove={(name) =>
                      setCategories((items) =>
-                        items.filter((item) => normalize(item) !== normalize(name))
+                        shortenTags(items).filter((item) => normalize(item) !== normalize(name))
                      )
                   }
                />
@@ -286,7 +312,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
             )}
          </View>
          {sheet === 'exit' && (
-            <Sheet title="¿Guardar los cambios?" close={closeConfirmation}>
+            <Sheet centered title="¿Guardar los cambios?" close={closeConfirmation}>
                <ExitActions
                   save={() => save(sendOnSave ? score : undefined)}
                   busy={busy}
@@ -332,12 +358,15 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          )}
          {sheet === 'categories' && (
             <Categories
+               questions={tagQuestions}
                initial={personal}
                excluded={genres}
                choices={[
                   ...suggestedCategories,
                   ...Object.values(s.library).flatMap(({ movie, viewing }) =>
-                     viewing ? viewingCategories(movie, viewing.categories).personal : []
+                     viewing
+                        ? shortenTags(viewingCategories(movie, viewing.categories).personal)
+                        : []
                   ),
                ]}
                close={() => setSheet(null)}
