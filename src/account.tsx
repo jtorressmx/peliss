@@ -1,16 +1,15 @@
-import { type ComponentRef, useCallback, useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
 
-import { hasData, importData } from '@/src/backup-data';
 import type { Resolution } from '@/src/journal';
 import { useSession } from '@/src/session';
-import { SettingsGroup, SettingsRow } from '@/src/settings';
+import { AccountIdentity, SettingsGroup, SettingsRow } from '@/src/settings';
 import { Sheet } from '@/src/sheets';
-import { type Account, loadReplica } from '@/src/storage';
+import type { Account } from '@/src/storage';
 import { AccessDenied, configured, InvalidLogin } from '@/src/supabase';
 import { useCloud } from '@/src/sync';
 import { layout as l, useColors } from '@/src/theme';
-import { Button, Notice, type NoticeMessage, Page, Segments, T } from '@/src/ui';
+import { Button, Page, Segments, T } from '@/src/ui';
 
 const conflictChoices = ['Este dispositivo', 'Mi cuenta'] as const;
 
@@ -204,18 +203,18 @@ function ConflictSheet({ close }: { close: () => void }) {
  * Opens conflict resolution while a comparison is available.
  * @param props Action options.
  * @param props.disabled Whether another operation prevents resolution.
- * @returns A review button and its dialog.
+ * @returns A settings row and its conflict dialog.
  */
 function ReviewConflicts({ disabled }: { disabled: boolean }) {
    const { busy } = useCloud();
    const [open, setOpen] = useState(false);
    return (
       <>
-         <Button
-            rounded
-            title="Revisar cambios"
-            disabled={disabled}
-            onPress={() => setOpen(true)}
+         <SettingsRow
+            inline
+            label="Revisar cambios"
+            note="En conflicto"
+            action={disabled ? undefined : () => setOpen(true)}
          />
          {open && (
             <ConflictSheet
@@ -229,45 +228,19 @@ function ReviewConflicts({ disabled }: { disabled: boolean }) {
 }
 
 /**
- * Manages synchronization and the local library for a signed-in account.
+ * Shows synchronization and sign-out controls for the active account.
  * @param props Account settings.
  * @param props.account Active account identity.
- * @returns Grouped synchronization and library actions.
+ * @returns Grouped account actions and their confirmation dialogs.
  */
 function AccountSettings({ account }: { account: Account }) {
    const s = useSession();
    const cloud = useCloud();
    const c = useColors();
    const [confirmSignOut, setConfirmSignOut] = useState(false);
-   const [adding, setAdding] = useState(false);
-   const [added, setAdded] = useState(false);
-   const [notice, setNotice] = useState<NoticeMessage>();
    const [exitError, setExitError] = useState(false);
-   const busy = cloud.busy || adding;
+   const busy = cloud.busy;
    const hasConflicts = cloud.conflicts.length > 0;
-   const dismissNotice = useCallback(() => setNotice(undefined), []);
-
-   /**
-    * Adds the device library to the active account and shows the result.
-    * @returns Completion of the local import.
-    */
-   async function addGuest() {
-      if (busy || added) return;
-      setAdding(true);
-      dismissNotice();
-      try {
-         const { data } = await loadReplica(null);
-         if (hasData(data)) {
-            await s.edit((current) => importData(current, data, false, false));
-            setAdded(true);
-            setNotice({ text: 'Se añadió la biblioteca de este dispositivo.' });
-         } else setNotice({ text: 'La biblioteca sin sesión está vacía.' });
-      } catch {
-         setNotice({ text: 'No se pudo añadir la biblioteca. Vuelve a intentarlo.', error: true });
-      } finally {
-         setAdding(false);
-      }
-   }
 
    /**
     * Ends the current session and keeps a retry available if it fails.
@@ -285,66 +258,32 @@ function AccountSettings({ account }: { account: Account }) {
 
    return (
       <View style={l.settingsContent}>
-         <View style={l.coverTitle}>
-            <T kind="label">{account.email}</T>
-            <T kind="small" color={c.muted}>
-               Sesión iniciada
-            </T>
-         </View>
-         <SettingsGroup title="Sincronización">
-            <SettingsRow
-               label={cloud.status}
-               note={
-                  cloud.pending
-                     ? cloud.pending === 1
-                        ? '1 cambio pendiente'
-                        : `${cloud.pending.toLocaleString('es-MX')} cambios pendientes`
-                     : undefined
-               }
-            />
-         </SettingsGroup>
-         <View style={l.feedback}>
-            {!!cloud.problem && (
-               <T color={c.danger} accessibilityRole="alert">
-                  {cloud.problem}
-               </T>
-            )}
+         <AccountIdentity account={account} />
+         <SettingsGroup title="Biblioteca">
             {hasConflicts ? (
                <ReviewConflicts disabled={busy} />
             ) : (
-               <Button
-                  rounded
-                  variant="soft"
-                  title={cloud.busy ? 'Sincronizando…' : 'Sincronizar ahora'}
-                  disabled={busy || !s.connected || !configured}
-                  onPress={() => cloud.sync()}
+               <SettingsRow
+                  inline
+                  label="Sincronizar biblioteca"
+                  note={
+                     cloud.busy || cloud.problem || !s.connected || !cloud.pending
+                        ? cloud.status
+                        : `${cloud.pending.toLocaleString('es-MX')} ${cloud.pending === 1 ? 'pendiente' : 'pendientes'}`
+                  }
+                  action={busy || !s.connected || !configured ? undefined : () => void cloud.sync()}
                />
             )}
-         </View>
-         <SettingsGroup title="Biblioteca de este dispositivo">
-            <View style={l.feedback}>
-               <T color={c.muted}>
-                  Añade a tu cuenta lo que guardaste sin iniciar sesión. Los registros que ya tienes
-                  se conservan.
-               </T>
-               <Button
-                  rounded
-                  variant="soft"
-                  title={
-                     adding
-                        ? 'Añadiendo…'
-                        : added
-                          ? 'Biblioteca añadida'
-                          : 'Añadir biblioteca local'
-                  }
-                  disabled={busy || added}
-                  onPress={addGuest}
-               />
-               <Notice message={notice} onDismiss={dismissNotice} />
-            </View>
+            {!!cloud.problem && (
+               <View style={{ paddingVertical: l.feedback.gap }}>
+                  <T kind="small" color={c.danger} accessibilityRole="alert">
+                     {cloud.problem}
+                  </T>
+               </View>
+            )}
          </SettingsGroup>
          <Button
-            variant="quiet"
+            variant="soft"
             title="Cerrar sesión"
             disabled={busy}
             onPress={() => {

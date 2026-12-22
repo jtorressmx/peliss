@@ -1,6 +1,7 @@
 import { Image, type ImageRef } from 'expo-image';
 import { type ComponentRef, memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+   ActivityIndicator,
    Keyboard,
    KeyboardAvoidingView,
    Platform,
@@ -479,14 +480,14 @@ export function Round({
    );
 }
 
-export type NoticeMessage = { text: string; error?: boolean };
+export type NoticeMessage = { text: string; error?: boolean; progress?: number };
 
 /**
  * Displays brief, dismissible feedback without interrupting the current task.
  * @param props Notice options.
- * @param props.message Text and optional error state.
+ * @param props.message Text and optional error or progress state.
  * @param props.onDismiss Clears the message when dismissed or timed out.
- * @param props.floating Whether to place the notice at the bottom of the screen.
+ * @param props.floating Whether to place the notice at the bottom or at the top of the screen.
  * @returns A temporary notification, or nothing when there is no message.
  */
 export function Notice({
@@ -496,15 +497,17 @@ export function Notice({
 }: {
    message?: NoticeMessage;
    onDismiss: () => void;
-   floating?: boolean;
+   floating?: boolean | 'top';
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
+   const progress = message?.progress;
+   const progressing = progress !== undefined && progress < 100;
    useEffect(() => {
-      if (!message) return;
+      if (!message || progressing) return;
       const timeout = setTimeout(onDismiss, 5000);
       return () => clearTimeout(timeout);
-   }, [message, onDismiss]);
+   }, [message, onDismiss, progressing]);
    if (!message) return null;
 
    return (
@@ -521,10 +524,13 @@ export function Notice({
                position: 'absolute',
                left: l.pad.paddingHorizontal,
                right: l.pad.paddingHorizontal,
-               bottom: safe.bottom + l.group.gap,
+               ...(floating === 'top'
+                  ? { top: safe.top + l.group.gap }
+                  : { bottom: safe.bottom + l.group.gap }),
             },
          ]}
       >
+         {progressing && <ActivityIndicator size="small" color={c.accent} aria-hidden />}
          <T
             kind="label"
             accessibilityRole={message.error ? 'alert' : undefined}
@@ -534,7 +540,20 @@ export function Notice({
          >
             {message.text}
          </T>
-         <Round name="close" label="Cerrar aviso" appearance="plain" onPress={onDismiss} />
+         {progress !== undefined && (
+            <T
+               kind="label"
+               accessibilityRole="progressbar"
+               accessibilityLabel="Progreso de sincronización"
+               accessibilityValue={{ min: 0, max: 100, now: progress }}
+               color={c.accent}
+            >
+               {progress}%
+            </T>
+         )}
+         {!progressing && (
+            <Round name="close" label="Cerrar aviso" appearance="plain" onPress={onDismiss} />
+         )}
       </View>
    );
 }

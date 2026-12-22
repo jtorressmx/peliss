@@ -10,17 +10,23 @@ import {
 import { AppState } from 'react-native';
 
 import { Conflict, reconcile, type Replica, type Resolution } from '@/src/journal';
+import { complete, completeCollection } from '@/src/tmdb';
 import { useSession } from '@/src/session';
 import {
    AccessDenied,
+   type AccountProfile,
    configured,
    exchange,
+   profilePhotoLifetime,
+   readAccountProfile,
    SessionExpired,
    signIn,
    signOut,
 } from '@/src/supabase';
+import type { NoticeMessage } from '@/src/ui';
 
 interface Cloud {
+   profile?: AccountProfile;
    status: string;
    problem?: string;
    busy: boolean;
@@ -43,11 +49,151 @@ export function useCloud() {
 }
 
 /**
+ * Shares the signed-in user's display identity across account screens.
+ * @param accountId Current owner, when signed in.
+ * @param active Whether remote profile reads are available.
+ * @returns Identity fields for the current owner.
+ */
+function useAccountProfile(accountId: string | undefined, active: boolean) {
+   const [profile, setProfile] = useState<{ id: string; data: AccountProfile }>();
+   useEffect(() => {
+      if (!active || !accountId) return;
+      const owner = accountId;
+      const controller = new AbortController();
+      const { signal } = controller;
+      let running = false;
+      let refreshAt = 0;
+
+      /**
+       * Refreshes the identity and renews its signed photo link. Takes no inputs.
+       * @returns Completion of the optional profile lookup.
+       */
+      async function refresh() {
+         if (running || signal.aborted || Date.now() < refreshAt) return;
+         running = true;
+         try {
+            const data = await readAccountProfile(owner, signal);
+            if (!signal.aborted) {
+               setProfile((previous) => ({
+                  id: owner,
+                  data: { ...(previous?.id === owner ? previous.data : undefined), ...data },
+               }));
+            }
+            refreshAt = Date.now() + (profilePhotoLifetime - 60) * 1000;
+         } catch {
+            refreshAt = Date.now() + 60000;
+         } finally {
+            running = false;
+         }
+      }
+
+      void refresh();
+      const timer = setInterval(() => {
+         if (AppState.currentState === 'active' || AppState.currentState === null) void refresh();
+      }, 30000);
+      const listener = AppState.addEventListener('change', (state) => {
+         if (state === 'active') void refresh();
+      });
+      return () => {
+         controller.abort();
+         clearInterval(timer);
+         listener.remove();
+      };
+   }, [accountId, active]);
+   return profile && profile.id === accountId ? profile.data : undefined;
+}
+
+/**
+ * Resolves synced identifiers through TMDB and stores only local catalog details.
+ * @param replica Durable snapshot containing unresolved identifiers.
+ * @param commit Queues metadata with other journal changes.
+ * @param credential Local TMDB key, empty while offline.
+ * @returns Nothing.
+ */
+function useLocalCatalog(
+   replica: Replica,
+   commit: (update: (value: Replica) => Replica) => Promise<void>,
+   credential: string
+) {
+   const latest = useRef(replica);
+   useEffect(() => {
+      latest.current = replica;
+   }, [replica]);
+   useEffect(() => {
+      if (!credential) return;
+      const controller = new AbortController();
+      let loading = false;
+      /**
+       * Resolves pending records with at most two concurrent requests.
+       * @returns Completion of the queued lookups.
+       */
+      async function load() {
+         if (loading || controller.signal.aborted) return;
+         loading = true;
+         const { data } = latest.current;
+         const tasks = [
+            ...Object.entries(data.library)
+               .filter(([, entry]) => entry.movie.catalogPending)
+               .map(([id, entry]) => async () => {
+                  const movie = await complete(credential, entry.movie, false, controller.signal);
+                  if (controller.signal.aborted || movie.catalogPending) return;
+                  await commit((current) => {
+                     const saved = current.data.library[id];
+                     if (!saved?.movie.catalogPending) return current;
+                     return {
+                        ...current,
+                        data: {
+                           ...current.data,
+                           library: { ...current.data.library, [id]: { ...saved, movie } },
+                        },
+                     };
+                  });
+               }),
+            ...data.savedCollections
+               .filter((group) => group.catalogPending)
+               .map((group) => async () => {
+                  const collection = await completeCollection(
+                     credential,
+                     group.id,
+                     controller.signal
+                  );
+                  if (controller.signal.aborted) return;
+                  await commit((current) => ({
+                     ...current,
+                     data: {
+                        ...current.data,
+                        savedCollections: current.data.savedCollections.map((saved) =>
+                           saved.id === group.id && saved.catalogPending ? collection : saved
+                        ),
+                     },
+                  }));
+               }),
+         ];
+         try {
+            for (let index = 0; index < tasks.length && !controller.signal.aborted; index += 2)
+               await Promise.allSettled(tasks.slice(index, index + 2).map((task) => task()));
+         } finally {
+            loading = false;
+         }
+      }
+      void load();
+      const retry = setInterval(() => {
+         if (AppState.currentState === 'active' || AppState.currentState === null) void load();
+      }, 120000);
+      return () => {
+         clearInterval(retry);
+         controller.abort();
+      };
+   }, [credential, replica.revision, commit]);
+}
+
+/**
  * Runs one foreground exchange at a time, retrying after reconnect and resume.
  * @param props Replication options.
  * @param props.replica Last durable journal.
  * @param props.commit Queues changes with local writes.
  * @param props.reload Reopens storage after authentication changes.
+ * @param props.onAccountNotice Updates the sign-in synchronization notification.
  * @param props.children Application views.
  * @returns Views with owner-specific replication controls.
  */
@@ -55,14 +201,17 @@ export function SyncProvider({
    replica,
    commit,
    reload,
+   onAccountNotice,
    children,
 }: {
    replica: Replica;
    commit: (update: (value: Replica) => Replica) => Promise<void>;
    reload: () => void;
+   onAccountNotice: (notice: NoticeMessage | undefined) => void;
    children: ReactNode;
 }) {
-   const { account, connected } = useSession();
+   const { account, connected, credential } = useSession();
+   useLocalCatalog(replica, commit, connected ? credential : '');
    const running = useRef(false);
    const [busy, setBusy] = useState(false);
    const [checked, setChecked] = useState<number>();
@@ -70,6 +219,7 @@ export function SyncProvider({
    const [conflict, setConflict] = useState<{ error: Conflict; replica: Replica }>();
    const pending = replica.pending.length;
    const active = !!account && connected && configured;
+   const profile = useAccountProfile(account?.id, active);
    /**
     * Exchanges a snapshot and acknowledges only its unchanged records.
     * @param decision Explicit choice for the previously observed conflict.
@@ -135,10 +285,23 @@ export function SyncProvider({
       running.current = true;
       setBusy(true);
       try {
-         if (credentials) await signIn(credentials.email, credentials.password);
-         else await signOut(connected);
+         if (credentials) {
+            onAccountNotice({ text: 'Conectando tu cuenta…', progress: 0 });
+            const pending = await signIn(credentials.email, credentials.password, (progress) => {
+               onAccountNotice({ text: 'Sincronizando tu biblioteca…', progress });
+            });
+            onAccountNotice(
+               pending
+                  ? { text: 'Sincronización pendiente. Revisa el estado en Cuenta de Peliss.' }
+                  : { text: 'Biblioteca sincronizada', progress: 100 }
+            );
+         } else {
+            onAccountNotice(undefined);
+            await signOut(connected);
+         }
          reload();
       } catch (error) {
+         onAccountNotice(undefined);
          running.current = false;
          setBusy(false);
          throw error;
@@ -154,6 +317,7 @@ export function SyncProvider({
    return (
       <CloudContext.Provider
          value={{
+            profile,
             busy,
             pending,
             status,

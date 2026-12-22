@@ -1048,6 +1048,7 @@ export function Detail({
    const rating = useTmdbRating(tv ? null : movie.id);
    const localScore = tmdbScore(entry?.viewing?.rating ?? null);
    const remoteScore = rating.remote;
+   const tmdbRating = entry?.tmdbRating ?? (!entry?.viewing ? remoteScore : undefined);
    const source = entry?.movie && hasTitlePreview(entry.movie) ? entry.movie : movie;
    const [loaded, setLoaded] = useState<Film>();
    const cached = savedTitleGroup('detail', libraryKey(movie))?.[0];
@@ -1166,23 +1167,27 @@ export function Detail({
                   />
                </View>
             )}
-            {!entry?.viewing && s.connected && typeof remoteScore === 'number' && (
-               <View style={l.feedback}>
-                  <View style={l.row}>
-                     <T kind="item" style={l.fill}>
-                        Tu calificación en TMDB
-                     </T>
-                     <RatingValue score={remoteScore} />
+            {entry?.viewing?.rating == null &&
+               completed?.rating == null &&
+               typeof tmdbRating === 'number' && (
+                  <View style={l.feedback}>
+                     <View style={l.row}>
+                        <T kind="item" style={l.fill}>
+                           Tu calificación en TMDB
+                        </T>
+                        <RatingValue score={tmdbRating} />
+                     </View>
+                     {!tv && !entry?.viewing && entry?.tmdbRating === undefined && (
+                        <Button
+                           title="Usar en mi registro"
+                           variant="quiet"
+                           onPress={() =>
+                              s.open({ name: 'Diario', movie: film, initialRating: tmdbRating })
+                           }
+                        />
+                     )}
                   </View>
-                  <Button
-                     title="Usar en mi registro"
-                     variant="quiet"
-                     onPress={() =>
-                        s.open({ name: 'Diario', movie: film, initialRating: remoteScore })
-                     }
-                  />
-               </View>
-            )}
+               )}
             <FilmInfo
                movie={film}
                loadingDetails={

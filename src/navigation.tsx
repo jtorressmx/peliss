@@ -12,8 +12,7 @@ const icons: Record<Tab, IconName> = {
    Biblioteca: 'library',
    Perfil: 'profile',
 };
-export const localTabs: Tab[] = ['Biblioteca', 'Perfil'];
-export const tabNames: Tab[] = ['Explorar', ...localTabs];
+export const tabNames: Tab[] = ['Explorar', 'Biblioteca', 'Perfil'];
 
 /**
  * Tracks Android keyboard visibility for tab screens. Takes no inputs.
@@ -75,26 +74,23 @@ const TabButton = memo(function TabButton({
  * Displays the floating bar above system gestures while the Android keyboard is closed.
  * @param props Navigation options.
  * @param props.tab Selected section.
- * @param props.connected Whether the catalog is available.
  * @param props.motionEnabled Whether to animate the selection indicator.
  * @param props.selectTab Receives the requested section.
  * @returns The available tabs and their shared indicator.
  */
 export const Navigation = memo(function Navigation({
    tab,
-   connected,
    motionEnabled,
    selectTab,
 }: {
    tab: Tab;
-   connected: boolean;
    motionEnabled: boolean;
    selectTab: (tab: Tab) => void;
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
    const { width } = useWindowDimensions();
-   const tabs = connected ? tabNames : localTabs;
+   const tabs = tabNames;
    const available = (androidPreviewEnabled ? previewWidth : width) - tabBar.gap * 2;
    const barWidth = Math.min(available, tabs.length * tabBar.tabWidth);
    const itemWidth = (barWidth - (tabBar.padding + tabBar.border) * 2) / tabs.length;

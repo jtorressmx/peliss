@@ -29,33 +29,27 @@ import {
    useColorScheme,
    View,
 } from 'react-native';
-import {
-   initialWindowMetrics,
-   SafeAreaInsetsContext,
-   SafeAreaProvider,
-   useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AccountPage } from '@/src/account';
 import { SyncProvider } from '@/src/sync';
-import { type Edit, editReplica, type Replica } from '@/src/journal';
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
-import { hasData } from '@/src/backup-data';
 import { Explore } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
 import { CollectionDetail } from '@/src/liked-collections';
 import { Detail } from '@/src/films';
+import { type Edit, editReplica, type Replica } from '@/src/journal';
 import { LibraryPage, SeriesFavorites } from '@/src/library-page';
 import { Loading } from '@/src/loading';
 import { libraryKey } from '@/src/model';
-import { localTabs, Navigation, tabNames } from '@/src/navigation';
+import { Navigation, tabNames } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
-import { Connection, LinkAccount, Profile, Settings } from '@/src/settings';
+import { Connection, Profile, Settings } from '@/src/settings';
 import { load, saveAppearance, saveReplica, saveRecentLibrarySearches } from '@/src/storage';
 import { backTab, type TabHistory, visitTab } from '@/src/tab-history';
 import { type RegisterTabScroll, TabScrollContext } from '@/src/tab-scroll';
@@ -68,8 +62,9 @@ import {
    selectionDuration,
    useColors,
 } from '@/src/theme';
+import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { useRatingSync } from '@/src/tmdb-rating';
-import { Button, Icon, preloadIcons, T } from '@/src/ui';
+import { Button, Notice, type NoticeMessage, preloadIcons, T } from '@/src/ui';
 
 const previewTabKey = 'peliss.preview.tab';
 const exitBackWindow = 2000;
@@ -79,6 +74,18 @@ const previewFonts: Record<string, number> =
    Platform.OS === 'web' || isRunningInExpoGo()
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
       : {};
+
+/**
+ * Shows the startup indicator while access is being prepared. Takes no inputs.
+ * @returns The loading state shared by startup and catalog validation.
+ */
+function StartupLoading() {
+   return (
+      <View style={[l.fill, l.center, l.pad, l.feedback]}>
+         <Loading label="Abriendo Peliss" slowLabel="Peliss está tardando en abrir." />
+      </View>
+   );
+}
 
 /**
  * Requires a second Android back press before leaving the app.
@@ -137,8 +144,6 @@ function screen(route: Route) {
          return <Diary movie={route.movie} initialRating={route.initialRating} />;
       case 'TMDB':
          return <Connection />;
-      case 'Vincular':
-         return <LinkAccount />;
       case 'Cuenta':
          return <AccountPage />;
       case 'Copias':
@@ -211,6 +216,7 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
  * Hosts the journal and navigation stack.
  * @param props Startup options.
  * @param props.reload Opens the selected account.
+ * @param props.onAccountNotice Updates sign-in synchronization feedback.
  * @param props.initial Restored journal and cover index.
  * @param props.opening Whether the opening animation is visible.
  * @param props.dark Whether the active palette is dark.
@@ -220,6 +226,7 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
  */
 function Journal({
    reload,
+   onAccountNotice,
    initial,
    opening,
    dark,
@@ -227,6 +234,7 @@ function Journal({
    setAppearance,
 }: {
    reload: () => void;
+   onAccountNotice: (notice: NoticeMessage | undefined) => void;
    initial: Awaited<ReturnType<typeof load>>;
    opening: boolean;
    dark: boolean;
@@ -248,7 +256,6 @@ function Journal({
    const [recentSearches, setRecentSearches] = useState(initial.recentSearches);
    const latestSearches = useRef(initial.recentSearches);
    const pendingSearchWrite = useRef(Promise.resolve());
-   const [local, setLocal] = useState(() => hasData(initial.replica.data));
    const [credential, setCredential] = useState(initial.key);
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
@@ -260,21 +267,33 @@ function Journal({
    const { tab, visited } = tabs;
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
-   const safe = useSafeAreaInsets();
    const net = useNetInfo();
    const connected = net.isConnected !== false && net.isInternetReachable !== false;
-   const catalog = connected && !!credential;
-   const welcome = !credential && !account && !local && connected;
-   const availableTabs = catalog ? tabNames : localTabs;
-   useRatingSync(savedLibrary, credential, tmdbSync === 'active' && autoRatings, connected);
-   const rootTab = catalog ? 'Explorar' : 'Biblioteca';
+   const candidate = connected ? credential : '';
+   const [check, setCheck] = useState<{ key: string; result?: 'ready' | TmdbProblem }>(() => ({
+      key: candidate,
+   }));
+   if (check.key !== candidate) setCheck({ key: candidate });
+   const access = check.key === candidate ? check.result : undefined;
+   const catalog = !!candidate && access === 'ready';
+   useEffect(() => {
+      if (!candidate || access !== undefined) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      void verify(candidate, signal).then(
+         () => {
+            if (!signal.aborted) setCheck({ key: candidate, result: 'ready' });
+         },
+         (error: unknown) => {
+            if (!signal.aborted) setCheck({ key: candidate, result: tmdbProblem(error, true) });
+         }
+      );
+      return () => controller.abort();
+   }, [access, candidate]);
+   useRatingSync(savedLibrary, credential, tmdbSync === 'active' && autoRatings, catalog);
    useEffect(() => {
       if (Platform.OS !== 'web' || connected) void preloadIcons();
    }, [connected]);
-   if (!catalog && !localTabs.includes(tab)) setTabs(visitTab(tabs, 'Biblioteca', false));
-   if (!connected) {
-      if (route?.name === 'TMDB' || route?.name === 'Vincular') setStack(stack.slice(0, -1));
-   }
    const backGuard = useRef<(() => boolean) | null>(null);
    const exitDeadline = useRef(0);
    const tabScroll = useRef(new Map<Tab, () => boolean>());
@@ -353,17 +372,17 @@ function Journal({
             Keyboard.dismiss();
             return true;
          }
-         if (stack.length) {
+         if (catalog && stack.length) {
             exitDeadline.current = 0;
             if (!backGuard.current?.()) setStack((items) => items.slice(0, -1));
             return true;
          }
-         if (!welcome) {
+         if (catalog) {
             if (tabScroll.current.get(tab)?.()) {
                exitDeadline.current = 0;
                return true;
             }
-            const previous = backTab(tabs, availableTabs, rootTab);
+            const previous = backTab(tabs, tabNames, 'Explorar');
             if (previous !== tabs) {
                exitDeadline.current = 0;
                setTabs(previous);
@@ -376,7 +395,7 @@ function Journal({
          listener.remove();
          appState.remove();
       };
-   }, [welcome, availableTabs, opening, rootTab, stack.length, tab, tabs]);
+   }, [catalog, opening, stack.length, tab, tabs]);
    /**
     * Attaches an exit guard for the active screen.
     * @param guard Returns true when the screen handled the back request.
@@ -452,6 +471,8 @@ function Journal({
          list,
          selectList,
          setCredential: (key) => {
+            setCheck({ key, result: key ? 'ready' : undefined });
+            if (key === credential) return;
             setCredential(key);
             setTmdbSync('unlinked');
             setAutoRatings(false);
@@ -517,9 +538,31 @@ function Journal({
          tmdbSync,
       ]
    );
+   if (!catalog) {
+      return (
+         <Context.Provider value={session}>
+            <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+            {candidate && access === undefined ? (
+               <StartupLoading />
+            ) : (
+               <Connection
+                  setup={{
+                     problem: !connected ? 'offline' : access === 'ready' ? undefined : access,
+                     retry: () => setCheck({ key: candidate }),
+                  }}
+               />
+            )}
+         </Context.Provider>
+      );
+   }
    return (
       <Context.Provider value={session}>
-         <SyncProvider replica={committed} commit={commit} reload={reload}>
+         <SyncProvider
+            replica={committed}
+            commit={commit}
+            reload={reload}
+            onAccountNotice={onAccountNotice}
+         >
             <StatusBar
                barStyle={
                   dark ||
@@ -535,72 +578,46 @@ function Journal({
                   exitDeadline.current = 0;
                }}
             >
-               {!connected && (
-                  <View style={{ paddingTop: safe.top, backgroundColor: c.soft }}>
-                     <View style={[l.row, l.center, l.offlineNotice]}>
-                        <Icon name="offline" size={16} color={c.accent} />
-                        <T kind="small" color={c.accent} accessibilityLiveRegion="polite">
-                           Sin conexión a internet
-                        </T>
-                     </View>
+               <View style={[l.fill, route && { display: 'none' }]}>
+                  <View style={l.fill}>
+                     {tabNames.map((page) => {
+                        if (!visited.has(page)) return null;
+                        const hidden = page !== tab;
+                        return (
+                           <View
+                              key={page}
+                              style={[l.tabScene, hidden && l.hiddenTabScene]}
+                              pointerEvents={hidden ? 'none' : 'auto'}
+                              aria-hidden={hidden}
+                              importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+                           >
+                              <TabScrollContext.Provider value={scrollRegistrars.get(page) ?? null}>
+                                 {page === 'Explorar' ? (
+                                    <Explore
+                                       active={!hidden && !route}
+                                       popularLibrary={popularLibrary}
+                                       onRefresh={() => setPopularLibrary(savedLibrary)}
+                                    />
+                                 ) : page === 'Biblioteca' ? (
+                                    <LibraryTab
+                                       recentSearches={recentSearches}
+                                       updateRecentSearches={updateRecentSearches}
+                                    />
+                                 ) : (
+                                    <ProfileTab />
+                                 )}
+                              </TabScrollContext.Provider>
+                           </View>
+                        );
+                     })}
                   </View>
+                  <Navigation tab={tab} motionEnabled={motionEnabled} selectTab={selectTab} />
+               </View>
+               {route && (
+                  <Animated.View key={stack.length} style={[l.fill, motion]}>
+                     {screen(route)}
+                  </Animated.View>
                )}
-               <SafeAreaInsetsContext.Provider value={connected ? safe : { ...safe, top: 0 }}>
-                  {welcome ? (
-                     !route && <Connection enterLocal={() => setLocal(true)} />
-                  ) : (
-                     <View style={[l.fill, route && { display: 'none' }]}>
-                        <View style={l.fill}>
-                           {tabNames.map((page) => {
-                              if (!visited.has(page) || (page === 'Explorar' && !credential))
-                                 return null;
-                              const hidden = page !== tab;
-                              return (
-                                 <View
-                                    key={page}
-                                    style={[l.tabScene, hidden && l.hiddenTabScene]}
-                                    pointerEvents={hidden ? 'none' : 'auto'}
-                                    aria-hidden={hidden}
-                                    importantForAccessibility={
-                                       hidden ? 'no-hide-descendants' : 'auto'
-                                    }
-                                 >
-                                    <TabScrollContext.Provider
-                                       value={scrollRegistrars.get(page) ?? null}
-                                    >
-                                       {page === 'Explorar' ? (
-                                          <Explore
-                                             active={!hidden && !route}
-                                             popularLibrary={popularLibrary}
-                                             onRefresh={() => setPopularLibrary(savedLibrary)}
-                                          />
-                                       ) : page === 'Biblioteca' ? (
-                                          <LibraryTab
-                                             recentSearches={recentSearches}
-                                             updateRecentSearches={updateRecentSearches}
-                                          />
-                                       ) : (
-                                          <ProfileTab />
-                                       )}
-                                    </TabScrollContext.Provider>
-                                 </View>
-                              );
-                           })}
-                        </View>
-                        <Navigation
-                           tab={tab}
-                           connected={catalog}
-                           motionEnabled={motionEnabled}
-                           selectTab={selectTab}
-                        />
-                     </View>
-                  )}
-                  {route && (
-                     <Animated.View key={stack.length} style={[l.fill, motion]}>
-                        {screen(route)}
-                     </Animated.View>
-                  )}
-               </SafeAreaInsetsContext.Provider>
             </View>
          </SyncProvider>
       </Context.Provider>
@@ -625,6 +642,8 @@ export default function App() {
    const c = palettes[scheme];
    const [failed, setFailed] = useState(false);
    const [attempt, setAttempt] = useState(0);
+   const [accountNotice, setAccountNotice] = useState<NoticeMessage>();
+   const dismissAccountNotice = useCallback(() => setAccountNotice(undefined), []);
    const reload = useCallback(() => {
       setInitial(undefined);
       setAttempt((value) => value + 1);
@@ -716,6 +735,7 @@ export default function App() {
                      key={initial.revision}
                      initial={initial.data}
                      reload={reload}
+                     onAccountNotice={setAccountNotice}
                      opening={opening}
                      dark={dark}
                      appearance={appearance}
@@ -737,14 +757,10 @@ export default function App() {
                      </View>
                   </View>
                ) : (
-                  <View style={[l.fill, l.center, l.pad, l.feedback]}>
-                     <Loading
-                        label="Abriendo tu biblioteca"
-                        slowLabel="La biblioteca está tardando en abrir."
-                     />
-                  </View>
+                  <StartupLoading />
                )}
             </View>
+            <Notice message={accountNotice} floating="top" onDismiss={dismissAccountNotice} />
             {ready && opening && <Opening onFinish={finishOpening} />}
          </View>
       </SafeAreaProvider>
