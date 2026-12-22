@@ -47,7 +47,7 @@ function episodeCount(movie: Film, progress: Progress) {
  * @returns The saved rating or undefined.
  */
 export function personalRating(entry: Entry) {
-   return entry.viewing?.rating ?? completedSeries(entry.progress)?.rating ?? undefined;
+   return entry.viewing?.rating ?? completedSeries(entry.progress)?.rating ?? entry.tmdbRating;
 }
 
 /**

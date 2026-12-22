@@ -11,15 +11,17 @@ import {
    type Catalog,
    catalogs,
    documentaryGenre,
+   type Entry,
    type Film,
    filmSchema,
    isCatalogTitle,
+   type Library,
    libraryKey,
    personSchema,
    referenceSchema,
 } from '@/src/model';
 import { rankTitles, searchAlternatives } from '@/src/search';
-import { currentAccount, scoped, saveAutoRatings, saveTmdbSync } from '@/src/storage';
+import { type Account, currentAccount, saveAutoRatings, saveTmdbSync, scoped } from '@/src/storage';
 
 const genres: Record<number, string> = {
    28: 'Acción',
@@ -353,7 +355,7 @@ async function fetchTmdb(url: string, options: RequestInit): Promise<unknown> {
 async function request(
    key: string,
    route: string,
-   payload?: Record<string, string | number>,
+   payload?: Record<string, string | number | boolean>,
    controller = new AbortController(),
    timeoutMs = 10000
 ): Promise<unknown> {
@@ -392,10 +394,11 @@ async function request(
 /**
  * Checks catalog access.
  * @param key Candidate credential.
+ * @param signal Optional cancellation signal for the connection check.
  * @returns A promise that resolves for valid access.
  */
-export async function verify(key: string) {
-   movieList.parse(await cachedRequest(key, popularInMexico, catalogLifetime, true));
+export async function verify(key: string, signal?: AbortSignal) {
+   movieList.parse(await cachedRequest(key, popularInMexico, catalogLifetime, true, { signal }));
 }
 
 /**
@@ -872,6 +875,201 @@ export async function accountMovieActivity(key: string, signal: AbortSignal) {
    };
 }
 
+export type TmdbLibraryEntry = Pick<Entry, 'movie' | 'favorite' | 'pending' | 'tmdbRating'>;
+type TmdbList = 'rated' | 'favorite' | 'watchlist';
+const accountLists: TmdbList[] = ['rated', 'favorite', 'watchlist'];
+
+/**
+ * Reads all pages for one media type and account list.
+ * @param key Catalog credential.
+ * @param route Account list endpoint with session query.
+ * @param catalog Media type of the results.
+ * @param list Account list being read.
+ * @param signal Cancels this operation.
+ * @returns The titles and their account values.
+ */
+async function readAccountList(
+   key: string,
+   route: string,
+   catalog: Catalog,
+   list: TmdbList,
+   signal: AbortSignal
+) {
+   const pageSchema = movieList.extend(pageCount.shape);
+   const schema = catalog === 'Series' ? seriesSummary : summary;
+   const entries: TmdbLibraryEntry[] = [];
+   let totalPages = 1;
+   for (let page = 1; page <= totalPages; page++) {
+      const data = pageSchema.parse(
+         await cachedRequest(key, route + '&page=' + page, accountLifetime, true, { signal })
+      );
+      totalPages = data.total_pages;
+      for (const item of data.results) {
+         const parsed = schema.parse(item);
+         const movie = catalogFilm(parsed, catalog);
+         if (!movie.success) throw new TmdbError(undefined, undefined, 'response');
+         entries.push({
+            movie: movie.data,
+            favorite: list === 'favorite',
+            pending: list === 'watchlist',
+            tmdbRating: list === 'rated' ? ratedMovie.parse(item).rating : undefined,
+         });
+      }
+   }
+   return entries;
+}
+
+/**
+ * Fetches the account's recoverable data using the active Peliss library's link.
+ * @param key Catalog credential.
+ * @param owner Peliss account, or null for the local library.
+ * @param signal Cancels the account and list reads.
+ * @returns The account endpoints and titles indexed by media type and ID.
+ */
+async function readTmdbLibrary(key: string, owner: Account | null, signal: AbortSignal) {
+   const session = await readCredential(scoped(sessionKey, owner));
+   if (!session) throw new TmdbError(17);
+   const query = '?session_id=' + encodeURIComponent(session);
+   const { id } = z
+      .object({ id: z.number().int().positive() })
+      .parse(await cachedRequest(key, 'account' + query, accountLifetime, true, { signal }));
+   const root = 'account/' + id + '/';
+   const titles = new Map<string, TmdbLibraryEntry>();
+   for (const catalog of catalogs) {
+      const media = catalog === 'Series' ? 'tv' : 'movies';
+      for (const list of accountLists) {
+         const route = root + list + '/' + media + query + '&sort_by=created_at.asc';
+         for (const item of await readAccountList(key, route, catalog, list, signal)) {
+            const itemKey = libraryKey(item.movie);
+            const previous = titles.get(itemKey);
+            titles.set(itemKey, {
+               movie: previous?.movie ?? item.movie,
+               favorite: !!previous?.favorite || item.favorite,
+               pending: !!previous?.pending || item.pending,
+               tmdbRating: previous?.tmdbRating ?? item.tmdbRating,
+            });
+         }
+      }
+   }
+   return { accountId: id, root, query, session, titles };
+}
+
+/**
+ * Confirms either form of success returned by TMDB account writes.
+ * @param response Decoded write response.
+ * @returns Nothing when TMDB confirms the update.
+ */
+function confirmAccountWrite(response: unknown) {
+   const { success, status_code } = z
+      .object({ success: z.boolean().optional(), status_code: z.number().optional() })
+      .parse(response);
+   if (success === true || (success === undefined && (status_code === 1 || status_code === 12)))
+      return;
+   throw new TmdbError(status_code);
+}
+
+/**
+ * Adds a title to an account list and invalidates cached reads of that list.
+ * @param key Catalog credential.
+ * @param root Account endpoint prefix.
+ * @param query Authorized session query.
+ * @param list Favorite or watchlist membership.
+ * @param movie Title to add.
+ * @returns A promise for the confirmed addition.
+ */
+async function addAccountListItem(
+   key: string,
+   root: string,
+   query: string,
+   list: 'favorite' | 'watchlist',
+   movie: Film
+) {
+   const media = movie.media ?? 'movie';
+   confirmAccountWrite(
+      await request(key, root + list + query, {
+         media_type: media,
+         media_id: movie.id,
+         [list]: true,
+      })
+   );
+   const endpoint = root + list + '/' + (media === 'tv' ? 'tv' : 'movies') + query;
+   for (const cacheId of cache.keys()) {
+      if (cacheId.includes(endpoint)) cache.delete(cacheId);
+   }
+}
+
+/**
+ * Compares library activity and sends changes that have no competing TMDB edit.
+ * @param key Catalog credential.
+ * @param owner Peliss account, or null for the local library.
+ * @param library Saved local titles at the start of the transfer.
+ * @param signal Stops remaining requests when the transfer is canceled.
+ * @returns Confirmed TMDB activity, the linked account and transfer counts.
+ */
+export async function syncTmdbLibrary(
+   key: string,
+   owner: Account | null,
+   library: Library,
+   signal: AbortSignal
+) {
+   const { accountId, root, query, session, titles } = await readTmdbLibrary(key, owner, signal);
+   let unavailable = 0;
+   let conflicts = 0;
+   for (const [id, entry] of Object.entries(library)) {
+      const previous = titles.get(id);
+      const media = entry.movie.media ?? 'movie';
+      const addFavorite = entry.favorite && !previous?.favorite;
+      const addPending = entry.pending && !previous?.pending;
+      const rating = entry.viewing ?? entry.progress;
+      const score = rating?.ratingLocalOnly ? null : tmdbScore(rating?.rating ?? null);
+      const remoteScore = previous?.tmdbRating;
+      const baseline =
+         entry.tmdbRatingSync?.accountId === accountId ? entry.tmdbRatingSync.score : undefined;
+      const different = score !== null && remoteScore !== undefined && score !== remoteScore;
+      if (different && score !== baseline && remoteScore !== baseline) conflicts++;
+      const writeScore = score !== null && score !== remoteScore && remoteScore === baseline;
+      if (!addFavorite && !addPending && !writeScore) continue;
+      try {
+         if (addFavorite) {
+            if (signal.aborted) throw new TmdbError(undefined, undefined, 'network');
+            await addAccountListItem(key, root, query, 'favorite', entry.movie);
+         }
+         if (addPending) {
+            if (signal.aborted) throw new TmdbError(undefined, undefined, 'network');
+            await addAccountListItem(key, root, query, 'watchlist', entry.movie);
+         }
+         if (writeScore) {
+            if (signal.aborted) throw new TmdbError(undefined, undefined, 'network');
+            const latest =
+               (await readRating(key, entry.movie.id, session, true, media)) ?? undefined;
+            if (signal.aborted) throw new TmdbError(undefined, undefined, 'network');
+            if (latest === remoteScore) {
+               await writeRating(key, entry.movie.id, media, query, score);
+            } else if (latest !== score) {
+               conflicts++;
+               titles.set(id, {
+                  movie: entry.movie,
+                  favorite: !!previous?.favorite,
+                  pending: !!previous?.pending,
+                  tmdbRating: latest,
+               });
+               continue;
+            }
+            titles.set(id, {
+               movie: entry.movie,
+               favorite: !!previous?.favorite,
+               pending: !!previous?.pending,
+               tmdbRating: score,
+            });
+         }
+      } catch (error) {
+         if (!(error instanceof TmdbError) || error.status !== 404) throw error;
+         unavailable++;
+      }
+   }
+   return { accountId, items: [...titles.values()], unavailable, conflicts };
+}
+
 /**
  * Retrieves suggestions for a movie, falling back to similar titles if needed.
  * @param key Catalog credential.
@@ -943,8 +1141,23 @@ async function downloadDetails(
       : 'seasons' in info
         ? info.last_episode_to_air?.runtime
         : undefined;
+   const catalog = movie.media === 'tv' ? 'Series' : 'Películas';
+   const rawGenres = z.object({ genres: z.array(referenceSchema) }).safeParse(data);
+   const summaryData = (movie.media === 'tv' ? seriesSummary : summary).safeParse(data);
+   const base = summaryData.success
+      ? catalogFilm(
+           {
+              ...summaryData.data,
+              genre_ids: rawGenres.data?.genres.map(({ id }) => id) ?? summaryData.data.genre_ids,
+           },
+           catalog
+        ).data
+      : undefined;
+   if (movie.catalogPending && !base) return movie;
    return {
       ...movie,
+      ...base,
+      catalogPending: undefined,
       minutes: ('runtime' in info ? info.runtime : typicalRuntime) || movie.minutes,
       seasons: 'seasons' in info ? availableSeasons(info) : undefined,
       collection:
@@ -1131,41 +1344,68 @@ export function tmdbScore(score: number | null) {
 }
 
 /**
+ * Updates a rating for the authorized account and invalidates related reads.
+ * @param key Catalog credential.
+ * @param id TMDB title identifier.
+ * @param media Movie or series.
+ * @param query Authorized session query.
+ * @param score Score on the TMDB scale.
+ * @returns A promise for the confirmed update.
+ */
+async function writeRating(
+   key: string,
+   id: number,
+   media: 'movie' | 'tv',
+   query: string,
+   score: number
+) {
+   confirmAccountWrite(await request(key, media + '/' + id + '/rating' + query, { value: score }));
+   cache.delete(JSON.stringify([key, media + '/' + id + '/account_states' + query]));
+   const list = media === 'tv' ? 'tv' : 'movies';
+   for (const cacheId of cache.keys()) {
+      if (cacheId.includes('/rated/' + list + query)) cache.delete(cacheId);
+   }
+}
+
+/**
  * Submits a personal score after account approval.
  * @param key App credential.
  * @param id Movie identifier.
  * @param score Rating on the TMDB scale, in half-point steps.
  * @param media Catalog type for the rating.
  * @param cancelled Reports whether the pending upload has been superseded.
- * @returns A promise indicating whether authorization was available.
+ * @param automatic Last confirmed score for automatic uploads, when applicable.
+ * @param automatic.previous Previously confirmed remote score, if known.
+ * @param automatic.synced Optional durable comparison score scoped to a TMDB account.
+ * @returns Whether the score was confirmed, or null for an automatic conflict.
  */
 export async function publish(
    key: string,
    id: number,
    score: number,
    media: 'movie' | 'tv' = 'movie',
-   cancelled?: () => boolean
+   cancelled?: () => boolean,
+   automatic?: { previous?: number; synced?: Entry['tmdbRatingSync'] }
 ) {
    const sessionName = scoped(sessionKey, await currentAccount());
    const session = await readCredential(sessionName);
    if (!session) return false;
    try {
-      if ((await readRating(key, id, session, true, media)) === score) return true;
-      if (cancelled?.()) return false;
-      z.object({ success: z.literal(true) }).parse(
-         await request(
-            key,
-            media + '/' + id + '/rating?session_id=' + encodeURIComponent(session),
-            {
-               value: score,
-            }
-         )
-      );
-      const query = '?session_id=' + encodeURIComponent(session);
-      cache.delete(JSON.stringify([key, media + '/' + id + '/account_states' + query]));
-      for (const cacheId of cache.keys()) {
-         if (cacheId.includes('/rated/movies' + query)) cache.delete(cacheId);
+      const remote = await readRating(key, id, session, true, media);
+      if (remote === score) return true;
+      if (automatic) {
+         let previous = automatic.previous;
+         if (previous === undefined && automatic.synced) {
+            const query = '?session_id=' + encodeURIComponent(session);
+            const account = z
+               .object({ id: z.number().int().positive() })
+               .parse(await cachedRequest(key, 'account' + query, accountLifetime));
+            if (account.id === automatic.synced.accountId) previous = automatic.synced.score;
+         }
+         if (remote !== (previous ?? null)) return null;
       }
+      if (cancelled?.()) return false;
+      await writeRating(key, id, media, '?session_id=' + encodeURIComponent(session), score);
       return true;
    } catch (error) {
       if (!(error instanceof TmdbError && error.invalidSession)) throw error;
@@ -1175,26 +1415,30 @@ export async function publish(
 }
 
 /**
- * Loads collection entries with a known date in release order.
+ * Loads a collection name and its dated entries in release order.
  * @param key Catalog credential.
  * @param id Collection identifier.
  * @param signal Cancels the collection request.
- * @returns A promise for ordered movies.
+ * @returns The collection and its ordered movies.
  */
-async function downloadCollection(key: string, id: number, signal: AbortSignal) {
+export async function completeCollection(key: string, id: number, signal: AbortSignal) {
    const data = await cachedRequest(key, 'collection/' + id + '?', detailLifetime, false, {
       signal,
    });
-   const raw = z.object({ parts: z.array(z.unknown()) }).parse(data);
+   const raw = z.object({ name: z.string(), parts: z.array(z.unknown()) }).parse(data);
    const datedPart = summary.extend({ release_date: z.iso.date() });
    const parts = raw.parts.flatMap((item) => {
       if (!matchesMedia(item, 'Películas')) return [];
       const part = datedPart.safeParse(item);
       return part.success ? [part.data] : [];
    });
-   return catalogMovies({
-      results: parts.sort((a, b) => a.release_date.localeCompare(b.release_date)),
-   });
+   return {
+      id,
+      name: raw.name,
+      movies: catalogMovies({
+         results: parts.sort((a, b) => a.release_date.localeCompare(b.release_date)),
+      }),
+   };
 }
 
 /**
@@ -1205,7 +1449,11 @@ async function downloadCollection(key: string, id: number, signal: AbortSignal) 
  * @returns Ordered collection entries.
  */
 export function collectionMovies(key: string, id: number, signal: AbortSignal) {
-   return readTitleGroup('collection', id, () => downloadCollection(key, id, signal));
+   return readTitleGroup(
+      'collection',
+      id,
+      async () => (await completeCollection(key, id, signal)).movies
+   );
 }
 
 /**

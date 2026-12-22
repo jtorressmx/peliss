@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Switch, View } from 'react-native';
 
+import { mergeTmdbLibrary } from '@/src/library';
 import type { Library } from '@/src/model';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
@@ -12,12 +13,14 @@ import {
    connectAccount,
    publish,
    requestApproval,
+   syncTmdbLibrary,
    TmdbError,
    type TmdbProblem,
    tmdbProblem,
    tmdbScore,
 } from '@/src/tmdb';
-import { Button, T } from '@/src/ui';
+import { tmdbMessages } from '@/src/tmdb-feedback';
+import { Button, type NoticeMessage, StatusIcon, T } from '@/src/ui';
 
 type Submission = { score: number; onSent?: () => void };
 type Approval = { token: string; submission?: Submission };
@@ -57,15 +60,16 @@ export function useRatingSync(
             if (entry.viewing?.ratingLocalOnly || entry.progress?.ratingLocalOnly) continue;
             const score = tmdbScore(entry.viewing?.rating ?? entry.progress?.rating ?? null);
             if (score === null || sent.current.get(id) === score) continue;
-            sent.current.delete(id);
             try {
                const saved = await publish(
                   credential,
                   entry.movie.id,
                   score,
                   entry.movie.media,
-                  () => cancelled
+                  () => cancelled,
+                  { previous: sent.current.get(id), synced: entry.tmdbRatingSync }
                );
+               if (saved === null) continue;
                if (!saved) return;
                if (!cancelled) sent.current.set(id, score);
             } catch (error) {
@@ -127,6 +131,116 @@ export function AutomaticRatings({
             {...(Platform.OS === 'web' && { activeThumbColor: c.surface })}
             onValueChange={change}
          />
+      </View>
+   );
+}
+
+/**
+ * Offers a comparison and transfer with the linked TMDB account.
+ * @param props Transfer controls.
+ * @param props.disabled Whether another account operation is in progress.
+ * @param props.onTransferState Receives whether account settings should be locked during transfer.
+ * @param props.onExpired Refreshes the account link status after a rejected session.
+ * @returns Transfer actions and their latest result.
+ */
+export function TmdbLibraryTransfer({
+   disabled,
+   onTransferState,
+   onExpired,
+}: {
+   disabled: boolean;
+   onTransferState: (busy: boolean) => void;
+   onExpired: () => void;
+}) {
+   const s = useSession();
+   const c = useColors();
+   const request = useRef<AbortController | null>(null);
+   const [transfer, setTransfer] = useState(false);
+   const [result, setResult] = useState<NoticeMessage>();
+   useEffect(() => () => request.current?.abort(), []);
+
+   /**
+    * Synchronizes the current library with the linked account. Takes no inputs.
+    * @returns A promise that settles after the transfer and feedback.
+    */
+   async function run() {
+      if (disabled || request.current) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      request.current = controller;
+      setTransfer(true);
+      setResult(undefined);
+      onTransferState(true);
+      try {
+         const { accountId, items, unavailable, conflicts } = await syncTmdbLibrary(
+            s.credential,
+            s.account,
+            s.library,
+            signal
+         );
+         if (signal.aborted) return;
+         const updated = Date.now();
+         await s.edit((current) => {
+            const library = mergeTmdbLibrary(current.library, items, updated, accountId);
+            return library === current.library ? current : { ...current, library };
+         });
+         if (!signal.aborted)
+            setResult({
+               text: [
+                  'Comparación terminada.',
+                  conflicts
+                     ? `Se conservaron ambas versiones en ${conflicts === 1 ? '1 calificación' : `${conflicts} calificaciones`}.`
+                     : '',
+                  unavailable
+                     ? `TMDB no encontró ${unavailable === 1 ? '1 título' : `${unavailable} títulos`}.`
+                     : '',
+               ]
+                  .filter(Boolean)
+                  .join(' '),
+            });
+      } catch (error) {
+         if (signal.aborted) return;
+         if (error instanceof TmdbError && error.invalidSession) {
+            onExpired();
+            setResult({ text: 'Vuelve a vincular tu cuenta de TMDB y reintenta.', error: true });
+         } else {
+            const [, recovery] = tmdbMessages[tmdbProblem(error, s.connected)];
+            setResult({
+               text: `La sincronización no terminó. ${recovery}`,
+               error: true,
+            });
+         }
+      } finally {
+         request.current = null;
+         if (!signal.aborted) setTransfer(false);
+         onTransferState(false);
+      }
+   }
+
+   return (
+      <View style={l.group}>
+         <View style={[l.center, l.feedback]}>
+            <StatusIcon name="data" prominent />
+            <T color={c.muted} style={l.centerText}>
+               Compara tus calificaciones, favoritas y títulos por ver con TMDB.
+            </T>
+         </View>
+         <View style={l.feedback}>
+            <Button
+               title={transfer ? 'Sincronizando…' : 'Sincronizar ahora'}
+               disabled={disabled || transfer}
+               onPress={run}
+            />
+            {result && (
+               <T
+                  kind="small"
+                  accessibilityLiveRegion="polite"
+                  color={result.error ? c.danger : c.muted}
+               >
+                  {result.text}
+               </T>
+            )}
+         </View>
       </View>
    );
 }

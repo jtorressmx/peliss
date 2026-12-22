@@ -4,6 +4,8 @@ import { layout as l, useColors } from '@/src/theme';
 import type { TmdbProblem } from '@/src/tmdb';
 import { Button, T } from '@/src/ui';
 
+export const catalogRequirement = 'Peliss requiere una conexión a TMDB.';
+
 export const tmdbMessages = {
    offline: ['Sin conexión a internet', 'Conéctate a internet para volver a consultar TMDB.'],
    key: ['TMDB rechazó la clave', 'Revisa o sustituye tu clave de TMDB.'],

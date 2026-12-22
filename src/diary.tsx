@@ -66,7 +66,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const entry = s.library[movie.id];
    const previous = entry?.viewing;
    const [baseline, setBaseline] = useState<Draft>(() => ({
-      rating: previous?.rating ?? null,
+      rating: previous ? previous.rating : (entry?.tmdbRating ?? null),
       date: previous ? previous.date : recent(0),
       rewatches: previous?.rewatches ?? [],
       totalViews: String(previous ? viewingCount(previous) : 1),

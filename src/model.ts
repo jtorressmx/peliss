@@ -11,6 +11,7 @@ export const personSchema = referenceSchema.extend({
 });
 export type Person = z.infer<typeof personSchema>;
 export const filmSchema = z.object({
+   catalogPending: z.literal(true).optional(),
    id: z.number().int().positive(),
    media: z.literal('tv').optional(),
    seasons: z
@@ -42,7 +43,10 @@ export const filmSchema = z.object({
 });
 export type Film = z.infer<typeof filmSchema>;
 export const savedCollectionsSchema = z.array(
-   referenceSchema.extend({ movies: z.array(filmSchema) })
+   referenceSchema.extend({
+      movies: z.array(filmSchema),
+      catalogPending: z.literal(true).optional(),
+   })
 );
 export type SavedCollection = z.infer<typeof savedCollectionsSchema>[number];
 export const documentaryGenre = 'Documental';
@@ -136,16 +140,20 @@ const progressSchema = progressPoint.and(
       history: z.array(progressEvent).optional(),
    })
 );
-const entrySchema = z.object({
-   movie: filmSchema,
+export const interactionSchema = z.object({
    favorite: z.boolean(),
    pending: z.boolean(),
    liked: z.boolean().optional(),
    watching: z.boolean().optional(),
    updated: z.number(),
+   tmdbRating: ratingSchema.optional(),
+   tmdbRatingSync: z
+      .object({ accountId: z.number().int().positive(), score: ratingSchema })
+      .optional(),
    viewing: viewingSchema.optional(),
    progress: progressSchema.optional(),
 });
+const entrySchema = interactionSchema.extend({ movie: filmSchema });
 export type Entry = z.infer<typeof entrySchema>;
 export type Viewing = NonNullable<Entry['viewing']>;
 export type Progress = NonNullable<Entry['progress']>;

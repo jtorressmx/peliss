@@ -6,7 +6,6 @@ import {
    type Entry,
    type Film,
    gridColumns,
-   hasTitlePreview,
    isWatching,
    type Library,
    libraryKey,
@@ -15,9 +14,79 @@ import {
 } from '@/src/model';
 import { indexPhrase, searchPhrase, titleNames, titleScore } from '@/src/search';
 import type { List } from '@/src/session';
+import { type TmdbLibraryEntry, tmdbScore } from '@/src/tmdb';
 
 export type LibraryFilter = { genres: string[]; tags: string[] };
 export const defaultLibraryFilter: LibraryFilter = { genres: [], tags: [] };
+
+/**
+ * Combines TMDB activity while preserving unresolvable local edits.
+ * @param current Saved library.
+ * @param incoming Ratings and list memberships from TMDB.
+ * @param updated Time assigned to restored changes.
+ * @param accountId Linked TMDB account providing the activity.
+ * @returns The merged library, or the same library when it already has these values.
+ */
+export function mergeTmdbLibrary(
+   current: Library,
+   incoming: readonly TmdbLibraryEntry[],
+   updated: number,
+   accountId: number
+): Library {
+   let next = current;
+   for (const item of incoming) {
+      const id = libraryKey(item.movie);
+      const existing = current[id];
+      const favorite = !!existing?.favorite || item.favorite;
+      const pending =
+         !!existing?.pending ||
+         (item.pending && !existing?.viewing && !completedSeries(existing?.progress));
+      const tmdbRating = item.tmdbRating ?? existing?.tmdbRating;
+      const record = existing?.viewing ?? existing?.progress;
+      const localScore = tmdbScore(record?.rating ?? null);
+      const previousSync = existing?.tmdbRatingSync;
+      const remoteScore = item.tmdbRating;
+      const takeRemote =
+         remoteScore !== undefined &&
+         localScore !== null &&
+         localScore !== remoteScore &&
+         !record?.ratingLocalOnly &&
+         previousSync?.accountId === accountId &&
+         localScore === previousSync.score;
+      const reconciled =
+         remoteScore !== undefined &&
+         !record?.ratingLocalOnly &&
+         (localScore === null || localScore === remoteScore || takeRemote);
+      const ratingSync =
+         reconciled && (previousSync?.accountId !== accountId || previousSync.score !== remoteScore)
+            ? { accountId, score: remoteScore }
+            : previousSync;
+      if (
+         existing &&
+         favorite === existing.favorite &&
+         pending === existing.pending &&
+         tmdbRating === existing.tmdbRating &&
+         ratingSync === previousSync &&
+         !takeRemote
+      )
+         continue;
+      if (next === current) next = { ...current };
+      next[id] = {
+         ...existing,
+         movie: existing?.movie ?? item.movie,
+         favorite,
+         pending,
+         tmdbRating,
+         tmdbRatingSync: ratingSync,
+         ...(takeRemote &&
+            existing?.viewing && { viewing: { ...existing.viewing, rating: remoteScore } }),
+         ...(takeRemote &&
+            existing?.progress && { progress: { ...existing.progress, rating: remoteScore } }),
+         updated,
+      };
+   }
+   return next;
+}
 
 type IndexedTitle = {
    entry: Entry;
@@ -43,10 +112,11 @@ export function indexLibrary(library: Library) {
          !isWatching(entry) &&
          !favorite &&
          !liked &&
-         !pending
+         !pending &&
+         entry.tmdbRating === undefined
       )
          continue;
-      if (!hasTitlePreview(movie)) continue;
+      if (!movie.title.trim()) continue;
       media.add(movie.media === 'tv' ? 'Series' : 'Películas');
       const names = movie.genres ?? [movie.genre];
       for (const genre of names) {
@@ -155,6 +225,7 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       const watching: Film[] = [];
       const favorites: Film[] = [];
       const liked: Film[] = [];
+      const rated: Film[] = [];
       for (const entry of entries) {
          if ((entry.movie.media === 'tv') !== series) continue;
          if (completedSeries(entry.progress)) completed.push(entry);
@@ -163,11 +234,20 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
          else if (entry.pending) pending.push(entry.movie);
          else if (entry.favorite) favorites.push(entry.movie);
          else if (entry.liked) liked.push(entry.movie);
+         else if (entry.tmdbRating !== undefined) rated.push(entry.movie);
       }
       const history = watched.sort(latestFirst).map(({ movie }) => movie);
       const finished = completed.sort(latestFirst).map(({ movie }) => movie);
       if (series && media !== 'Series') {
-         const movies = [...watching, ...history, ...finished, ...pending, ...favorites, ...liked];
+         const movies = [
+            ...watching,
+            ...history,
+            ...finished,
+            ...pending,
+            ...favorites,
+            ...liked,
+            ...rated,
+         ];
          if (movies.length) shelves.push({ title: catalog, movies: prioritize(movies) });
          continue;
       }
@@ -191,6 +271,7 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       }
       if (favorites.length) shelves.push({ title: catalog + ' favoritas', movies: favorites });
       if (liked.length) shelves.push({ title: 'Series que te gustan', movies: liked });
+      if (rated.length) shelves.push({ title: catalog + ' calificadas en TMDB', movies: rated });
    }
    return shelves;
 }

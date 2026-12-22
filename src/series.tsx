@@ -41,14 +41,17 @@ export function ProgressEditor({
    const completed = completedSeries(previous);
    const initialWatches = completed ? String(seriesWatchCount(completed)) : '1';
    const [watchesText, setWatches] = useState(initialWatches);
-   const [rating, setRating] = useState(previous?.rating ?? null);
-   const [showRating, setShowRating] = useState(previous?.rating != null);
+   const initialRating = previous
+      ? previous.rating
+      : (s.library[libraryKey(movie)]?.tmdbRating ?? null);
+   const [rating, setRating] = useState(initialRating);
+   const [showRating, setShowRating] = useState(initialRating !== null);
    const [step, setStep] = useState<'form' | 'remove' | 'exit'>('form');
    const [busy, setBusy] = useState(false);
    const writing = useRef(false);
    const watches = Number(watchesText.trim());
    const valid = /^\d+$/.test(watchesText.trim()) && Number.isSafeInteger(watches) && watches > 0;
-   const dirty = rating !== (previous?.rating ?? null) || watchesText !== initialWatches;
+   const dirty = rating !== initialRating || watchesText !== initialWatches;
 
    /**
     * Dismisses the editor or offers to save pending changes.

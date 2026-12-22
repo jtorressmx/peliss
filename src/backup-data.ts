@@ -51,6 +51,7 @@ function addToLibrary(current: Library, incoming: Library): Library {
       combined[id] = {
          ...(existing ?? entry),
          updated: Math.max(existing?.updated ?? entry.updated, entry.updated),
+         tmdbRating: existing?.tmdbRating ?? entry.tmdbRating,
          viewing,
          progress,
          pending: !viewing && !completedSeries(progress) && (existing?.pending || entry.pending),
