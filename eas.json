@@ -1,0 +1,10 @@
+{
+   "build": {
+      "production": {},
+      "simulator": {
+         "ios": {
+            "simulator": true
+         }
+      }
+   }
+}
