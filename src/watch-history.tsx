@@ -7,6 +7,7 @@ import {
    type Progress,
    seriesHistory,
    seriesWatchCount,
+   seriesWatchDate,
    type Viewing,
    viewingCount,
 } from '@/src/model';
@@ -35,20 +36,31 @@ function watchTotal(record: RecordData) {
  */
 function historyItems(record: RecordData): HistoryItem[] {
    if (!('rewatches' in record)) {
-      const completed = seriesHistory(record).filter((point) => point.completed);
-      return (completed.length ? completed : seriesHistory({ ...record, history: undefined }))
-         .map((point) => {
-            const count = seriesWatchCount(point);
-            const date = point.date ? dateLabel(point.date) : 'Sin fecha';
-            return {
-               title: 'Completada',
-               completed: point.completed,
-               detail: count
-                  ? `${date} · ${count.toLocaleString('es-MX')} ${count === 1 ? 'vista completa' : 'vistas completas'}`
-                  : date,
-            };
-         })
-         .reverse();
+      const total = seriesWatchCount(record);
+      const dates = new Map<number, string>();
+      for (const point of seriesHistory(record)) {
+         const number = seriesWatchCount(point);
+         if (!point.completed || !number || number > total) continue;
+         if (point.date) dates.set(number, point.date);
+         else dates.delete(number);
+      }
+      const items: HistoryItem[] = [];
+      for (const [number, date] of [...dates].sort(([a], [b]) => b - a)) {
+         items.push({
+            title: dateLabel(date),
+            completed: true,
+            detail: total > 1 ? `Vista ${number.toLocaleString('es-MX')}` : undefined,
+         });
+      }
+      const unknown = total - dates.size;
+      if (unknown > 0) {
+         items.push({
+            title: dateLabel(null),
+            completed: true,
+            detail: unknown === 1 ? '1 vista' : `${unknown.toLocaleString('es-MX')} vistas`,
+         });
+      }
+      return items;
    }
    const items: HistoryItem[] = record.rewatches
       .slice()
@@ -57,11 +69,11 @@ function historyItems(record: RecordData): HistoryItem[] {
          title: dateLabel(date),
          detail: index === 0 ? 'Última vez' : undefined,
       }));
-   items.push({ title: record.date ? dateLabel(record.date) : 'Sin fecha', detail: 'Primera vez' });
+   items.push({ title: dateLabel(record.date), detail: 'Primera vez' });
    const extra = record.undatedRewatches;
    if (extra) {
       items.push({
-         title: 'Sin fecha',
+         title: dateLabel(null),
          detail:
             extra === 1 ? '1 vista estimada' : `${extra.toLocaleString('es-MX')} vistas estimadas`,
       });
@@ -137,7 +149,7 @@ export function WatchHistory({ record }: { record: RecordData }) {
    const compact = useScaledWidth() < statsBreakpoints.metrics;
    const metric = compact ? [l.between, l.wrap] : l.historyMetric;
    const movie = 'rewatches' in record;
-   const last = movie ? (record.rewatches.at(-1) ?? record.date) : null;
+   const last = movie ? (record.rewatches.at(-1) ?? record.date) : seriesWatchDate(record);
    const showCount = movie || seriesWatchCount(record) > 0;
    const showMetrics = showCount || record.rating !== null;
    const divider = !compact && <View style={[l.historyDivider, { backgroundColor: c.line }]} />;
@@ -146,24 +158,22 @@ export function WatchHistory({ record }: { record: RecordData }) {
          {showMetrics && (
             <View style={compact ? l.historyStack : l.historyMetrics}>
                {showCount && (
-                  <View style={metric}>
-                     <T kind="small" color={c.muted} style={l.centerText}>
-                        {movie ? 'Vistas' : 'Vistas completas'}
-                     </T>
-                     <T kind="item" style={l.centerText}>
-                        {watchTotal(record)}
-                     </T>
-                  </View>
-               )}
-               {movie && (
                   <>
+                     <View style={metric}>
+                        <T kind="small" color={c.muted} style={l.centerText}>
+                           {movie ? 'Vistas' : 'Vistas completas'}
+                        </T>
+                        <T kind="item" style={l.centerText}>
+                           {watchTotal(record)}
+                        </T>
+                     </View>
                      {divider}
                      <View style={metric}>
                         <T kind="small" color={c.muted} style={l.centerText}>
-                           {record.undatedRewatches ? 'Última fecha' : 'Última vista'}
+                           {movie && record.undatedRewatches ? 'Última fecha' : 'Última vista'}
                         </T>
                         <T kind="item" style={l.centerText}>
-                           {last ? dateLabel(last) : 'Sin fecha'}
+                           {dateLabel(last)}
                         </T>
                      </View>
                   </>

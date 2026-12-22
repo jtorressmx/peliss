@@ -228,24 +228,46 @@ export function seriesHistory(progress: Progress) {
 }
 
 /**
- * Appends a checkpoint when the episode, completion status or watch count changes.
- * @param previous Last saved series record, if available.
- * @param next Updated record with its save time.
- * @returns The updated progress with its viewing history.
+ * Finds the viewing date associated with a series completion count.
+ * @param progress Stored series record, if available.
+ * @param watches Completed viewing number, defaulting to the current total.
+ * @returns The recorded day or null for an undated viewing.
  */
-export function recordProgress(previous: Progress | undefined, next: Progress): Progress {
+export function seriesWatchDate(progress?: Progress, watches?: number) {
+   if (!progress) return null;
+   const count = watches ?? seriesWatchCount(progress);
+   const history = progress.history ?? [];
+   for (let i = history.length - 1; i >= 0; i--) {
+      const point = history[i];
+      if (point.completed && seriesWatchCount(point) === count) return point.date;
+   }
+   return null;
+}
+
+/**
+ * Adds a series completion or corrects the date for an existing total.
+ * @param previous Last saved series record, if available.
+ * @param next Updated series record.
+ * @param date Selected viewing date or null for an unspecified past viewing.
+ * @returns The updated progress with earlier checkpoints preserved.
+ */
+export function recordProgress(
+   previous: Progress | undefined,
+   next: Progress,
+   date: string | null
+): Progress {
+   const count = seriesWatchCount(next);
    if (
-      previous &&
-      previous.completed === next.completed &&
-      previous.season === next.season &&
-      previous.episode === next.episode &&
-      seriesWatchCount(previous) === seriesWatchCount(next)
+      previous?.completed &&
+      seriesWatchCount(previous) === count &&
+      date === seriesWatchDate(previous)
    ) {
       return { ...next, history: previous.history };
    }
    const history = previous ? seriesHistory(previous) : [];
-   const point = { ...progressPoint.parse(next), date: dayKey(new Date(next.saved)) };
-   return { ...next, history: [...history, point] };
+   const earlier = history.filter((point) => !point.completed || seriesWatchCount(point) < count);
+   const point = { ...progressPoint.parse(next), date };
+   return { ...next, history: [...earlier, point] };
 }
 
 /**
@@ -288,7 +310,7 @@ export function recent(offset: number) {
  * @returns A Spanish date label.
  */
 export function dateLabel(day: string | null) {
-   if (!day) return 'Hace mucho';
+   if (!day) return 'Hace mucho tiempo';
    if (day === recent(0)) return 'Hoy';
    if (day === recent(1)) return 'Ayer';
    return new Date(day + 'T12:00:00').toLocaleDateString('es-MX', {
@@ -332,6 +354,28 @@ export function normalize(text: string) {
       .toLowerCase();
 }
 
+export const suggestedCategories: readonly string[] = [
+   'Familiar',
+   'Para volver a ver',
+   'Cine mexicano',
+   'Cine latinoamericano',
+   'Clásicos',
+];
+const presets = new Set(suggestedCategories.map(normalize));
+
+/**
+ * Sorts user-created tags before presets, alphabetically within each group.
+ * @param first First tag label.
+ * @param second Second tag label.
+ * @returns The relative position of the two tags.
+ */
+export function compareTags(first: string, second: string) {
+   return (
+      Number(presets.has(normalize(first))) - Number(presets.has(normalize(second))) ||
+      first.localeCompare(second, 'es-MX')
+   );
+}
+
 /**
  * Groups a movie's catalog genres and personal viewing categories.
  * @param movie Catalog title.
@@ -346,6 +390,6 @@ export function viewingCategories(movie: Film, categories: readonly string[] = [
    }
    return {
       genres: [...genres.values()],
-      personal: categories.filter((category) => !genres.has(normalize(category))),
+      personal: categories.filter((category) => !genres.has(normalize(category))).sort(compareTags),
    };
 }

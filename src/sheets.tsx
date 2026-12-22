@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { OrderedArtwork } from '@/src/artwork-order';
-import { dayKey, normalize } from '@/src/model';
+import { compareTags, dateLabel, dayKey, normalize, recent } from '@/src/model';
 import { useSession } from '@/src/session';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
@@ -184,6 +184,51 @@ export function ExitActions({
 }
 
 /**
+ * Offers quick viewing dates and a calendar for movies and series.
+ * @param props Date selection options.
+ * @param props.date The selected date or null for an unspecified past viewing.
+ * @param props.maxDate Latest allowed day, if constrained by a later viewing.
+ * @param props.select Receives the chosen day or null.
+ * @param props.openCalendar Opens the exact date picker.
+ * @returns Quick choices including the current custom date.
+ */
+export function ViewingDateChoices({
+   date,
+   maxDate,
+   select,
+   openCalendar,
+}: {
+   date: string | null;
+   maxDate?: string;
+   select: (date: string | null) => void;
+   openCalendar: () => void;
+}) {
+   const choices = [recent(0), recent(1), null].filter((day) => !day || !maxDate || day <= maxDate);
+   const exactDate = date && !choices.includes(date) ? dateLabel(date) : undefined;
+   return (
+      <View style={l.wrap}>
+         {choices.map((day) => (
+            <Chip
+               key={day ?? 'past'}
+               title={dateLabel(day)}
+               active={date === day}
+               onPress={() => select(day)}
+               compact
+            />
+         ))}
+         <Chip
+            title={exactDate ?? 'Fecha'}
+            label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
+            active={!!exactDate}
+            onPress={openCalendar}
+            icon="calendar"
+            compact
+         />
+      </View>
+   );
+}
+
+/**
  * Confirms a past or current date selected in the displayed month.
  * @param props Calendar options.
  * @param props.initial Previously selected date.
@@ -237,6 +282,7 @@ export function Calendar({
    return (
       <Sheet
          title={title}
+         back={jump ? () => setJump(false) : undefined}
          close={close}
          footer={
             !jump && (
@@ -407,7 +453,7 @@ export function Categories({
    const c = useColors();
    const [options, setOptions] = useState(() =>
       [...new Map([...choices, ...initial].map((item) => [normalize(item), item])).values()].sort(
-         (a, b) => a.localeCompare(b, 'es-MX')
+         compareTags
       )
    );
    const [selected, setSelected] = useState(() => [...new Set(initial.map(normalize))]);
@@ -432,7 +478,7 @@ export function Categories({
       const key = normalize(label);
       if (!key || excludedKeys.has(key)) return;
       if (!options.some((option) => normalize(option) === key)) {
-         setOptions((items) => [...items, label].sort((a, b) => a.localeCompare(b, 'es-MX')));
+         setOptions((items) => [...items, label].sort(compareTags));
       }
       setSelected((items) => (items.includes(key) ? items : [...items, key]));
       setName('');

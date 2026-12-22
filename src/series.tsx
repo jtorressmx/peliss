@@ -9,10 +9,11 @@ import {
    type Progress,
    recordProgress,
    seriesWatchCount,
+   seriesWatchDate,
 } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
-import { ExitActions, Sheet } from '@/src/sheets';
+import { Calendar, ExitActions, Sheet, ViewingDateChoices } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
 import { Button, T } from '@/src/ui';
 
@@ -46,12 +47,17 @@ export function ProgressEditor({
       : (s.library[libraryKey(movie)]?.tmdbRating ?? null);
    const [rating, setRating] = useState(initialRating);
    const [showRating, setShowRating] = useState(initialRating !== null);
-   const [step, setStep] = useState<'form' | 'remove' | 'exit'>('form');
+   const [step, setStep] = useState<'form' | 'calendar' | 'remove' | 'exit'>('form');
    const [busy, setBusy] = useState(false);
    const writing = useRef(false);
    const watches = Number(watchesText.trim());
    const valid = /^\d+$/.test(watchesText.trim()) && Number.isSafeInteger(watches) && watches > 0;
-   const dirty = rating !== initialRating || watchesText !== initialWatches;
+   const [chosenDate, setChosenDate] = useState<string | null>();
+   const date = chosenDate === undefined ? seriesWatchDate(previous, watches) : chosenDate;
+   const dirty =
+      rating !== initialRating ||
+      watchesText !== initialWatches ||
+      date !== seriesWatchDate(previous);
 
    /**
     * Dismisses the editor or offers to save pending changes.
@@ -83,14 +89,18 @@ export function ProgressEditor({
          const season = completed?.season ?? last?.number;
          const episode = completed?.episode ?? last?.episodes;
          const position = season && episode ? { season, episode } : {};
-         const progress = recordProgress(previous, {
-            ...position,
-            completed: true,
-            rating,
-            ratingLocalOnly: previous?.ratingLocalOnly,
-            saved: Date.now(),
-            watches,
-         });
+         const progress = recordProgress(
+            previous,
+            {
+               ...position,
+               completed: true,
+               rating,
+               ratingLocalOnly: previous?.ratingLocalOnly,
+               saved: Date.now(),
+               watches,
+            },
+            date
+         );
          const finished = !completed || watches > seriesWatchCount(completed);
          if (await s.update(movie, { progress, pending: false, watching: !finished && watching }))
             close();
@@ -98,6 +108,19 @@ export function ProgressEditor({
          writing.current = false;
          setBusy(false);
       }
+   }
+
+   if (step === 'calendar') {
+      return (
+         <Calendar
+            initial={date}
+            close={dismiss}
+            apply={(day) => {
+               setChosenDate(day);
+               setStep('form');
+            }}
+         />
+      );
    }
 
    const title = completed ? 'Editar registro' : 'Registrar serie vista';
@@ -166,6 +189,14 @@ export function ProgressEditor({
                         Ingresa al menos una vista, sin decimales.
                      </T>
                   )}
+               </View>
+               <View style={l.feedback}>
+                  <T kind="label">{watches > 1 ? 'Última vista' : 'Fecha de la vista'}</T>
+                  <ViewingDateChoices
+                     date={date}
+                     select={setChosenDate}
+                     openCalendar={() => setStep('calendar')}
+                  />
                </View>
                {showRating ? (
                   <RatingSlider score={rating} onChange={setRating} />

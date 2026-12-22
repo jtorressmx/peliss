@@ -6,27 +6,19 @@ import {
    dateLabel,
    type Film,
    normalize,
-   recent,
+   suggestedCategories,
    type Viewing,
    viewingCategories,
    viewingCount,
 } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
-import { Calendar, Categories, ExitActions, Sheet } from '@/src/sheets';
+import { Calendar, Categories, ExitActions, Sheet, ViewingDateChoices } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
 import { tmdbScore } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
-import { Button, CategoryTags, Chip, Page, T } from '@/src/ui';
-
-const presetCategories = [
-   'Familiar',
-   'Para volver a ver',
-   'Cine mexicano',
-   'Cine latinoamericano',
-   'Clásicos',
-];
+import { Button, CategoryTags, Page, T } from '@/src/ui';
 
 type Draft = Omit<Viewing, 'saved' | 'undatedRewatches'> & {
    favorite: boolean;
@@ -67,7 +59,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const previous = entry?.viewing;
    const [baseline, setBaseline] = useState<Draft>(() => ({
       rating: previous ? previous.rating : (entry?.tmdbRating ?? null),
-      date: previous ? previous.date : recent(0),
+      date: previous?.date ?? null,
       rewatches: previous?.rewatches ?? [],
       totalViews: String(previous ? viewingCount(previous) : 1),
       categories: previous?.categories ?? [],
@@ -92,7 +84,6 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const [date, setDate] = useState(baseline.date);
    const [rewatches, setRewatches] = useState(baseline.rewatches);
    const [totalViews, setTotalViews] = useState(baseline.totalViews);
-   const dateChosen = useRef(false);
    const [categories, setCategories] = useState(baseline.categories);
    const { genres, personal } = viewingCategories(movie, categories);
    const [favorite, setFavorite] = useState(baseline.favorite);
@@ -111,31 +102,6 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const saveLabel = previous ? 'Guardar cambios' : 'Guardar registro';
    const dirty = hasDraftChanges(draft, baseline);
    const firstRewatch = rewatches[0];
-   const knownDates = [recent(0), recent(1), null].filter(
-      (day) => !day || !firstRewatch || day <= firstRewatch
-   );
-   const exactDate = date && !knownDates.includes(date) ? dateLabel(date) : undefined;
-
-   /**
-    * Sets the date of the initial viewing, including an unknown date.
-    * @param value Selected date or null when the date is unknown.
-    * @returns Nothing.
-    */
-   function chooseDate(value: string | null) {
-      dateChosen.current = true;
-      setDate(value);
-   }
-
-   /**
-    * Updates the default date for a new viewing until a date is chosen explicitly.
-    * @param value Entered lifetime viewing count.
-    * @returns Nothing.
-    */
-   function changeTotal(value: string) {
-      setTotalViews(value);
-      if (!previous && !dateChosen.current && /^\d+$/.test(value.trim()) && Number(value) > 0)
-         setDate(Number(value) === 1 ? baseline.date : null);
-   }
 
    /**
     * Removes one viewing from the draft and keeps the earliest remaining date first.
@@ -146,7 +112,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       if (busy) return;
       if (target === 'first') {
          if (!firstRewatch && !undatedRewatches) return;
-         chooseDate(firstRewatch ?? null);
+         setDate(firstRewatch ?? null);
          if (firstRewatch) setRewatches(rewatches.slice(1));
       } else if (target === 'undated') {
          if (!undatedRewatches) return;
@@ -300,7 +266,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                      inputMode="numeric"
                      selectTextOnFocus
                      value={totalViews}
-                     onChangeText={changeTotal}
+                     onChangeText={setTotalViews}
                      accessibilityLabel="Total de vistas"
                      style={[
                         l.field,
@@ -327,32 +293,19 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                            compact
                            variant="quiet"
                            title="Quitar"
-                           label={`Quitar primera vista, ${date ? dateLabel(date) : 'sin fecha'}`}
+                           label={`Quitar primera vista, ${dateLabel(date)}`}
                            disabled={busy}
                            onPress={() => removeView('first')}
                         />
                      )}
                   </View>
                )}
-               <View style={l.wrap}>
-                  {knownDates.map((value) => (
-                     <Chip
-                        key={value ?? 'past'}
-                        title={dateLabel(value)}
-                        active={value === date}
-                        onPress={() => chooseDate(value)}
-                        compact
-                     />
-                  ))}
-                  <Chip
-                     title={exactDate ?? 'Fecha'}
-                     label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
-                     active={!!exactDate}
-                     onPress={() => setSheet('calendar')}
-                     icon="calendar"
-                     compact
-                  />
-               </View>
+               <ViewingDateChoices
+                  date={date}
+                  maxDate={firstRewatch}
+                  select={setDate}
+                  openCalendar={() => setSheet('calendar')}
+               />
                {(!!firstRewatch || (previous && undatedRewatches > 0)) && (
                   <View style={l.feedback}>
                      <T kind="label">Repeticiones</T>
@@ -488,7 +441,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                maxDate={firstRewatch}
                close={() => setSheet(null)}
                apply={(value) => {
-                  chooseDate(value);
+                  setDate(value);
                   setSheet(null);
                }}
             />
@@ -498,8 +451,10 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                initial={personal}
                excluded={genres}
                choices={[
-                  ...presetCategories,
-                  ...Object.values(s.library).flatMap((e) => e.viewing?.categories ?? []),
+                  ...suggestedCategories,
+                  ...Object.values(s.library).flatMap(({ movie, viewing }) =>
+                     viewing ? viewingCategories(movie, viewing.categories).personal : []
+                  ),
                ]}
                close={() => setSheet(null)}
                apply={(values) => {
