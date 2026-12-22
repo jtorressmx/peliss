@@ -105,7 +105,7 @@ function Sequence({
  * @returns Ordered parts, load status and a retry action.
  */
 export function useCollection(id?: number) {
-   const { connected, credential } = useSession();
+   const { connected, credential, savedCollections } = useSession();
    const [attempt, setAttempt] = useState(0);
    const [result, setResult] = useState<{ id: number; attempt: number; items?: Film[] }>();
    useEffect(() => {
@@ -124,7 +124,7 @@ export function useCollection(id?: number) {
    }, [id, attempt, connected, credential]);
    const current = result?.id === id && result?.attempt === attempt ? result : undefined;
    return {
-      items: current?.items,
+      items: current?.items ?? savedCollections.find((collection) => collection.id === id)?.movies,
       failed: !!current && !current.items,
       retry: () => setAttempt((value) => value + 1),
    };
@@ -154,11 +154,27 @@ export function MovieCollection({
    const collection = movie.collection;
    const { items, failed, retry } = state;
    const current = libraryKey(movie);
+   const liked = s.savedCollections.some(({ id }) => id === collection?.id);
    if (!collection || items?.length === 0 || (!items && (!s.connected || !s.credential)))
       return null;
    return (
       <View style={l.feedback}>
-         <ShelfHeading title="Colección" />
+         <ShelfHeading
+            title="Colección"
+            action={
+               items?.length ? (
+                  <Button
+                     compact
+                     variant={liked ? 'soft' : 'quiet'}
+                     title={liked ? 'Te gusta' : 'Me gusta'}
+                     icon={liked ? 'heartFilled' : 'heart'}
+                     label={liked ? 'Quitar Me gusta de la colección' : 'Me gusta esta colección'}
+                     selected={liked}
+                     onPress={() => s.setCollectionLiked({ ...collection, movies: items }, !liked)}
+                  />
+               ) : undefined
+            }
+         />
          {items ? (
             <Sequence key={collection.id} items={items} current={current} tile={tile} />
          ) : failed ? (
