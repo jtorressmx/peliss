@@ -28,6 +28,7 @@ import {
    detailCoverSize,
    ink,
    layout as l,
+   loadingMotion,
    posterIconSize,
    previewHeight,
    previewWidth,
@@ -155,6 +156,7 @@ function ShareArtwork({
  * @param props.sources Poster or backdrop URLs ordered by preference.
  * @param props.fallback Content to display when all image sources fail.
  * @param props.blurRadius Optional blur applied to background artwork.
+ * @param props.priority Whether this is the primary artwork on the screen.
  * @param props.onReady Reports when the image or placeholder displays for export.
  * @param props.onSettled Reports when the visible artwork or fallback is ready.
  * @returns A cached image or the library placeholder.
@@ -165,14 +167,17 @@ function Artwork({
    onReady,
    onSettled,
    blurRadius,
+   priority,
 }: {
    sources: string[];
    fallback?: ReactNode;
    onReady?: () => void;
    onSettled?: ArtworkSettled;
    blurRadius?: number;
+   priority?: boolean;
 }) {
    const c = useColors();
+   const { motionEnabled } = useSession();
    const [index, setIndex] = useState(0);
    const source = sources[index];
    const loadedSource = useRef<{ source: string; result: ArtworkResult }>(undefined);
@@ -245,7 +250,7 @@ function Artwork({
          <ShareArtwork
             key={source}
             source={source}
-            onReady={onReady}
+            onReady={reportDisplay}
             onError={() => setIndex(index + 1)}
          />
       );
@@ -256,6 +261,8 @@ function Artwork({
          source={source}
          contentFit="cover"
          cachePolicy="memory-disk"
+         priority={priority ? 'high' : 'normal'}
+         transition={priority && motionEnabled ? loadingMotion.cardReveal : 0}
          blurRadius={blurRadius}
          recyclingKey={source}
          onLoad={identifyLoad}
@@ -273,6 +280,7 @@ function Artwork({
  * @param props.height Poster height.
  * @param props.borderRadius Corner radius for a fixed-size poster.
  * @param props.hero Whether to use a full-bleed still.
+ * @param props.priority Whether this artwork is the first cover on the screen.
  * @param props.fill Whether to crop the poster to the parent bounds.
  * @param props.tile Whether to fill a portrait grid cell.
  * @param props.collectionPosition Optional one-based position in a collection.
@@ -288,6 +296,7 @@ export function Poster({
    height = 82,
    borderRadius = l.loadingPoster.borderRadius,
    hero = false,
+   priority = hero,
    fill,
    tile,
    collectionPosition,
@@ -301,6 +310,7 @@ export function Poster({
    height?: number;
    borderRadius?: number;
    hero?: boolean;
+   priority?: boolean;
    fill?: boolean;
    tile?: boolean;
    collectionPosition?: number;
@@ -333,7 +343,7 @@ export function Poster({
            ? l.posterTile
            : { width, height, borderRadius };
    return (
-      <View style={[style, { overflow: 'hidden', backgroundColor: c.subtle }]}>
+      <View style={[style, { overflow: 'hidden', backgroundColor: hero ? c.artwork : c.subtle }]}>
          <Artwork
             key={sources.join('|')}
             sources={sources}
@@ -341,6 +351,7 @@ export function Poster({
             onReady={onReady}
             onSettled={onSettled}
             blurRadius={blurRadius}
+            priority={priority}
          />
          {collectionPosition !== undefined && (
             <View style={[l.posterLeadingStatus, l.center, l.favoritePick]}>
@@ -584,6 +595,7 @@ export function useDetailCoverStyle() {
  * @param props.detail Whether this is the detail page.
  * @param props.random Whether the movie was chosen at random.
  * @param props.personalized Whether the cover is a personalized suggestion.
+ * @param props.primary Whether this cover takes priority over the rest of the page.
  * @returns The illustrated heading.
  */
 export function Hero({
@@ -591,11 +603,13 @@ export function Hero({
    detail = false,
    random,
    personalized,
+   primary = true,
 }: {
    movie: Film;
    detail?: boolean;
    random?: boolean;
    personalized?: boolean;
+   primary?: boolean;
 }) {
    const coverStyle = useDetailCoverStyle();
    const series = movie.media === 'tv';
@@ -616,12 +630,18 @@ export function Hero({
          key={JSON.stringify([movie.id, movie.poster, movie.backdrop, detail])}
          images={Number(hasArtwork || !detail) + Number(detail && !!movie.poster)}
          shape={detail ? 'detailCover' : 'cover'}
+         ordered={primary}
          style={detail ? l.detailCoverSurface : undefined}
       >
          {(settle) => (
             <View style={detail ? coverStyle : l.featuredCover}>
                {(hasArtwork || !detail) && (
-                  <Poster movie={movie} hero onSettled={(result) => settle(0, result)} />
+                  <Poster
+                     movie={movie}
+                     hero
+                     priority={primary}
+                     onSettled={(result) => settle(0, result)}
+                  />
                )}
                <LinearGradient
                   style={StyleSheet.absoluteFill}

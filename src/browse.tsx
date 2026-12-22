@@ -88,37 +88,27 @@ function pickCover(movies: Film[], index: number) {
 }
 
 /**
- * Promotes one title while keeping the other grid positions stable.
+ * Moves the primary cover out of the grid and keeps the remaining positions stable.
  * @param results Visible titles across all pages.
  * @param firstPage Visible titles from the original page.
  * @param index Current cover rotation.
- * @param suggestion Optional personalized cover.
- * @returns The featured title and the remaining grid without duplicates.
+ * @returns The featured title and the remaining grid.
  */
-function featureTitle(results: Film[], firstPage: Film[], index: number, suggestion?: Film) {
-   const popular = pickCover(firstPage, index);
-   const cover = suggestion ?? popular;
+function featureTitle(results: Film[], firstPage: Film[], index: number) {
+   const cover = pickCover(firstPage, index);
    if (!cover) return { movies: results };
-
    const coverKey = libraryKey(cover);
-   const reservedKey = popular ? libraryKey(popular) : coverKey;
-   const movies = results.filter((movie) => libraryKey(movie) !== reservedKey);
-   if (popular && reservedKey !== coverKey) {
-      const slot = movies.findIndex((movie) => libraryKey(movie) === coverKey);
-      if (slot >= 0) movies[slot] = popular;
-      else movies.splice(firstPage.length - 1, 0, popular);
-   }
-   return { cover, popular, personalized: !!suggestion, movies };
+   return { cover, movies: results.filter((movie) => libraryKey(movie) !== coverKey) };
 }
 
 /**
  * Pages through illustrated catalog titles.
  * @param props Carousel options.
  * @param props.covers Titles in display order.
- * @param props.personalized Whether the first title is a personalized suggestion.
+ * @param props.suggestion Key of the personalized suggestion, if available.
  * @returns Swipeable featured cards.
  */
-function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personalized: boolean }) {
+function FeaturedCarousel({ covers, suggestion }: { covers: Film[]; suggestion?: string }) {
    const s = useSession();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
    const current = useRef(0);
@@ -154,7 +144,7 @@ function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personaliz
                }}
             >
                {covers.map((movie, index) => {
-                  const suggested = index === 0 && personalized;
+                  const suggested = libraryKey(movie) === suggestion;
                   return (
                      <View key={libraryKey(movie)} style={[l.carouselSlide, { width }]}>
                         <Tap
@@ -168,7 +158,7 @@ function FeaturedCarousel({ covers, personalized }: { covers: Film[]; personaliz
                               .join(', ')}
                            onPress={() => s.open({ name: 'Ficha', movie })}
                         >
-                           <Hero movie={movie} personalized={suggested} />
+                           <Hero movie={movie} personalized={suggested} primary={index === 0} />
                         </Tap>
                      </View>
                   );
@@ -312,7 +302,7 @@ export function Explore({
    const filtered = !!catalog || !!selection.length;
    const discover = !term && !filtered && !feed.problem;
    const profile = useRecommendations(
-      active && discover && !feed.loading && !!feed.movies.length,
+      s.connected && !!s.credential && discover && !feed.loading && !!feed.movies.length,
       popularLibrary
    );
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
@@ -349,20 +339,25 @@ export function Explore({
       return (feed.movies.length ? feed.movies : local).filter(visible);
    }, [term, feed.movies, local, visible]);
 
-   const { covers, personalized, movies } = useMemo(() => {
-      if (!discover || results.length < 2)
-         return { covers: [], personalized: false, movies: results };
+   const { covers, suggestionKey, movies } = useMemo<{
+      covers: Film[];
+      movies: Film[];
+      suggestionKey?: string;
+   }>(() => {
+      if (!discover || results.length < 2) return { covers: [], movies: results };
       const suggestion = profile && pickCover(profile.movies.filter(visible), s.cover);
       const firstPage = feed.firstPage?.filter(visible) ?? results;
-      const featured = featureTitle(results, firstPage, s.cover, suggestion);
-      if (!featured.cover) return { covers: [], personalized: false, movies: results };
+      const featured = featureTitle(results, firstPage, s.cover);
+      if (!featured.cover) return { covers: [], movies: results };
       const coverKey = libraryKey(featured.cover);
-      const primary = featured.popular ?? featured.cover;
       const additional = firstPage
-         .filter((movie) => movie.backdrop && libraryKey(movie) !== libraryKey(primary))
-         .slice(0, 4)
-         .map((movie) => (libraryKey(movie) === coverKey ? primary : movie));
-      return { ...featured, covers: [featured.cover, ...additional] };
+         .filter((movie) => movie.backdrop && libraryKey(movie) !== coverKey)
+         .slice(0, 4);
+      const covers = [featured.cover, ...additional];
+      const suggestionKey = suggestion ? libraryKey(suggestion) : undefined;
+      if (suggestion && !covers.some((movie) => libraryKey(movie) === suggestionKey))
+         covers.push(suggestion);
+      return { ...featured, covers, suggestionKey };
    }, [discover, results, profile, visible, s.cover, feed.firstPage]);
 
    /**
@@ -439,7 +434,7 @@ export function Explore({
                local={!!results.length && !feed.movies.length}
             />
          )}
-         {!!covers.length && <FeaturedCarousel covers={covers} personalized={personalized} />}
+         {!!covers.length && <FeaturedCarousel covers={covers} suggestion={suggestionKey} />}
 
          {!covers.length &&
             !term &&
@@ -449,6 +444,7 @@ export function Explore({
             !results.length && <Loading label="Cargando destacados" preview="cover" />}
          {!!results.length && (
             <ShelfHeading
+               waitForArtwork
                action={shuffle}
                title={
                   feed.problem && !feed.movies.length
@@ -523,7 +519,7 @@ export function Explore({
                empty={empty}
                footer={footer}
                resetKey={resetKey}
-               onEndReached={feed.loadMore && feed.autoPaging ? loadMore : undefined}
+               onEndReached={active && feed.loadMore && feed.autoPaging ? loadMore : undefined}
                onRefresh={() => {
                   if (feed.refresh()) onRefresh();
                }}
