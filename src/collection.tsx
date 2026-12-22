@@ -26,7 +26,6 @@ import { type CollectionSection, FilmTile } from '@/src/films';
 import { type Catalog, completedSeries, type Film, gridColumns, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
-import { useTabListScroll } from '@/src/tab-scroll';
 import { compactSearchWidth, layout as l, selectionDuration, useColors } from '@/src/theme';
 import { Chip, T, Tap } from '@/src/ui';
 
@@ -294,7 +293,6 @@ export function CollectionGrid({
    const c = useColors();
    const contentStyle = useTabContentStyle();
    const results = useRef<FlatList<Film>>(null);
-   const trackScroll = useTabListScroll(results, resetKey);
    useLayoutEffect(() => {
       results.current?.scrollToOffset({ offset: 0, animated: false });
    }, [resetKey]);
@@ -303,8 +301,6 @@ export function CollectionGrid({
       <ArtworkSection key={resetKey}>
          <FlatList
             ref={results}
-            onScroll={trackScroll}
-            scrollEventThrottle={16}
             data={movies}
             numColumns={gridColumns}
             columnWrapperStyle={l.gridRow}

@@ -25,7 +25,6 @@ import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 
-import { useTabListScroll } from '@/src/tab-scroll';
 import { ink, layout as l, posterIconSize, shade, useColors } from '@/src/theme';
 import { useCollection } from '@/src/title-groups';
 import {
@@ -240,7 +239,6 @@ export function LikedCollections({
 }) {
    const contentStyle = useTabContentStyle();
    const list = useRef<FlatList<SavedCollection>>(null);
-   const trackScroll = useTabListScroll(list, resetKey);
    useLayoutEffect(() => {
       list.current?.scrollToOffset({ offset: 0, animated: false });
    }, [resetKey]);
@@ -248,8 +246,6 @@ export function LikedCollections({
       <ArtworkSection key={resetKey}>
          <FlatList
             ref={list}
-            onScroll={trackScroll}
-            scrollEventThrottle={16}
             data={collections}
             numColumns={gridColumns}
             columnWrapperStyle={l.gridRow}

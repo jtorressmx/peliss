@@ -50,8 +50,6 @@ import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
 import { AboutPeliss, Connection, Profile, Settings } from '@/src/settings';
 import { load, saveAppearance, saveReplica, saveRecentLibrarySearches } from '@/src/storage';
-import { backTab, type TabHistory, visitTab } from '@/src/tab-history';
-import { type RegisterTabScroll, TabScrollContext } from '@/src/tab-scroll';
 import {
    type AppearancePreference,
    ColorsContext,
@@ -261,11 +259,10 @@ function Journal({
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
    const [list, selectList] = useState<List>('Todo');
-   const [tabs, setTabs] = useState<TabHistory>(() => {
+   const [{ tab, visited }, setTabs] = useState(() => {
       const tab = initialTab();
-      return { tab, visited: new Set([tab]), history: [] };
+      return { tab, visited: new Set([tab]) };
    });
-   const { tab, visited } = tabs;
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
    const net = useNetInfo();
@@ -297,23 +294,6 @@ function Journal({
    }, [connected]);
    const backGuard = useRef<(() => boolean) | null>(null);
    const exitDeadline = useRef(0);
-   const tabScroll = useRef(new Map<Tab, () => boolean>());
-   const scrollRegistrars = useMemo(
-      () =>
-         new Map<Tab, RegisterTabScroll>(
-            tabNames.map((page) => [
-               page,
-               (scrollToStart) => {
-                  tabScroll.current.set(page, scrollToStart);
-                  return () => {
-                     if (tabScroll.current.get(page) === scrollToStart)
-                        tabScroll.current.delete(page);
-                  };
-               },
-            ])
-         ),
-      []
-   );
    const [progress] = useState(() => new Animated.Value(1));
    const [motionEnabled, setMotionEnabled] = useState(false);
    useEffect(() => {
@@ -378,25 +358,13 @@ function Journal({
             if (!backGuard.current?.()) setStack((items) => items.slice(0, -1));
             return true;
          }
-         if (catalog) {
-            if (tabScroll.current.get(tab)?.()) {
-               exitDeadline.current = 0;
-               return true;
-            }
-            const previous = backTab(tabs, tabNames, 'Explorar');
-            if (previous !== tabs) {
-               exitDeadline.current = 0;
-               setTabs(previous);
-               return true;
-            }
-         }
          return confirmAndroidExit(exitDeadline);
       });
       return () => {
          listener.remove();
          appState.remove();
       };
-   }, [catalog, opening, stack.length, tab, tabs]);
+   }, [catalog, opening, stack.length]);
    /**
     * Attaches an exit guard for the active screen.
     * @param guard Returns true when the screen handled the back request.
@@ -436,7 +404,16 @@ function Journal({
    const selectTab = useCallback((next: Tab) => {
       Keyboard.dismiss();
       exitDeadline.current = 0;
-      setTabs((current) => visitTab(current, next));
+      setTabs((current) =>
+         current.tab === next
+            ? current
+            : {
+                 tab: next,
+                 visited: current.visited.has(next)
+                    ? current.visited
+                    : new Set([...current.visited, next]),
+              }
+      );
       setStack((items) => (items.length ? [] : items));
       if (androidPreviewEnabled && typeof window !== 'undefined') {
          try {
@@ -592,22 +569,20 @@ function Journal({
                               aria-hidden={hidden}
                               importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
                            >
-                              <TabScrollContext.Provider value={scrollRegistrars.get(page) ?? null}>
-                                 {page === 'Explorar' ? (
-                                    <Explore
-                                       active={!hidden && !route}
-                                       popularLibrary={popularLibrary}
-                                       onRefresh={() => setPopularLibrary(savedLibrary)}
-                                    />
-                                 ) : page === 'Biblioteca' ? (
-                                    <LibraryTab
-                                       recentSearches={recentSearches}
-                                       updateRecentSearches={updateRecentSearches}
-                                    />
-                                 ) : (
-                                    <ProfileTab />
-                                 )}
-                              </TabScrollContext.Provider>
+                              {page === 'Explorar' ? (
+                                 <Explore
+                                    active={!hidden && !route}
+                                    popularLibrary={popularLibrary}
+                                    onRefresh={() => setPopularLibrary(savedLibrary)}
+                                 />
+                              ) : page === 'Biblioteca' ? (
+                                 <LibraryTab
+                                    recentSearches={recentSearches}
+                                    updateRecentSearches={updateRecentSearches}
+                                 />
+                              ) : (
+                                 <ProfileTab />
+                              )}
                            </View>
                         );
                      })}
