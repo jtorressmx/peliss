@@ -13,6 +13,11 @@ import {
    type Replica,
    uploadBatch,
 } from '@/src/journal';
+import {
+   type CachedProfilePhoto,
+   clearProfilePhoto,
+   downloadProfilePhoto,
+} from '@/src/profile-photo';
 import { type Account, accountSchema, loadReplica, saveReplica } from '@/src/storage';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://amvwrxhyudilekikbnif.supabase.co';
@@ -27,9 +32,10 @@ const profileRow = z.object({ username: z.string().trim().min(1) });
 const profilePhotoRow = z.object({
    bucket_id: z.literal(profilePhotoBucket),
    object_path: z.string().min(1),
+   updated_at: z.string().nullable().optional(),
 });
 
-export type AccountProfile = { username?: string; photoUrl?: string };
+export type AccountProfile = { username?: string; photoUrl?: string; photoVersion?: string };
 
 export class AccessDenied extends Error {}
 export class SessionExpired extends Error {}
@@ -101,14 +107,16 @@ export async function exchange(account: Account, replica: Replica) {
 }
 
 /**
- * Reads the assigned username and signs the latest private profile photo.
+ * Reads the assigned username and refreshes the private photo when it changes.
  * @param accountId Expected signed-in user.
  * @param signal Cancels profile lookups when the account changes or closes.
+ * @param cached Previously downloaded photo, when available.
  * @returns Independently updated identity fields for the UI.
  */
 export async function readAccountProfile(
    accountId: string,
-   signal: AbortSignal
+   signal: AbortSignal,
+   cached?: CachedProfilePhoto
 ): Promise<AccountProfile> {
    const api = supabase();
    const { data: auth, error: authError } = await api.auth.getSession();
@@ -130,19 +138,34 @@ export async function readAccountProfile(
          .maybeSingle()
          .then(async ({ data, error }) => {
             if (error) throw error;
-            if (!data || signal.aborted) return undefined;
+            if (signal.aborted) return {};
+            if (!data) {
+               if (cached) await clearProfilePhoto(accountId).catch(() => undefined);
+               return { photoUrl: undefined, photoVersion: undefined };
+            }
             const row = profilePhotoRow.parse(data);
-            if (!row.object_path.startsWith(accountId + '/')) return undefined;
+            if (!row.object_path.startsWith(accountId + '/')) return {};
+            const version = encodeURIComponent(`${row.object_path}:${row.updated_at ?? ''}`);
+            if (cached && cached.version === version && row.updated_at) {
+               return { photoUrl: cached.uri, photoVersion: version };
+            }
             const signed = await api.storage
                .from(row.bucket_id)
                .createSignedUrl(row.object_path, profilePhotoLifetime);
             if (signed.error) throw signed.error;
-            return signed.data.signedUrl;
+            const photoUrl = signed.data.signedUrl;
+            try {
+               const saved = await downloadProfilePhoto(accountId, version, photoUrl, signal);
+               if (saved) return { photoUrl: saved.uri, photoVersion: version };
+            } catch {
+               // An unavailable cache should not prevent the signed image from rendering.
+            }
+            return { photoUrl, photoVersion: version };
          }),
    ]);
    return {
       ...(profile.status === 'fulfilled' && { username: profile.value }),
-      ...(photo.status === 'fulfilled' && { photoUrl: photo.value }),
+      ...(photo.status === 'fulfilled' && photo.value),
    };
 }
 

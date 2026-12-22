@@ -10,6 +10,7 @@ import {
 import { AppState } from 'react-native';
 
 import { Conflict, reconcile, type Replica, type Resolution } from '@/src/journal';
+import { clearProfilePhoto, readProfilePhoto } from '@/src/profile-photo';
 import { complete, completeCollection } from '@/src/tmdb';
 import { useSession } from '@/src/session';
 import {
@@ -27,6 +28,7 @@ import type { NoticeMessage } from '@/src/ui';
 
 interface Cloud {
    profile?: AccountProfile;
+   profileLoading: boolean;
    status: string;
    problem?: string;
    busy: boolean;
@@ -52,7 +54,7 @@ export function useCloud() {
  * Shares the signed-in user's display identity across account screens.
  * @param accountId Current owner, when signed in.
  * @param active Whether remote profile reads are available.
- * @returns Identity fields for the current owner.
+ * @returns Current identity and whether its first lookup is pending.
  */
 function useAccountProfile(accountId: string | undefined, active: boolean) {
    const [profile, setProfile] = useState<{ id: string; data: AccountProfile }>();
@@ -72,7 +74,16 @@ function useAccountProfile(accountId: string | undefined, active: boolean) {
          if (running || signal.aborted || Date.now() < refreshAt) return;
          running = true;
          try {
-            const data = await readAccountProfile(owner, signal);
+            const cached = await readProfilePhoto(owner).catch(() => undefined);
+            if (signal.aborted) return;
+            if (cached) {
+               setProfile((previous) =>
+                  previous?.id === owner && previous.data.photoVersion === cached.version
+                     ? previous
+                     : { id: owner, data: { photoUrl: cached.uri, photoVersion: cached.version } }
+               );
+            }
+            const data = await readAccountProfile(owner, signal, cached);
             if (!signal.aborted) {
                setProfile((previous) => ({
                   id: owner,
@@ -81,6 +92,10 @@ function useAccountProfile(accountId: string | undefined, active: boolean) {
             }
             refreshAt = Date.now() + (profilePhotoLifetime - 60) * 1000;
          } catch {
+            if (!signal.aborted)
+               setProfile((previous) =>
+                  previous?.id === owner ? previous : { id: owner, data: {} }
+               );
             refreshAt = Date.now() + 60000;
          } finally {
             running = false;
@@ -100,7 +115,8 @@ function useAccountProfile(accountId: string | undefined, active: boolean) {
          listener.remove();
       };
    }, [accountId, active]);
-   return profile && profile.id === accountId ? profile.data : undefined;
+   const current = profile?.id === accountId ? profile : undefined;
+   return { profile: current?.data, profileLoading: active && !current };
 }
 
 /**
@@ -214,12 +230,13 @@ export function SyncProvider({
    useLocalCatalog(replica, commit, connected ? credential : '');
    const running = useRef(false);
    const [busy, setBusy] = useState(false);
+   const [signingOut, setSigningOut] = useState(false);
    const [checked, setChecked] = useState<number>();
    const [problem, setProblem] = useState<string>();
    const [conflict, setConflict] = useState<{ error: Conflict; replica: Replica }>();
    const pending = replica.pending.length;
    const active = !!account && connected && configured;
-   const profile = useAccountProfile(account?.id, active);
+   const { profile, profileLoading } = useAccountProfile(account?.id, active && !signingOut);
    /**
     * Exchanges a snapshot and acknowledges only its unchanged records.
     * @param decision Explicit choice for the previously observed conflict.
@@ -296,11 +313,14 @@ export function SyncProvider({
                   : { text: 'Biblioteca sincronizada', progress: 100 }
             );
          } else {
+            setSigningOut(true);
             onAccountNotice(undefined);
             await signOut(connected);
+            if (account) await clearProfilePhoto(account.id).catch(() => undefined);
          }
          reload();
       } catch (error) {
+         setSigningOut(false);
          onAccountNotice(undefined);
          running.current = false;
          setBusy(false);
@@ -318,6 +338,7 @@ export function SyncProvider({
       <CloudContext.Provider
          value={{
             profile,
+            profileLoading,
             busy,
             pending,
             status,
