@@ -5,8 +5,11 @@ import { readCredential, sessionKey, writeCredential } from '@/src/credentials';
 import {
    type Catalog,
    catalogs,
+   dayKey,
+   documentaryGenre,
    type Film,
    filmSchema,
+   isCatalogTitle,
    libraryKey,
    personSchema,
    referenceSchema,
@@ -20,7 +23,7 @@ const genres: Record<number, string> = {
    16: 'Animación',
    35: 'Comedia',
    80: 'Crimen',
-   99: 'Documental',
+   99: documentaryGenre,
    18: 'Drama',
    10751: 'Familia',
    14: 'Fantasía',
@@ -41,7 +44,7 @@ const tvGenres: Record<number, string> = {
    35: 'Comedia',
    37: 'Western',
    80: 'Crimen',
-   99: 'Documental',
+   99: documentaryGenre,
    9648: 'Misterio',
    10751: 'Familia',
    10759: 'Acción y aventura',
@@ -195,7 +198,10 @@ const mexicoReleases = 'region=MX&with_release_type=2%7C3%7C4';
 const discover = 'discover/movie?include_adult=false&sort_by=popularity.desc';
 const popularInMexico = discover + '&vote_count.gte=500&' + mexicoReleases;
 const brazilianMovies = discover + '&with_origin_country=BR&vote_count.gte=50';
-export const catalogGenres = { Películas: Object.values(genres), Series: Object.values(tvGenres) };
+export const catalogGenres = {
+   Películas: Object.values(genres).filter((genre) => genre !== documentaryGenre),
+   Series: Object.values(tvGenres).filter((genre) => genre !== documentaryGenre),
+};
 export const allGenres = [...new Set([...catalogGenres.Películas, ...catalogGenres.Series])].sort(
    (a, b) => a.localeCompare(b, 'es')
 );
@@ -445,7 +451,7 @@ function catalogMovies(
       return film.success ? [film.data] : [];
    });
    if (titles.length && !movies.length) throw new TmdbError(undefined, undefined, 'response');
-   return movies.filter(eligible);
+   return movies.filter((movie) => isCatalogTitle(movie) && eligible(movie));
 }
 
 type CatalogRoute = { route: string; catalog: Catalog };
@@ -1129,7 +1135,7 @@ export async function publish(
 }
 
 /**
- * Loads a collection in release order.
+ * Loads released collection entries in release order.
  * @param key Catalog credential.
  * @param id Collection identifier.
  * @param signal Cancels the collection request.
@@ -1150,10 +1156,14 @@ export async function collectionMovies(key: string, id: number, signal: AbortSig
          })
       )
       .parse(raw.parts.filter((item) => matchesMedia(item, 'Películas')));
+   const today = dayKey();
    return catalogMovies({
-      results: parts.sort((a, b) =>
-         (a.release_date || '9999').localeCompare(b.release_date || '9999')
-      ),
+      results: parts
+         .filter(
+            (movie) =>
+               z.iso.date().safeParse(movie.release_date).success && movie.release_date <= today
+         )
+         .sort((a, b) => a.release_date.localeCompare(b.release_date)),
    });
 }
 

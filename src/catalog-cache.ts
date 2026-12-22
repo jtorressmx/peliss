@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
 
-import { filmSchema } from '@/src/model';
+import { filmSchema, isCatalogTitle } from '@/src/model';
 
 const storageKey = 'peliss.catalogPages.v2';
 const maxPages = 100;
@@ -33,7 +33,9 @@ export function restoreCatalogPages() {
          if (!stored) return;
          const decoded = z.array(pageSchema).safeParse(JSON.parse(stored));
          for (const page of decoded.data?.slice(-maxPages) ?? []) {
-            if (Date.now() - page.saved < retention) pages.set(page.route, page);
+            if (Date.now() - page.saved < retention) {
+               pages.set(page.route, { ...page, movies: page.movies.filter(isCatalogTitle) });
+            }
          }
       } catch {
          pages.clear();

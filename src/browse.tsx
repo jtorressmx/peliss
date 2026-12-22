@@ -13,7 +13,14 @@ import { CatalogControls, CollectionGrid, GenreChoices } from '@/src/collection'
 import { Hero } from '@/src/films';
 import { indexLibrary, searchLibrary } from '@/src/library';
 import { Loading } from '@/src/loading';
-import { type Catalog, catalogs, type Film, type Library, libraryKey } from '@/src/model';
+import {
+   type Catalog,
+   catalogs,
+   type Film,
+   isCatalogTitle,
+   type Library,
+   libraryKey,
+} from '@/src/model';
 import { recommendationsFor } from '@/src/recommendations';
 import { rankTitles, searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
@@ -315,7 +322,7 @@ export function Explore({
       if (term && !phrase) return [];
       return searchLibrary(index.titles, phrase, 'Todo', catalog)
          .map(({ movie }) => movie)
-         .filter((movie) => matchesCatalogFilters(movie, selection));
+         .filter((movie) => isCatalogTitle(movie) && matchesCatalogFilters(movie, selection));
    }, [index, term, catalog, selection, feed.problem]);
    /**
     * Checks whether a title is eligible for discovery or a search.

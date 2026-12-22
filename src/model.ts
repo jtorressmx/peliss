@@ -40,6 +40,17 @@ export const filmSchema = z.object({
    synopsis: z.string(),
 });
 export type Film = z.infer<typeof filmSchema>;
+export const documentaryGenre = 'Documental';
+
+/**
+ * Checks whether a title belongs in public catalog results.
+ * @param movie Title with saved catalog genres.
+ * @returns Whether the title can be shown in the public catalog.
+ */
+export function isCatalogTitle(movie: Film) {
+   return movie.genre !== documentaryGenre && !movie.genres?.includes(documentaryGenre);
+}
+
 export const catalogs = ['Películas', 'Series'] as const;
 export type Catalog = (typeof catalogs)[number];
 
