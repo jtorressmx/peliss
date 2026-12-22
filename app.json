@@ -29,8 +29,8 @@
             "expo-splash-screen",
             {
                "image": "./assets/mark.png",
-               "imageWidth": 88,
-               "backgroundColor": "#FFFFFF",
+               "imageWidth": 160,
+               "backgroundColor": "#F5F2EC",
                "dark": {
                   "backgroundColor": "#1B1F27"
                }
