@@ -7,6 +7,7 @@ import {
    gridColumns,
    hasTitlePreview,
    type Library,
+   libraryKey,
    normalize,
    viewingCategories,
 } from '@/src/model';
@@ -118,6 +119,24 @@ function latestFirst(first: Entry, second: Entry) {
  */
 export function libraryShelves(entries: Entry[], media?: Catalog) {
    const shelves: Shelf[] = [];
+   const seriesPriority = new Map(
+      entries
+         .filter(({ movie }) => movie.media === 'tv')
+         .map(({ movie, favorite, liked }) => [libraryKey(movie), favorite ? 2 : liked ? 1 : 0])
+   );
+
+   /**
+    * Orders series by preference while keeping the original order on ties.
+    * @param movies Series in their normal shelf order.
+    * @returns The same series ordered by preference.
+    */
+   function prioritize(movies: Film[]) {
+      return movies.sort(
+         (a, b) =>
+            (seriesPriority.get(libraryKey(b)) ?? 0) - (seriesPriority.get(libraryKey(a)) ?? 0)
+      );
+   }
+
    for (const catalog of catalogs) {
       const series = catalog === 'Series';
       const pending: Film[] = [];
@@ -137,20 +156,26 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       const finished = completed.sort(latestFirst).map(({ movie }) => movie);
       if (series && media !== 'Series') {
          const movies = [...history, ...finished, ...pending, ...favorites, ...liked];
-         if (movies.length) shelves.push({ title: catalog, movies });
+         if (movies.length) shelves.push({ title: catalog, movies: prioritize(movies) });
          continue;
       }
       if (pending.length) {
-         shelves.push({ title: catalog + ' por ver', pending: catalog, movies: pending });
+         shelves.push({
+            title: catalog + ' por ver',
+            pending: catalog,
+            movies: series ? prioritize(pending) : pending,
+         });
       }
       if (history.length) {
          shelves.push({
             title: series ? 'Series' : 'Películas vistas',
-            movies: history,
+            movies: series ? prioritize(history) : history,
             viewedFilms: !series,
          });
       }
-      if (finished.length) shelves.push({ title: 'Series completadas', movies: finished });
+      if (finished.length) {
+         shelves.push({ title: 'Series completadas', movies: prioritize(finished) });
+      }
       if (favorites.length) shelves.push({ title: catalog + ' favoritas', movies: favorites });
       if (liked.length) shelves.push({ title: 'Series que te gustan', movies: liked });
    }
