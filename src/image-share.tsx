@@ -7,8 +7,8 @@ import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import { dayKey } from '@/src/model';
 import { Sheet } from '@/src/sheets';
-import { ink, layout as l, selectionDuration, shade } from '@/src/theme';
-import { Button, FilmEdge, Notice, type NoticeMessage, T } from '@/src/ui';
+import { ink, layout as l, mascotSize, selectionDuration, shade } from '@/src/theme';
+import { Button, FilmEdge, Icon, Notice, type NoticeMessage, T } from '@/src/ui';
 
 type Photo = { uri: string; file?: File };
 const mime = 'image/png';
@@ -125,7 +125,8 @@ export function ImageShare({
    const [previewName, setPreviewName] = useState(name);
    const preview = useRef<ComponentRef<typeof View>>(null);
    const [settled, setSettled] = useState(() => new Set<string>());
-   const ready = settled.size === assetCount;
+   const [brandReady, setBrandReady] = useState(false);
+   const ready = brandReady && settled.size === assetCount;
    const [size, setSize] = useState('');
    const [attempt, setAttempt] = useState(0);
    const exporting = useRef(false);
@@ -305,9 +306,16 @@ export function ImageShare({
                            })
                            .toUpperCase()}
                      </T>
-                     <T kind="item" color={ink.white}>
-                        Peliss
-                     </T>
+                     <View style={[l.row, l.signature]}>
+                        <Icon
+                           name="popcorn"
+                           size={mascotSize.signature}
+                           onReady={() => setBrandReady(true)}
+                        />
+                        <T kind="item" color={ink.white}>
+                           Peliss
+                        </T>
+                     </View>
                   </View>
                   <T kind="sheet" color={ink.white}>
                      {heading}
