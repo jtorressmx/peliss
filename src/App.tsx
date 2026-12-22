@@ -6,15 +6,26 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { isRunningInExpoGo } from 'expo';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+   memo,
+   type RefObject,
+   useCallback,
+   useEffect,
+   useLayoutEffect,
+   useMemo,
+   useRef,
+   useState,
+} from 'react';
 import {
    AccessibilityInfo,
    Animated,
+   AppState,
    BackHandler,
    Easing,
    Keyboard,
    Platform,
    StatusBar,
+   ToastAndroid,
    useColorScheme,
    View,
 } from 'react-native';
@@ -49,6 +60,8 @@ import {
    saveLibrary,
    saveRecentLibrarySearches,
 } from '@/src/storage';
+import { backTab, type TabHistory, visitTab } from '@/src/tab-history';
+import { type RegisterTabScroll, TabScrollContext } from '@/src/tab-scroll';
 import {
    type AppearancePreference,
    ColorsContext,
@@ -62,12 +75,30 @@ import { useRatingSync } from '@/src/tmdb-rating';
 import { Button, Icon, preloadIcons, T } from '@/src/ui';
 
 const previewTabKey = 'peliss.preview.tab';
+const exitBackWindow = 2000;
 const LibraryTab = memo(LibraryPage);
 const ProfileTab = memo(Profile);
 const previewFonts =
    Platform.OS === 'web' || isRunningInExpoGo()
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
       : {};
+
+/**
+ * Requires a second Android back press before leaving the app.
+ * @param deadline Expiry of the previous exit prompt.
+ * @returns True to consume the system back event.
+ */
+function confirmAndroidExit(deadline: RefObject<number>) {
+   const now = Date.now();
+   if (deadline.current > now) {
+      deadline.current = 0;
+      BackHandler.exitApp();
+   } else {
+      deadline.current = now + exitBackWindow;
+      ToastAndroid.show('Presiona Atrás otra vez para salir', ToastAndroid.SHORT);
+   }
+   return true;
+}
 
 /**
  * Resolves the initial tab for the browser preview. Takes no inputs.
@@ -222,40 +253,46 @@ function Journal({
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
    const [list, selectList] = useState<List>('Todo');
-   const [{ tab, visited }, setTabs] = useState(() => {
+   const [tabs, setTabs] = useState<TabHistory>(() => {
       const tab = initialTab();
-      return { tab, visited: new Set([tab]) };
+      return { tab, visited: new Set([tab]), history: [] };
    });
-   /**
-    * Selects a tab and keeps its scene mounted for the session.
-    * @param next Section to display.
-    * @returns Nothing.
-    */
-   const setTab = useCallback((next: Tab) => {
-      setTabs((current) => {
-         if (current.tab === next) return current;
-         const visited = current.visited.has(next)
-            ? current.visited
-            : new Set([...current.visited, next]);
-         return { tab: next, visited };
-      });
-   }, []);
+   const { tab, visited } = tabs;
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
    const safe = useSafeAreaInsets();
    const net = useNetInfo();
    const connected = net.isConnected !== false && net.isInternetReachable !== false;
+   const availableTabs = connected ? tabNames : localTabs;
    useRatingSync(savedLibrary, credential, tmdbSync === 'active' && autoRatings, connected);
    const rootTab = connected ? 'Explorar' : 'Biblioteca';
    useEffect(() => {
       if (Platform.OS !== 'web' || connected) void preloadIcons();
    }, [connected]);
    if (!connected) {
-      if (!localTabs.includes(tab)) setTab('Biblioteca');
+      if (!localTabs.includes(tab)) setTabs(visitTab(tabs, 'Biblioteca', false));
       if (route?.name === 'TMDB' || route?.name === 'Vincular' || route?.name === 'Drive')
          setStack(stack.slice(0, -1));
    }
    const backGuard = useRef<(() => boolean) | null>(null);
+   const exitDeadline = useRef(0);
+   const tabScroll = useRef(new Map<Tab, () => boolean>());
+   const scrollRegistrars = useMemo(
+      () =>
+         new Map<Tab, RegisterTabScroll>(
+            tabNames.map((page) => [
+               page,
+               (scrollToStart) => {
+                  tabScroll.current.set(page, scrollToStart);
+                  return () => {
+                     if (tabScroll.current.get(page) === scrollToStart)
+                        tabScroll.current.delete(page);
+                  };
+               },
+            ])
+         ),
+      []
+   );
    const [progress] = useState(() => new Animated.Value(1));
    const [motionEnabled, setMotionEnabled] = useState(false);
    useEffect(() => {
@@ -303,20 +340,42 @@ function Journal({
       ],
    };
    const c = useColors();
-   useEffect(() => {
+   useLayoutEffect(() => {
+      if (Platform.OS !== 'android') return;
+      const appState = AppState.addEventListener('change', (state) => {
+         if (state !== 'active') exitDeadline.current = 0;
+      });
       const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+         if (opening) return true;
+         if (Keyboard.isVisible()) {
+            exitDeadline.current = 0;
+            Keyboard.dismiss();
+            return true;
+         }
          if (stack.length) {
+            exitDeadline.current = 0;
             if (!backGuard.current?.()) setStack((items) => items.slice(0, -1));
             return true;
          }
-         if (tab !== rootTab) {
-            setTab(rootTab);
-            return true;
+         if (credential || !connected) {
+            if (tabScroll.current.get(tab)?.()) {
+               exitDeadline.current = 0;
+               return true;
+            }
+            const previous = backTab(tabs, availableTabs, rootTab);
+            if (previous !== tabs) {
+               exitDeadline.current = 0;
+               setTabs(previous);
+               return true;
+            }
          }
-         return false;
+         return confirmAndroidExit(exitDeadline);
       });
-      return () => listener.remove();
-   }, [stack.length, tab, rootTab, setTab]);
+      return () => {
+         listener.remove();
+         appState.remove();
+      };
+   }, [availableTabs, connected, credential, opening, rootTab, stack.length, tab, tabs]);
    /**
     * Attaches an exit guard for the active screen.
     * @param guard Returns true when the screen handled the back request.
@@ -350,21 +409,19 @@ function Journal({
     * @param next Requested tab.
     * @returns Nothing.
     */
-   const selectTab = useCallback(
-      (next: Tab) => {
-         Keyboard.dismiss();
-         setTab(next);
-         setStack((items) => (items.length ? [] : items));
-         if (androidPreviewEnabled && typeof window !== 'undefined') {
-            try {
-               window.sessionStorage.setItem(previewTabKey, next);
-            } catch {
-               return;
-            }
+   const selectTab = useCallback((next: Tab) => {
+      Keyboard.dismiss();
+      exitDeadline.current = 0;
+      setTabs((current) => visitTab(current, next));
+      setStack((items) => (items.length ? [] : items));
+      if (androidPreviewEnabled && typeof window !== 'undefined') {
+         try {
+            window.sessionStorage.setItem(previewTabKey, next);
+         } catch {
+            return;
          }
-      },
-      [setTab]
-   );
+      }
+   }, []);
    const session = useMemo<Session>(
       () => ({
          appearance,
@@ -401,7 +458,10 @@ function Journal({
          connected,
          motionEnabled,
          selectTab,
-         open: (next) => setStack((items) => [...items, next]),
+         open: (next) => {
+            exitDeadline.current = 0;
+            setStack((items) => [...items, next]);
+         },
          back: () => setStack((items) => items.slice(0, -1)),
          registerBackGuard,
          update: async (movie, change) => {
@@ -460,7 +520,12 @@ function Journal({
                   : 'dark-content'
             }
          />
-         <View style={[l.fill, { backgroundColor: c.bg }]}>
+         <View
+            style={[l.fill, { backgroundColor: c.bg }]}
+            onTouchEnd={() => {
+               exitDeadline.current = 0;
+            }}
+         >
             {!connected && (
                <View style={{ paddingTop: safe.top, backgroundColor: c.soft }}>
                   <View style={[l.row, l.center, l.offlineNotice]}>
@@ -488,20 +553,24 @@ function Journal({
                                  aria-hidden={hidden}
                                  importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
                               >
-                                 {page === 'Explorar' ? (
-                                    <Explore
-                                       active={!hidden && !route}
-                                       popularLibrary={popularLibrary}
-                                       onRefresh={() => setPopularLibrary(savedLibrary)}
-                                    />
-                                 ) : page === 'Biblioteca' ? (
-                                    <LibraryTab
-                                       recentSearches={recentSearches}
-                                       updateRecentSearches={updateRecentSearches}
-                                    />
-                                 ) : (
-                                    <ProfileTab />
-                                 )}
+                                 <TabScrollContext.Provider
+                                    value={scrollRegistrars.get(page) ?? null}
+                                 >
+                                    {page === 'Explorar' ? (
+                                       <Explore
+                                          active={!hidden && !route}
+                                          popularLibrary={popularLibrary}
+                                          onRefresh={() => setPopularLibrary(savedLibrary)}
+                                       />
+                                    ) : page === 'Biblioteca' ? (
+                                       <LibraryTab
+                                          recentSearches={recentSearches}
+                                          updateRecentSearches={updateRecentSearches}
+                                       />
+                                    ) : (
+                                       <ProfileTab />
+                                    )}
+                                 </TabScrollContext.Provider>
                               </View>
                            );
                         })}
@@ -541,6 +610,7 @@ export default function App() {
    const [failed, setFailed] = useState(false);
    const [attempt, setAttempt] = useState(0);
    const [opening, setOpening] = useState(true);
+   const startupExitDeadline = useRef(0);
    const finishOpening = useCallback(() => setOpening(false), []);
    useEffect(() => {
       void load().then(
@@ -552,6 +622,14 @@ export default function App() {
       );
    }, [attempt]);
    const ready = !!initial || failed;
+   useLayoutEffect(() => {
+      if (Platform.OS !== 'android' || initial) return;
+      startupExitDeadline.current = 0;
+      const listener = BackHandler.addEventListener('hardwareBackPress', () =>
+         !failed || opening ? true : confirmAndroidExit(startupExitDeadline)
+      );
+      return () => listener.remove();
+   }, [failed, initial, opening]);
    useEffect(() => {
       if (ready) SplashScreen.hide();
    }, [ready]);
