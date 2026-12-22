@@ -28,8 +28,6 @@ import BackIcon from '@/assets/icons/ChevronLeft104.svg';
 import NextIcon from '@/assets/icons/ChevronRight.svg';
 import MoreIcon from '@/assets/icons/ChevronRight111.svg';
 import FilmIcon from '@/assets/icons/Clapperboard.svg';
-import CloudIcon from '@/assets/icons/Cloud.svg';
-import DriveIcon from '@/assets/icons/Cloud114.svg';
 import DataIcon from '@/assets/icons/Database.svg';
 import CatalogIcon from '@/assets/icons/Database113.svg';
 import GenreIcon from '@/assets/icons/Drama.svg';
@@ -86,8 +84,6 @@ const icons = {
    next: NextIcon,
    more: MoreIcon,
    film: FilmIcon,
-   cloud: CloudIcon,
-   drive: DriveIcon,
    data: DataIcon,
    catalog: CatalogIcon,
    genre: GenreIcon,
@@ -126,10 +122,8 @@ const widths: Partial<Record<IconName, number>> = {
    profile: 20,
    search: 20,
    data: 20,
-   cloud: 20,
    bookmark: 20,
    bookmarkFilled: 20,
-   drive: 26,
    catalog: 22,
    next: 18,
    more: 17,
