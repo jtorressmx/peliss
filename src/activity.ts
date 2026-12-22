@@ -2,6 +2,7 @@ import {
    durationLabel,
    type Entry,
    type Film,
+   hasTitlePreview,
    type Library,
    libraryKey,
    type Progress,
@@ -57,13 +58,15 @@ export function personalRating(entry: Entry) {
  * @returns The available highlights, ordered by personal preference.
  */
 function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned?: string) {
-   if (!entries.length) return [];
-   const ranked = entries.sort(
-      (a, b) =>
-         (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
-         b.updated - a.updated ||
-         a.movie.id - b.movie.id
-   );
+   const ranked = entries
+      .filter(({ movie }) => hasTitlePreview(movie))
+      .sort(
+         (a, b) =>
+            (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
+            b.updated - a.updated ||
+            a.movie.id - b.movie.id
+      );
+   if (!ranked.length) return [];
    const favorite =
       ranked.find(({ movie }) => libraryKey(movie) === pinned) ??
       ranked.find((entry) => entry.favorite);
@@ -72,13 +75,13 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
    const leader =
       peak > 1 &&
       peak !== counts.get(second) &&
-      entries.every((entry) => !entry.progress || counts.has(entry))
+      ranked.every((entry) => !entry.progress || counts.has(entry))
          ? first
          : undefined;
    let recent: Entry | undefined;
    if (!favorite && !leader) {
       let latest = -Infinity;
-      for (const entry of entries) {
+      for (const entry of ranked) {
          const saved = entry.viewing?.saved ?? entry.progress?.saved;
          if (saved === undefined || saved <= latest) continue;
          recent = entry;
@@ -264,7 +267,10 @@ export function summarize(
    const pinned = highlightsPreference.movieTier.find((id) => {
       const entry = library[id];
       return (
-         entry && entry.movie.media !== 'tv' && (entry.viewing || entry.pending || entry.favorite)
+         entry &&
+         entry.movie.media !== 'tv' &&
+         hasTitlePreview(entry.movie) &&
+         (entry.viewing || entry.pending || entry.favorite)
       );
    });
    return {
@@ -281,7 +287,9 @@ export function summarize(
             highlightsPreference.seriesTier.find((id) => {
                const entry = library[id];
                return (
-                  entry?.movie.media === 'tv' && (entry.progress || entry.pending || entry.favorite)
+                  entry?.movie.media === 'tv' &&
+                  hasTitlePreview(entry.movie) &&
+                  (entry.progress || entry.pending || entry.favorite)
                );
             })
          ),
