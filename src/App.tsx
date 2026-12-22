@@ -595,13 +595,16 @@ function Journal({
 }
 
 /**
- * Restores saved content before revealing the first screen. Takes no inputs.
+ * Starts a fresh journal for each successful restoration. Takes no inputs.
  * @returns The application root.
  */
 export default function App() {
    useFonts(previewFonts);
    const systemScheme = useColorScheme();
-   const [initial, setInitial] = useState<Awaited<ReturnType<typeof load>>>();
+   const [initial, setInitial] = useState<{
+      data: Awaited<ReturnType<typeof load>>;
+      revision: number;
+   }>();
    const [appearance, setAppearance] = useState<AppearancePreference>('Sistema');
    const pendingAppearanceWrite = useRef(Promise.resolve());
    const dark = appearance === 'Oscuro' || (appearance === 'Sistema' && systemScheme === 'dark');
@@ -613,13 +616,22 @@ export default function App() {
    const startupExitDeadline = useRef(0);
    const finishOpening = useCallback(() => setOpening(false), []);
    useEffect(() => {
+      let active = true;
       void load().then(
          (restored) => {
+            if (!active) return;
             setAppearance(restored.appearance);
-            setInitial(restored);
+            setInitial((previous) => ({ data: restored, revision: (previous?.revision ?? 0) + 1 }));
          },
-         () => setFailed(true)
+         () => {
+            if (!active) return;
+            setInitial(undefined);
+            setFailed(true);
+         }
       );
+      return () => {
+         active = false;
+      };
    }, [attempt]);
    const ready = !!initial || failed;
    useLayoutEffect(() => {
@@ -684,7 +696,8 @@ export default function App() {
                {!initial && <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />}
                {initial ? (
                   <Journal
-                     initial={initial}
+                     key={initial.revision}
+                     initial={initial.data}
                      opening={opening}
                      dark={dark}
                      appearance={appearance}

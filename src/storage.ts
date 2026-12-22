@@ -122,6 +122,21 @@ export function saveTier(key: keyof ProfileHighlights, ids: readonly string[]) {
 }
 
 /**
+ * Restores the optional cover rotation, restarting it when the preference is invalid.
+ * @param saved Serialized preferences from local storage.
+ * @returns The initial cover index.
+ */
+function restoreCover(saved: string | null) {
+   if (!saved) return 0;
+   try {
+      return preferencesSchema.safeParse(JSON.parse(saved)).data?.cover ?? 0;
+   } catch (error) {
+      if (error instanceof SyntaxError) return 0;
+      throw error;
+   }
+}
+
+/**
  * Opens the journal and rotates the cover. Takes no inputs.
  * @returns A promise for the journal, local preferences and account sync status.
  */
@@ -157,7 +172,7 @@ export async function load() {
       restoreCatalogPages(),
    ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
-   const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };
+   const cover = restoreCover(options);
    const [movieTier, rankedSeries] = await Promise.all([
       restoreTier(movieTierKey, tier, film),
       restoreTier(seriesTierKey, seriesTier, series),
