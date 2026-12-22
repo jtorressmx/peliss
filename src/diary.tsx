@@ -107,6 +107,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const recordedCount = 1 + rewatches.length;
    const invalidTotal =
       !/^\d+$/.test(totalViews.trim()) || !Number.isSafeInteger(total) || total < recordedCount;
+   const undatedRewatches = invalidTotal ? 0 : total - recordedCount;
    const saveLabel = previous ? 'Guardar cambios' : 'Guardar registro';
    const dirty = hasDraftChanges(draft, baseline);
    const firstRewatch = rewatches[0];
@@ -137,12 +138,22 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    }
 
    /**
-    * Removes a recorded repeat from both the dates and the total.
-    * @param index Repeat to remove from the saved sequence.
+    * Removes one viewing from the draft and keeps the earliest remaining date first.
+    * @param target First viewing, undated repeat, or index of a dated repeat.
     * @returns Nothing.
     */
-   function removeRewatch(index: number) {
-      setRewatches(rewatches.filter((_, position) => position !== index));
+   function removeView(target: 'first' | 'undated' | number) {
+      if (busy) return;
+      if (target === 'first') {
+         if (!firstRewatch && !undatedRewatches) return;
+         chooseDate(firstRewatch ?? null);
+         if (firstRewatch) setRewatches(rewatches.slice(1));
+      } else if (target === 'undated') {
+         if (!undatedRewatches) return;
+      } else {
+         if (!rewatches[target]) return;
+         setRewatches(rewatches.filter((_, index) => index !== target));
+      }
       if (!invalidTotal) setTotalViews(String(total - 1));
    }
 
@@ -306,7 +317,23 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                         : 'Ingresa al menos una vista, sin decimales.'}
                   </T>
                )}
-               {firstRewatch && <T kind="label">Primera vista</T>}
+               {previous && (
+                  <View style={l.between}>
+                     <T kind="label">
+                        {firstRewatch || undatedRewatches ? 'Primera vista' : 'Fecha de la vista'}
+                     </T>
+                     {(!!firstRewatch || undatedRewatches > 0) && (
+                        <Button
+                           compact
+                           variant="quiet"
+                           title="Quitar"
+                           label={`Quitar primera vista, ${date ? dateLabel(date) : 'sin fecha'}`}
+                           disabled={busy}
+                           onPress={() => removeView('first')}
+                        />
+                     )}
+                  </View>
+               )}
                <View style={l.wrap}>
                   {knownDates.map((value) => (
                      <Chip
@@ -326,14 +353,44 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                      compact
                   />
                </View>
-               {firstRewatch && (
+               {(!!firstRewatch || (previous && undatedRewatches > 0)) && (
                   <View style={l.feedback}>
                      <T kind="label">Repeticiones</T>
-                     <CategoryTags
-                        names={rewatches.map(dateLabel)}
-                        removeLabel="Quitar repetición,"
-                        onRemove={(_, index) => removeRewatch(index)}
-                     />
+                     {rewatches.map((day, index) => (
+                        <View
+                           key={`${day}-${index}`}
+                           style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}
+                        >
+                           <T kind="label" style={l.fill}>
+                              {dateLabel(day)}
+                           </T>
+                           <Button
+                              compact
+                              variant="quiet"
+                              title="Quitar"
+                              label={`Quitar repetición ${index + 1}, ${dateLabel(day)}`}
+                              disabled={busy}
+                              onPress={() => removeView(index)}
+                           />
+                        </View>
+                     ))}
+                     {undatedRewatches > 0 && (
+                        <View style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}>
+                           <T kind="label" style={l.fill}>
+                              {undatedRewatches === 1
+                                 ? '1 repetición sin fecha'
+                                 : `${undatedRewatches.toLocaleString('es-MX')} repeticiones sin fecha`}
+                           </T>
+                           <Button
+                              compact
+                              variant="quiet"
+                              title="Quitar una"
+                              label="Quitar una repetición sin fecha"
+                              disabled={busy}
+                              onPress={() => removeView('undated')}
+                           />
+                        </View>
+                     )}
                   </View>
                )}
             </View>
