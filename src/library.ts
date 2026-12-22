@@ -136,9 +136,8 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       const history = watched.sort(latestFirst).map(({ movie }) => movie);
       const finished = completed.sort(latestFirst).map(({ movie }) => movie);
       if (series && media !== 'Series') {
-         const movies = [...history, ...finished, ...pending, ...favorites];
+         const movies = [...history, ...finished, ...pending, ...favorites, ...liked];
          if (movies.length) shelves.push({ title: catalog, movies });
-         if (liked.length) shelves.push({ title: 'Series que te gustan', movies: liked });
          continue;
       }
       if (pending.length) {
@@ -146,7 +145,7 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       }
       if (history.length) {
          shelves.push({
-            title: series ? 'Series en curso' : 'Películas vistas',
+            title: series ? 'Series' : 'Películas vistas',
             movies: history,
             viewedFilms: !series,
          });

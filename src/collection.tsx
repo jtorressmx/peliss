@@ -246,7 +246,7 @@ export function CatalogControls({
  * @param props Grid options.
  * @param props.section Source of the titles.
  * @param props.movies Ordered results.
- * @param props.controls Filters and heading above the grid.
+ * @param props.controls Optional filters and heading above the grid.
  * @param props.empty Content to show when the result set is empty.
  * @param props.footer Optional controls after the last visible row.
  * @param props.resetKey Identifies a change of search or filters.
@@ -270,7 +270,7 @@ export function CollectionGrid({
 }: {
    section: CollectionSection;
    movies: Film[];
-   controls: ReactElement;
+   controls?: ReactElement;
    empty: ReactElement | null;
    footer?: ReactElement;
    resetKey: string;

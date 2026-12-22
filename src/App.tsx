@@ -31,7 +31,7 @@ import { Explore } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
 import { Detail } from '@/src/films';
-import { LibraryPage } from '@/src/library-page';
+import { LibraryPage, SeriesFavorites } from '@/src/library-page';
 import { Loading } from '@/src/loading';
 import { type Library, libraryKey } from '@/src/model';
 import { localTabs, Navigation, tabNames, useTabMotion } from '@/src/navigation';
@@ -83,6 +83,8 @@ function screen(route: Route) {
    switch (route.name) {
       case 'Favoritos':
          return <Favorites />;
+      case 'Series favoritas':
+         return <SeriesFavorites />;
       case 'Ruleta':
          return <Roulette catalog={route.catalog} movies={route.movies} />;
       case 'Ajustes':

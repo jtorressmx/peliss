@@ -71,20 +71,39 @@ function Watchlist({
 }
 
 /**
+ * Opens the series marked with a like. Takes no inputs.
+ * @returns A shortcut to the dedicated list.
+ */
+export function SeriesFavoritesButton() {
+   const { open } = useSession();
+   return (
+      <Button
+         compact
+         variant="quiet"
+         title="Series favoritas"
+         onPress={() => open({ name: 'Series favoritas' })}
+      />
+   );
+}
+
+/**
  * Displays the library grouped by media and viewing status.
  * @param props Library options.
  * @param props.entries Filtered records to display.
  * @param props.media Selected catalog filter.
+ * @param props.showSeriesFavorites Whether the series heading offers the favorites shortcut.
  * @param props.controls Filter controls above the first shelf.
  * @returns A virtualized library with independently expandable shelves.
  */
 export function LibraryShelves({
    entries,
    media,
+   showSeriesFavorites,
    controls,
 }: {
    entries: Entry[];
    media?: Catalog;
+   showSeriesFavorites: boolean;
    controls: ReactElement;
 }) {
    const [limits, setLimits] = useState(new Map<string, number>());
@@ -107,7 +126,16 @@ export function LibraryShelves({
                      <Watchlist title={item.title} catalog={item.catalog} movies={item.movies} />
                   );
                case 'heading':
-                  return <ShelfHeading title={item.title} />;
+                  return (
+                     <ShelfHeading
+                        title={item.title}
+                        action={
+                           showSeriesFavorites && item.title === 'Series' ? (
+                              <SeriesFavoritesButton />
+                           ) : undefined
+                        }
+                     />
+                  );
                case 'titles':
                   return (
                      <View style={[l.libraryRow, l.gridRow]}>

@@ -1157,7 +1157,7 @@ export function Detail({
                <View style={l.wrap}>
                   <Button
                      compact
-                     title="Me gusta"
+                     title={entry?.liked ? 'Te gusta' : 'Me gusta'}
                      label={entry?.liked ? 'Quitar Me gusta' : 'Guardar en Me gusta'}
                      variant={entry?.liked ? 'soft' : 'quiet'}
                      selected={!!entry?.liked}
