@@ -253,6 +253,15 @@ export function RatingSlider({
                      onPress={() => onChange(mark)}
                   >
                      <View style={l.circle}>
+                        {selected && (
+                           <View
+                              style={[
+                                 l.circle,
+                                 l.ratingSelection,
+                                 { backgroundColor: c.ratingBubble, borderColor: c.goldText },
+                              ]}
+                           />
+                        )}
                         <RatingFace frame={preset.frame} size={ratingFace.preset} />
                      </View>
                      <T kind="small" color={selected ? c.accent : c.muted}>

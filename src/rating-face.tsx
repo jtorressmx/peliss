@@ -49,19 +49,25 @@ export function ratingExpression(score: number | null) {
  * @param props Illustration options.
  * @param props.frame Zero-based index of the face in the sprite sheet.
  * @param props.size Width and height of one frame.
+ * @param props.onReady Notifies the export when the image is displayed or unavailable.
  * @returns The face, described by the surrounding control.
  */
 export const RatingFace = memo(function RatingFace({
    frame,
    size,
+   onReady,
 }: {
    frame: number;
    size: number;
+   onReady?: () => void;
 }) {
    return (
       <View style={[l.ratingFaceFrame, { width: size, height: size }]} aria-hidden>
          <Image
             source={atlas}
+            loading="eager"
+            onDisplay={onReady}
+            onError={onReady}
             allowDownscaling={false}
             contentFit="fill"
             style={[

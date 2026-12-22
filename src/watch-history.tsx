@@ -3,8 +3,9 @@ import { View } from 'react-native';
 
 import { useScaledWidth } from '@/src/android-preview';
 import { dateLabel, type Progress, seriesViewings, type Viewing, viewingCount } from '@/src/model';
+import { ratingExpression, RatingFace } from '@/src/rating-face';
 import { Sheet } from '@/src/sheets';
-import { layout as l, posterIconSize, statsBreakpoints, useColors } from '@/src/theme';
+import { layout as l, posterIconSize, ratingFace, statsBreakpoints, useColors } from '@/src/theme';
 import { Icon, RatingValue, T, Tap } from '@/src/ui';
 
 type RecordData = Viewing | Progress;
@@ -110,7 +111,10 @@ export function WatchHistory({ record }: { record: RecordData }) {
                         Mi calificación
                      </T>
                      <View style={[l.row, l.genreDetail]}>
-                        <Icon name="personal" size={posterIconSize} color={c.accent} />
+                        <RatingFace
+                           frame={ratingExpression(record.rating).frame}
+                           size={ratingFace.summary}
+                        />
                         <RatingValue score={record.rating} prominent />
                      </View>
                   </View>
