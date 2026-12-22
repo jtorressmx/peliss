@@ -428,7 +428,7 @@ export function Categories({
 
    return (
       <Sheet
-         title="Categorías"
+         title="Etiquetas"
          close={close}
          footer={<Button rounded title="Listo" onPress={() => apply(selectedNames)} />}
       >
@@ -436,8 +436,8 @@ export function Categories({
             <TextInput
                style={[l.field, { backgroundColor: c.bg, color: c.text }]}
                placeholderTextColor={c.muted}
-               placeholder="Buscar o crear una categoría"
-               accessibilityLabel="Buscar o crear una categoría"
+               placeholder="Buscar o crear una etiqueta"
+               accessibilityLabel="Buscar o crear una etiqueta"
                value={name}
                onChangeText={setName}
                onSubmitEditing={() => add(exact ?? name)}
@@ -447,6 +447,7 @@ export function Categories({
                   <T kind="label">Seleccionadas</T>
                   <CategoryTags
                      names={selectedNames}
+                     removeLabel="Quitar etiqueta"
                      onRemove={(item) =>
                         setSelected((items) => items.filter((key) => key !== normalize(item)))
                      }

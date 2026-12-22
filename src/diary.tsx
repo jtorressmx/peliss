@@ -9,6 +9,7 @@ import {
    recent,
    type Viewing,
    viewingCategories,
+   viewingCount,
 } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
@@ -17,7 +18,7 @@ import { layout as l, useColors } from '@/src/theme';
 import { tmdbScore } from '@/src/tmdb';
 import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
-import { Button, CategoryTags, Chip, Icon, Page, Round, T, Tap } from '@/src/ui';
+import { Button, CategoryTags, Chip, Page, T } from '@/src/ui';
 
 const presetCategories = [
    'Familiar',
@@ -29,7 +30,7 @@ const presetCategories = [
 
 type Draft = Omit<Viewing, 'saved' | 'undatedRewatches'> & {
    favorite: boolean;
-   undatedRewatches: string;
+   totalViews: string;
 };
 
 /**
@@ -43,7 +44,7 @@ function hasDraftChanges(draft: Draft, baseline: Draft) {
       draft.rating !== baseline.rating ||
       draft.date !== baseline.date ||
       draft.rewatches.length !== baseline.rewatches.length ||
-      draft.undatedRewatches !== baseline.undatedRewatches ||
+      draft.totalViews !== baseline.totalViews ||
       draft.favorite !== baseline.favorite ||
       draft.review.trim() !== baseline.review.trim() ||
       JSON.stringify([...draft.categories].sort()) !==
@@ -68,7 +69,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       rating: previous?.rating ?? null,
       date: previous ? previous.date : recent(0),
       rewatches: previous?.rewatches ?? [],
-      undatedRewatches: previous?.undatedRewatches ? String(previous.undatedRewatches) : '',
+      totalViews: String(previous ? viewingCount(previous) : 1),
       categories: previous?.categories ?? [],
       favorite: entry?.favorite ?? false,
       review: previous?.review ?? '',
@@ -90,7 +91,8 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const [reviewFocused, setReviewFocused] = useState(false);
    const [date, setDate] = useState(baseline.date);
    const [rewatches, setRewatches] = useState(baseline.rewatches);
-   const [undatedRewatches, setUndatedRewatches] = useState(baseline.undatedRewatches);
+   const [totalViews, setTotalViews] = useState(baseline.totalViews);
+   const dateChosen = useRef(false);
    const [categories, setCategories] = useState(baseline.categories);
    const { genres, personal } = viewingCategories(movie, categories);
    const [favorite, setFavorite] = useState(baseline.favorite);
@@ -100,10 +102,11 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const [removing, setRemoving] = useState(false);
    const writing = useRef(false);
    const busy = saving || removing || tmdb.busy;
-   const draft = { rating, date, rewatches, undatedRewatches, categories, favorite, review };
-   const estimate = Number(undatedRewatches.trim());
-   const invalidEstimate =
-      !/^\d*$/.test(undatedRewatches.trim()) || !Number.isSafeInteger(estimate);
+   const draft = { rating, date, rewatches, totalViews, categories, favorite, review };
+   const total = Number(totalViews.trim());
+   const recordedCount = 1 + rewatches.length;
+   const invalidTotal =
+      !/^\d+$/.test(totalViews.trim()) || !Number.isSafeInteger(total) || total < recordedCount;
    const saveLabel = previous ? 'Guardar cambios' : 'Guardar registro';
    const dirty = hasDraftChanges(draft, baseline);
    const firstRewatch = rewatches[0];
@@ -111,6 +114,37 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       (day) => !day || !firstRewatch || day <= firstRewatch
    );
    const exactDate = date && !knownDates.includes(date) ? dateLabel(date) : undefined;
+
+   /**
+    * Sets the date of the initial viewing, including an unknown date.
+    * @param value Selected date or null when the date is unknown.
+    * @returns Nothing.
+    */
+   function chooseDate(value: string | null) {
+      dateChosen.current = true;
+      setDate(value);
+   }
+
+   /**
+    * Edits the total, using an unknown date for a new count without an explicit date.
+    * @param value Entered lifetime viewing count.
+    * @returns Nothing.
+    */
+   function changeTotal(value: string) {
+      setTotalViews(value);
+      if (!previous && !dateChosen.current && /^\d+$/.test(value.trim()) && Number(value) > 1)
+         setDate(null);
+   }
+
+   /**
+    * Removes a recorded repeat from both the dates and the total.
+    * @param index Repeat to remove from the saved sequence.
+    * @returns Nothing.
+    */
+   function removeRewatch(index: number) {
+      setRewatches(rewatches.filter((_, position) => position !== index));
+      if (!invalidTotal) setTotalViews(String(total - 1));
+   }
 
    /**
     * Intercepts a back request while the form is dirty or busy. Takes no inputs.
@@ -146,7 +180,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
     * @returns A promise for the save operation.
     */
    async function save(publishScore?: number) {
-      if (writing.current || tmdb.busy || invalidEstimate) return;
+      if (writing.current || tmdb.busy || invalidTotal) return;
       writing.current = true;
       setSaving(true);
       try {
@@ -157,7 +191,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                rating,
                date,
                rewatches,
-               undatedRewatches: estimate || undefined,
+               undatedRewatches: total > recordedCount ? total - recordedCount : undefined,
                categories,
                review: review.trim(),
                saved: previous?.saved ?? Date.now(),
@@ -214,7 +248,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                <Button
                   rounded
                   title={tmdb.busy ? 'Enviando a TMDB…' : saving ? 'Guardando…' : saveLabel}
-                  disabled={busy || invalidEstimate}
+                  disabled={busy || invalidTotal}
                   onPress={() => save(sendOnSave ? score : undefined)}
                />
                {!previous && canSend && (
@@ -222,7 +256,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                      rounded
                      title="Guardar y enviar a TMDB"
                      variant="soft"
-                     disabled={busy || invalidEstimate}
+                     disabled={busy || invalidTotal}
                      onPress={() => save(score)}
                   />
                )}
@@ -230,14 +264,14 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          }
       >
          <View style={l.recordForm}>
-            <View style={[l.recordCard, { backgroundColor: c.surface }]}>
+            <View style={l.group}>
                <FilmSummary
                   movie={movie}
+                  showGenres
                   action={
                      <FavoriteButton favorite={favorite} onPress={() => setFavorite(!favorite)} />
                   }
                />
-               <View style={[l.recordRule, { backgroundColor: c.line }]} />
                <RatingSlider score={rating} onChange={setRating} />
                {score !== null && tmdb.problem && (
                   <TmdbFeedback
@@ -247,16 +281,39 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                )}
             </View>
             <View style={l.feedback}>
-               <T kind="item" accessibilityRole="header">
-                  {firstRewatch ? '¿Cuándo la viste por primera vez?' : '¿Cuándo la viste?'}
-               </T>
+               <View style={l.between}>
+                  <T kind="item" accessibilityRole="header">
+                     Total de vistas
+                  </T>
+                  <TextInput
+                     inputMode="numeric"
+                     selectTextOnFocus
+                     value={totalViews}
+                     onChangeText={changeTotal}
+                     accessibilityLabel="Total de vistas"
+                     style={[
+                        l.field,
+                        l.compactField,
+                        l.estimateInput,
+                        { backgroundColor: c.surface, color: c.text },
+                     ]}
+                  />
+               </View>
+               {invalidTotal && (
+                  <T kind="small" color={c.danger} accessibilityRole="alert">
+                     {recordedCount > 1
+                        ? `Ingresa al menos ${recordedCount} vistas, sin decimales.`
+                        : 'Ingresa al menos una vista, sin decimales.'}
+                  </T>
+               )}
+               {firstRewatch && <T kind="label">Primera vista</T>}
                <View style={l.wrap}>
                   {knownDates.map((value) => (
                      <Chip
                         key={value ?? 'past'}
                         title={dateLabel(value)}
                         active={value === date}
-                        onPress={() => setDate(value)}
+                        onPress={() => chooseDate(value)}
                         compact
                      />
                   ))}
@@ -275,36 +332,28 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                      <CategoryTags
                         names={rewatches.map(dateLabel)}
                         removeLabel="Quitar repetición,"
-                        onRemove={(_, index) =>
-                           setRewatches((days) => days.filter((_, i) => i !== index))
-                        }
+                        onRemove={(_, index) => removeRewatch(index)}
                      />
                   </View>
                )}
-               <RewatchEstimate
-                  value={undatedRewatches}
-                  invalid={invalidEstimate}
-                  change={setUndatedRewatches}
-               />
             </View>
             <View style={l.feedback}>
                <View style={l.between}>
                   <T kind="item" accessibilityRole="header">
-                     Categorías
+                     Etiquetas
                   </T>
                   <Button
                      compact
-                     variant="soft"
-                     title="Añadir"
-                     label="Añadir categorías"
+                     variant="quiet"
+                     title="Añadir etiqueta"
                      icon="plus"
                      onPress={() => setSheet('categories')}
                   />
                </View>
                <CategoryTags
                   names={personal}
-                  neutral={genres}
                   compact
+                  removeLabel="Quitar etiqueta"
                   onRemove={(name) =>
                      setCategories((items) =>
                         items.filter((item) => normalize(item) !== normalize(name))
@@ -313,7 +362,9 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                />
             </View>
             <View style={l.feedback}>
-               <T kind="item">Reseña personal</T>
+               <T kind="item" accessibilityRole="header">
+                  Reseña personal
+               </T>
                <TextInput
                   multiline
                   textAlignVertical="top"
@@ -339,11 +390,11 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          </View>
          {sheet === 'exit' && (
             <Sheet
-               title={invalidEstimate ? '¿Salir sin guardar?' : '¿Guardar los cambios?'}
+               title={invalidTotal ? '¿Salir sin guardar?' : '¿Guardar los cambios?'}
                close={closeConfirmation}
             >
                <ExitActions
-                  save={invalidEstimate ? undefined : () => save(sendOnSave ? score : undefined)}
+                  save={invalidTotal ? undefined : () => save(sendOnSave ? score : undefined)}
                   busy={busy}
                   resume={closeConfirmation}
                   discard={s.back}
@@ -354,7 +405,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
             <Sheet title="¿Eliminar el registro?" close={closeConfirmation}>
                <View style={l.group}>
                   <T color={c.muted}>
-                     Se borrarán las visualizaciones, la calificación, la reseña y las categorías de
+                     Se borrarán las visualizaciones, la calificación, la reseña y las etiquetas de
                      esta película.
                   </T>
                   <View style={l.row}>
@@ -380,7 +431,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                maxDate={firstRewatch}
                close={() => setSheet(null)}
                apply={(value) => {
-                  setDate(value);
+                  chooseDate(value);
                   setSheet(null);
                }}
             />
@@ -405,75 +456,5 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          )}
          <TmdbApproval rating={tmdb} />
       </Page>
-   );
-}
-
-/**
- * Edits the estimated number of earlier viewings without a known date.
- * @param props Estimate options.
- * @param props.value Current number as entered.
- * @param props.invalid Whether the estimate needs correction.
- * @param props.change Receives the entered estimate or an empty string when removed.
- * @returns An add action or the editable viewing count.
- */
-function RewatchEstimate({
-   value,
-   invalid,
-   change,
-}: {
-   value: string;
-   invalid: boolean;
-   change: (text: string) => void;
-}) {
-   const c = useColors();
-   const [visible, setVisible] = useState(!!value);
-   if (!visible) {
-      return (
-         <Tap style={[l.row, l.recordLink]} onPress={() => setVisible(true)}>
-            <Icon name="plus" color={c.accent} />
-            <T kind="label" color={c.accent}>
-               Añadir vistas sin fecha
-            </T>
-         </Tap>
-      );
-   }
-   return (
-      <View style={[l.estimateCard, { backgroundColor: c.surface }]}>
-         <View style={l.row}>
-            <View style={[l.fill, l.filmStatus]}>
-               <T kind="label">Vistas sin fecha</T>
-               <T kind="small" color={c.muted}>
-                  Veces anteriores, aprox.
-               </T>
-            </View>
-            <TextInput
-               inputMode="numeric"
-               value={value}
-               onChangeText={change}
-               placeholder="0"
-               accessibilityLabel="Vistas sin fecha"
-               placeholderTextColor={c.muted}
-               style={[
-                  l.field,
-                  l.compactField,
-                  l.estimateInput,
-                  { backgroundColor: c.bg, color: c.text },
-               ]}
-            />
-            <Round
-               name="close"
-               label="Quitar vistas sin fecha"
-               onPress={() => {
-                  change('');
-                  setVisible(false);
-               }}
-            />
-         </View>
-         {invalid && (
-            <T kind="small" color={c.danger} accessibilityRole="alert">
-               Ingresa una cantidad válida, sin decimales.
-            </T>
-         )}
-      </View>
    );
 }
