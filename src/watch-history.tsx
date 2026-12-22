@@ -142,15 +142,7 @@ export function WatchHistory({ record }: { record: RecordData }) {
    const showMetrics = showCount || record.rating !== null;
    const divider = !compact && <View style={[l.historyDivider, { backgroundColor: c.line }]} />;
    return (
-      <View style={[l.historyPanel, { backgroundColor: c.surface }]}>
-         {!movie && (
-            <View style={[l.row, l.seriesStatus, { backgroundColor: c.successSurface }]}>
-               <Icon name="check" color={c.success} />
-               <T kind="item" color={c.success} style={l.fill}>
-                  Serie completada
-               </T>
-            </View>
-         )}
+      <View>
          {showMetrics && (
             <View style={compact ? l.historyStack : l.historyMetrics}>
                {showCount && (
