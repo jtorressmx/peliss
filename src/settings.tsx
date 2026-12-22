@@ -1,3 +1,4 @@
+import { refresh } from '@react-native-community/netinfo';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Children, type ReactNode, useMemo, useState } from 'react';
@@ -38,132 +39,35 @@ import { Button, FilmEdge, Icon, Page, Round, Segments, StatusIcon, T, Tap } fro
 
 const apiKeyLength = 32;
 const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
-const cinemaStyles = StyleSheet.create({
-   artwork: { marginHorizontal: -l.pad.paddingHorizontal, overflow: 'hidden' },
-   upper: { height: 172 },
-   lower: { height: 74 },
-   tile: {
-      ...l.center,
-      position: 'absolute',
-      borderWidth: 1,
-      boxShadow: `0 4px 12px ${ink.navy}18`,
+const welcome = StyleSheet.create({
+   body: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      gap: l.pad.paddingHorizontal,
+      paddingVertical: l.pad.paddingHorizontal,
    },
-   rings: {
-      position: 'absolute',
-      width: 242,
-      height: 242,
+   artwork: {
+      marginHorizontal: -l.pad.paddingHorizontal,
+      aspectRatio: 2.2,
+      justifyContent: 'center',
    },
-   upperRings: { top: -75, right: -99 },
-   lowerRings: { top: 9, left: -108 },
-   ring: { position: 'absolute', borderWidth: 1 },
-   filmstrip: {
-      position: 'absolute',
-      left: -20,
-      right: -20,
-      top: 86,
-      height: 48,
+   strip: {
+      marginHorizontal: -l.group.gap,
+      height: '68%',
+      paddingVertical: l.feedback.gap,
       justifyContent: 'space-between',
-      padding: 5,
-      borderWidth: StyleSheet.hairlineWidth,
-      transform: [{ rotate: '-15deg' }],
+      transform: [{ rotate: '-5deg' }],
+      backgroundColor: ink.cobalt,
    },
-   symbol: { opacity: 0.7 },
+   brand: { paddingLeft: '11%', width: '56%' },
+   mascot: {
+      position: 'absolute',
+      width: '43%',
+      aspectRatio: 1,
+      right: '5%',
+      transform: [{ rotate: '9deg' }],
+   },
 });
-const cinemaTiles = {
-   upper: [
-      { name: 'genre', left: '18%', top: 89, size: 49, tilt: '-15deg' },
-      { name: 'film', left: '41%', top: 43, size: 74, tilt: '-9deg' },
-      { name: 'series', left: '67%', top: 47, size: 58, tilt: '11deg' },
-      { name: 'score', left: '23%', top: 23, size: 34, tilt: '12deg' },
-      { name: 'timer', left: '7%', top: 43, size: 31, tilt: '-9deg' },
-      { name: 'calendar', left: '88%', top: 20, size: 32, tilt: '14deg' },
-      { name: 'heart', left: '86%', top: 105, size: 39, tilt: '12deg' },
-   ],
-   lower: [
-      { name: 'shuffle', left: '12%', top: 20, size: 34, tilt: '-13deg' },
-      { name: 'score', left: '25%', top: 35, size: 25, tilt: '11deg' },
-      { name: 'bookmark', left: '88%', top: 10, size: 43, tilt: '16deg' },
-   ],
-} as const;
-
-/**
- * Displays a decorative group of cinema symbols.
- * @param props Decoration options.
- * @param props.placement The edge of the welcome content to decorate.
- * @returns Frosted glass tiles and film motifs.
- */
-function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
-   const c = useColors();
-   const upper = placement === 'upper';
-   return (
-      <View
-         pointerEvents="none"
-         aria-hidden
-         importantForAccessibility="no-hide-descendants"
-         style={[cinemaStyles.artwork, cinemaStyles[placement]]}
-      >
-         <View
-            style={[
-               l.center,
-               cinemaStyles.rings,
-               upper ? cinemaStyles.upperRings : cinemaStyles.lowerRings,
-            ]}
-         >
-            {[116, 166, 218].map((diameter) => (
-               <View
-                  key={diameter}
-                  style={[
-                     cinemaStyles.ring,
-                     {
-                        width: diameter,
-                        height: diameter,
-                        borderRadius: diameter / 2,
-                        borderColor: `${c.accent}21`,
-                     },
-                  ]}
-               />
-            ))}
-         </View>
-         {upper && (
-            <View
-               style={[
-                  cinemaStyles.filmstrip,
-                  { backgroundColor: `${c.accent}07`, borderColor: `${c.accent}12` },
-               ]}
-            >
-               {(['top', 'bottom'] as const).map((edge) => (
-                  <FilmEdge key={edge} color={`${c.accent}2b`} />
-               ))}
-            </View>
-         )}
-         {cinemaTiles[placement].map(({ name, left, top, size, tilt }) => (
-            <LinearGradient
-               key={name}
-               colors={[`${c.surface}e6`, `${c.soft}aa`]}
-               start={{ x: 0, y: 0 }}
-               end={{ x: 1, y: 1 }}
-               style={[
-                  cinemaStyles.tile,
-                  {
-                     left,
-                     top,
-                     marginLeft: -size / 2,
-                     width: size,
-                     height: size,
-                     borderColor: c.surface,
-                     borderRadius: size / 3,
-                     transform: [{ rotate: tilt }],
-                  },
-               ]}
-            >
-               <View style={cinemaStyles.symbol}>
-                  <Icon name={name} color={c.accent} size={Math.round(size * 0.48)} />
-               </View>
-            </LinearGradient>
-         ))}
-      </View>
-   );
-}
 
 /**
  * Shows a setting or an account feature.
@@ -508,24 +412,44 @@ function TmdbSetupPage({
    const c = useColors();
    const safe = useSafeAreaInsets();
    return (
-      <Page contentStyle={{ flexGrow: 1, paddingBottom: safe.bottom + l.group.gap }}>
-         <View
-            style={{
-               flexGrow: 1,
-               justifyContent: 'center',
-               gap: l.pad.paddingHorizontal,
-               paddingVertical: l.pad.paddingHorizontal,
-            }}
-         >
-            <CinemaIcons placement="upper" />
+      <Page
+         contentStyle={{
+            flexGrow: 1,
+            backgroundColor: c.openingBackground,
+            paddingBottom: safe.bottom + l.group.gap,
+         }}
+      >
+         <View style={welcome.body}>
+            <View style={welcome.artwork}>
+               <View style={welcome.strip}>
+                  <FilmEdge color={c.openingBackground} />
+                  <T
+                     kind="huge"
+                     color={ink.white}
+                     style={welcome.brand}
+                     numberOfLines={1}
+                     adjustsFontSizeToFit
+                     allowFontScaling={false}
+                  >
+                     Peliss
+                  </T>
+                  <FilmEdge color={c.openingBackground} />
+               </View>
+               <Image
+                  source={require('@/assets/mark.png')}
+                  style={welcome.mascot}
+                  contentFit="contain"
+               />
+            </View>
             <View style={l.feedback}>
-               <T kind="display" accessibilityRole="header">
+               <T kind="page" color={c.openingText} accessibilityRole="header">
                   {title}
                </T>
-               <T color={c.muted}>{description}</T>
+               <T color={c.muted} accessibilityLiveRegion="polite">
+                  {description}
+               </T>
             </View>
             <View style={l.feedback}>{children}</View>
-            <CinemaIcons placement="lower" />
          </View>
          <View
             style={{
@@ -717,17 +641,49 @@ export function Connection({ setup }: { setup?: { problem?: TmdbProblem; retry: 
       </View>
    );
 
-   if (setup)
+   if (setup) {
+      const offline = !connected;
+      const retry = !!credential && !!setup.problem && setup.problem !== 'key';
+      const [title, description] = offline
+         ? ['Sin conexión', 'Conéctate a internet para abrir el catálogo de Peliss.']
+         : setup.problem
+           ? tmdbMessages[setup.problem]
+           : [
+                'Conecta TMDB',
+                'Usa tu clave o token de TMDB para explorar películas y series en Peliss.',
+             ];
+
+      /**
+       * Checks connectivity again while the device is offline. Takes no inputs.
+       * @returns A promise that settles after refreshing the connection status.
+       */
+      async function reconnect() {
+         if (busy) return;
+         setBusy(true);
+         try {
+            const state = await refresh();
+            if (state.isConnected === false || state.isInternetReachable === false) {
+               notify('Sigues sin conexión', 'Revisa tu wifi o tus datos móviles.');
+            }
+         } catch {
+            notify('No se pudo comprobar la conexión', 'Vuelve a intentarlo.');
+         } finally {
+            setBusy(false);
+         }
+      }
+
       return (
-         <TmdbSetupPage title="Conecta TMDB" description={catalogRequirement}>
-            {setup.problem && (
-               <T color={c.muted} accessibilityLiveRegion="polite">
-                  {tmdbMessages[setup.problem].join('. ')}
-               </T>
-            )}
-            {connected && (
+         <TmdbSetupPage title={title} description={description}>
+            {offline ? (
+               <Button
+                  rounded
+                  title={busy ? 'Comprobando…' : 'Reintentar conexión'}
+                  onPress={reconnect}
+                  disabled={busy}
+               />
+            ) : (
                <>
-                  {!!credential && setup.problem !== 'key' && (
+                  {retry && (
                      <Button
                         title="Reintentar conexión"
                         variant="soft"
@@ -737,6 +693,7 @@ export function Connection({ setup }: { setup?: { problem?: TmdbProblem; retry: 
                   )}
                   {keyForm}
                   <Button
+                     rounded
                      title={busy ? 'Comprobando…' : 'Conectar TMDB'}
                      disabled={!canSave}
                      onPress={save}
@@ -755,6 +712,7 @@ export function Connection({ setup }: { setup?: { problem?: TmdbProblem; retry: 
             )}
          </TmdbSetupPage>
       );
+   }
 
    return (
       <Page title="TMDB" back={s.back}>
