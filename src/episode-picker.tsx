@@ -87,7 +87,7 @@ export function ChoiceRow({
                </T>
             )}
          </View>
-         <Icon name="next" color={c.muted} />
+         <Icon name={selected ? 'check' : 'next'} color={selected ? c.accent : c.muted} />
       </Tap>
    );
 }
@@ -98,6 +98,7 @@ export function ChoiceRow({
  * @param props.season Selected season and available episode count.
  * @param props.current Currently selected episode, if any.
  * @param props.names Optional titles keyed by episode number.
+ * @param props.changeSeason Opens the season list, when more than one is available.
  * @param props.choose Receives the selected episode number.
  * @returns A numbered episode list with direct selection and season completion.
  */
@@ -105,11 +106,13 @@ export function EpisodePicker({
    season,
    current,
    names,
+   changeSeason,
    choose,
 }: {
    season: Season;
    current?: number;
    names?: Map<number, string>;
+   changeSeason?: () => void;
    choose: (episode: number) => void;
 }) {
    const c = useColors();
@@ -133,6 +136,13 @@ export function EpisodePicker({
 
    return (
       <View style={l.feedback}>
+         {changeSeason && (
+            <ChoiceRow
+               title="Cambiar temporada"
+               note={episodeLabel(count)}
+               onPress={changeSeason}
+            />
+         )}
          {count > pageSize && (
             <View style={l.feedback}>
                <T kind="label">Número de capítulo</T>

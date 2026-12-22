@@ -8,12 +8,12 @@ import {
    type Season,
    useEpisodeNames,
 } from '@/src/episode-picker';
+import { Loading } from '@/src/loading';
 import type { Film, Progress } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
 import { ExitActions, Sheet } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
-import { Loading } from '@/src/loading';
 import { Button, Segments, T } from '@/src/ui';
 
 type Step = 'form' | 'seasons' | 'remove' | 'exit' | { number: number; from: 'seasons' | 'form' };
@@ -204,6 +204,7 @@ export function ProgressEditor({
                season={picking}
                names={names}
                current={picking.number === season && validPosition ? episode : undefined}
+               changeSeason={seasons.length > 1 ? () => setStep('seasons') : undefined}
                choose={(chapter) => choose(picking.number, chapter)}
             />
          ) : removing ? (
@@ -227,7 +228,7 @@ export function ProgressEditor({
                <View style={[l.recordRule, { backgroundColor: c.line }]} />
                <View style={l.feedback}>
                   <T kind="item" accessibilityRole="header">
-                     Estado
+                     ¿Terminaste la serie?
                   </T>
                   <Segments
                      options={viewingStatuses}
@@ -238,7 +239,7 @@ export function ProgressEditor({
                {!completed && (
                   <View style={l.feedback}>
                      <T kind="item" accessibilityRole="header">
-                        Último capítulo visto
+                        Avance
                      </T>
                      {loading ? (
                         <Loading label="Cargando temporadas" preview="controls" rows={2} />
@@ -285,10 +286,10 @@ export function ProgressEditor({
                <View style={l.feedback}>
                   <View style={[l.row, l.choiceRow, { backgroundColor: c.bg }]}>
                      <T kind="label" style={l.fill}>
-                        Veces que la terminaste
+                        Veces completada
                      </T>
                      <TextInput
-                        accessibilityLabel="Veces que la terminaste"
+                        accessibilityLabel="Veces completada"
                         inputMode="numeric"
                         selectTextOnFocus
                         value={watchesText}
@@ -367,56 +368,47 @@ function ProgressChoices({
    if (!last) return null;
    const season = selected?.number;
    const caughtUp = season === last.number && episode === last.episodes;
-   const nextSeason = seasons.find((item) => season !== undefined && item.number > season);
-   const next =
-      episode && selected && episode < selected.episodes
-         ? { season: selected.number, episode: episode + 1 }
-         : episode && nextSeason
-           ? { season: nextSeason.number, episode: 1 }
-           : undefined;
+   const nextSeason = selected && seasons.find((item) => item.number > selected.number);
+   const next = selected
+      ? !episode || episode < selected.episodes
+         ? { season: selected.number, episode: (episode ?? 0) + 1 }
+         : nextSeason && { season: nextSeason.number, episode: 1 }
+      : undefined;
+   const nextLabel = next ? `T${next.season} · C${next.episode}` : undefined;
    return (
       <View style={l.feedback}>
-         {(seasons.length > 1 || !selected) && (
-            <ChoiceRow
-               title={selected ? `Temporada ${season}` : 'Elegir temporada'}
-               note={selected && episodeLabel(selected.episodes)}
-               onPress={() => open('seasons')}
-            />
-         )}
-         {selected && (
-            <ChoiceRow
-               title={episode ? `Capítulo ${episode} de ${selected.episodes}` : 'Elegir capítulo'}
-               note={
-                  episode
-                     ? name
-                     : seasons.length === 1
-                       ? episodeLabel(selected.episodes)
-                       : undefined
-               }
-               onPress={() => open({ number: selected.number, from: 'form' })}
-            />
-         )}
+         <ChoiceRow
+            title={
+               selected && episode ? `Temporada ${season} · Capítulo ${episode}` : 'Elegir capítulo'
+            }
+            note={episode ? (name ?? 'Último capítulo visto') : undefined}
+            onPress={() => open(selected ? { number: selected.number, from: 'form' } : 'seasons')}
+         />
          {caughtUp ? (
             <T kind="label" color={c.accent} accessibilityLiveRegion="polite">
                Estás al día
             </T>
          ) : (
             <View style={l.wrap}>
-               {next && (next.season !== last.number || next.episode !== last.episodes) && (
+               {next && (
                   <Button
-                     title="Siguiente capítulo"
+                     title={`Vi ${nextLabel}`}
+                     label={`Marcar como visto: temporada ${next.season}, capítulo ${next.episode}`}
+                     icon="check"
                      compact
                      variant="soft"
                      onPress={() => choose(next.season, next.episode)}
                   />
                )}
-               <Button
-                  title={`Estoy al día · T${last.number} C${last.episodes}`}
-                  label={`Estoy al día, temporada ${last.number}, capítulo ${last.episodes}`}
-                  compact
-                  variant="soft"
-                  onPress={() => choose(last.number, last.episodes)}
-               />
+               {(!next || next.season !== last.number || next.episode !== last.episodes) && (
+                  <Button
+                     title="Marcar al día"
+                     label={`Marcar al día: temporada ${last.number}, capítulo ${last.episodes}`}
+                     compact
+                     variant="quiet"
+                     onPress={() => choose(last.number, last.episodes)}
+                  />
+               )}
             </View>
          )}
       </View>
