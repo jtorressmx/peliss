@@ -1,17 +1,10 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { androidPreviewEnabled } from '@/src/android-preview';
 import type { Tab } from '@/src/session';
-import {
-   layout as l,
-   previewWidth,
-   selectionDuration,
-   tabBar,
-   tabMotion,
-   useColors,
-} from '@/src/theme';
+import { layout as l, previewWidth, selectionDuration, tabBar, useColors } from '@/src/theme';
 import { Icon, type IconName, T, Tap } from '@/src/ui';
 
 const icons: Record<Tab, IconName> = {
@@ -29,44 +22,6 @@ export const tabNames: Tab[] = ['Explorar', ...localTabs];
 export function useTabContentStyle() {
    const safe = useSafeAreaInsets();
    return { paddingBottom: safe.bottom + tabBar.height + tabBar.gap * 2 };
-}
-
-/**
- * Animates the incoming tab from its side of the previous selection.
- * @param tab Visible section, or undefined while a nested screen is open.
- * @param enabled Whether motion is allowed.
- * @returns The opacity and horizontal offset of the tab content.
- */
-export function useTabMotion(tab: Tab | undefined, enabled: boolean) {
-   const previous = useRef(tab);
-   const [offset] = useState(() => new Animated.Value(0));
-   useLayoutEffect(() => {
-      const from = previous.current;
-      previous.current = tab;
-      if (!enabled || !tab || from === tab) {
-         offset.setValue(0);
-         return;
-      }
-      offset.setValue(from && tabNames.indexOf(tab) > tabNames.indexOf(from) ? 1 : -1);
-      const animation = Animated.timing(offset, {
-         toValue: 0,
-         duration: tabMotion.duration,
-         easing: Easing.out(Easing.cubic),
-         useNativeDriver: Platform.OS !== 'web',
-      });
-      animation.start();
-      return () => animation.stop();
-   }, [tab, enabled, offset]);
-   return useMemo(
-      () => ({
-         opacity: offset.interpolate({
-            inputRange: [-1, 0, 1],
-            outputRange: [tabMotion.opacity, 1, tabMotion.opacity],
-         }),
-         transform: [{ translateX: Animated.multiply(offset, tabMotion.distance) }],
-      }),
-      [offset]
-   );
 }
 
 /**

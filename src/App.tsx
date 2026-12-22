@@ -6,12 +6,13 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { isRunningInExpoGo } from 'expo';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
    AccessibilityInfo,
    Animated,
    BackHandler,
    Easing,
+   Keyboard,
    Platform,
    StatusBar,
    useColorScheme,
@@ -35,7 +36,7 @@ import { Detail } from '@/src/films';
 import { LibraryPage, SeriesFavorites } from '@/src/library-page';
 import { Loading } from '@/src/loading';
 import { libraryKey } from '@/src/model';
-import { localTabs, Navigation, tabNames, useTabMotion } from '@/src/navigation';
+import { localTabs, Navigation, tabNames } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
@@ -61,6 +62,8 @@ import { useRatingSync } from '@/src/tmdb-rating';
 import { Button, Icon, preloadIcons, T } from '@/src/ui';
 
 const previewTabKey = 'peliss.preview.tab';
+const LibraryTab = memo(LibraryPage);
+const ProfileTab = memo(Profile);
 const previewFonts =
    Platform.OS === 'web' || isRunningInExpoGo()
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
@@ -132,11 +135,11 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
     * Rebuilds the displayed snapshot from the saved data and pending previews.
     * @returns Nothing.
     */
-   function publish() {
+   const publish = useCallback(() => {
       let visible = saved.current;
       for (const preview of previews.current.values()) visible = preview(visible);
       setSnapshot(visible);
-   }
+   }, []);
 
    /**
     * Saves an update in order and removes its preview after success or failure.
@@ -144,31 +147,34 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
     * @param optimistic Whether to show this update before storage completes.
     * @returns A promise that rejects if persistence fails.
     */
-   function commit(update: (current: T) => T, optimistic = false) {
-      const token = Symbol();
-      if (optimistic) {
-         previews.current.set(token, update);
-         publish();
-      }
-      const write = queue.current.then(async () => {
-         try {
-            const next = update(saved.current);
-            if (next !== saved.current) {
-               await save(next);
-               saved.current = next;
-               setCommitted(next);
-            }
-         } finally {
-            previews.current.delete(token);
+   const commit = useCallback(
+      (update: (current: T) => T, optimistic = false) => {
+         const token = Symbol();
+         if (optimistic) {
+            previews.current.set(token, update);
             publish();
          }
-      });
-      queue.current = write.then(
-         () => undefined,
-         () => undefined
-      );
-      return write;
-   }
+         const write = queue.current.then(async () => {
+            try {
+               const next = update(saved.current);
+               if (next !== saved.current) {
+                  await save(next);
+                  saved.current = next;
+                  setCommitted(next);
+               }
+            } finally {
+               previews.current.delete(token);
+               publish();
+            }
+         });
+         queue.current = write.then(
+            () => undefined,
+            () => undefined
+         );
+         return write;
+      },
+      [publish, save]
+   );
 
    return { snapshot, committed, commit };
 }
@@ -216,7 +222,24 @@ function Journal({
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
    const [list, selectList] = useState<List>('Todo');
-   const [tab, setTab] = useState(initialTab);
+   const [{ tab, visited }, setTabs] = useState(() => {
+      const tab = initialTab();
+      return { tab, visited: new Set([tab]) };
+   });
+   /**
+    * Selects a tab and keeps its scene mounted for the session.
+    * @param next Section to display.
+    * @returns Nothing.
+    */
+   const setTab = useCallback((next: Tab) => {
+      setTabs((current) => {
+         if (current.tab === next) return current;
+         const visited = current.visited.has(next)
+            ? current.visited
+            : new Set([...current.visited, next]);
+         return { tab: next, visited };
+      });
+   }, []);
    const [stack, setStack] = useState<Route[]>([]);
    const route = stack.at(-1);
    const safe = useSafeAreaInsets();
@@ -253,7 +276,6 @@ function Journal({
          sub.remove();
       };
    }, []);
-   const tabMotion = useTabMotion(route ? undefined : tab, motionEnabled);
    useLayoutEffect(() => {
       if (!motionEnabled || !route) {
          progress.setValue(1);
@@ -294,7 +316,7 @@ function Journal({
          return false;
       });
       return () => listener.remove();
-   }, [stack.length, tab, rootTab]);
+   }, [stack.length, tab, rootTab, setTab]);
    /**
     * Attaches an exit guard for the active screen.
     * @param guard Returns true when the screen handled the back request.
@@ -311,7 +333,7 @@ function Journal({
     * @param update Computes the next history from the last saved terms.
     * @returns Nothing.
     */
-   function updateRecentSearches(update: (current: readonly string[]) => string[]) {
+   const updateRecentSearches = useCallback((update: (current: readonly string[]) => string[]) => {
       pendingSearchWrite.current = pendingSearchWrite.current.then(async () => {
          try {
             const updated = update(latestSearches.current);
@@ -322,87 +344,111 @@ function Journal({
             notify('No se pudieron actualizar las búsquedas recientes', 'Vuelve a intentarlo.');
          }
       });
-   }
+   }, []);
    /**
     * Opens a top-level tab and remembers it for browser preview reloads.
     * @param next Requested tab.
     * @returns Nothing.
     */
-   const selectTab = useCallback((next: Tab) => {
-      setTab(next);
-      setStack((items) => (items.length ? [] : items));
-      if (androidPreviewEnabled && typeof window !== 'undefined') {
-         try {
-            window.sessionStorage.setItem(previewTabKey, next);
-         } catch {
-            return;
-         }
-      }
-   }, []);
-   const session: Session = {
-      appearance,
-      setAppearance,
-      library,
-      savedCollections,
-      setCollectionLiked: async (collection, liked) => {
-         try {
-            await commitCollections((current) => {
-               const others = current.filter(({ id }) => id !== collection.id);
-               if (liked === (others.length !== current.length)) return current;
-               return liked ? [collection, ...others] : others;
-            }, true);
-         } catch {
-            notify('No se pudo guardar la colección', 'Vuelve a intentarlo.');
+   const selectTab = useCallback(
+      (next: Tab) => {
+         Keyboard.dismiss();
+         setTab(next);
+         setStack((items) => (items.length ? [] : items));
+         if (androidPreviewEnabled && typeof window !== 'undefined') {
+            try {
+               window.sessionStorage.setItem(previewTabKey, next);
+            } catch {
+               return;
+            }
          }
       },
-      profileHighlights,
-      setProfileHighlights,
-      cover: initial.cover,
-      credential,
-      list,
-      selectList,
-      commit,
-      setCredential: (key) => {
-         setCredential(key);
-         setTmdbSync('unlinked');
-         setAutoRatings(false);
-      },
-      tmdbSync,
-      autoRatings,
-      setAutoRatings,
-      setTmdbSync,
-      connected,
-      motionEnabled,
-      selectTab,
-      open: (next) => setStack((items) => [...items, next]),
-      back: () => setStack((items) => items.slice(0, -1)),
-      registerBackGuard,
-      update: async (movie, change) => {
-         const key = libraryKey(movie);
-         const optimistic = Object.keys(change).every(
-            (field) => field === 'favorite' || field === 'liked' || field === 'watching'
-         );
-         const updated = Date.now();
-         try {
-            await commit(
-               (current) => ({
-                  ...current,
-                  [key]: {
-                     ...(current[key] ?? { favorite: false, pending: false }),
-                     ...change,
-                     movie: optimistic ? (current[key]?.movie ?? movie) : movie,
-                     updated,
-                  },
-               }),
-               optimistic
+      [setTab]
+   );
+   const session = useMemo<Session>(
+      () => ({
+         appearance,
+         setAppearance,
+         library,
+         savedCollections,
+         setCollectionLiked: async (collection, liked) => {
+            try {
+               await commitCollections((current) => {
+                  const others = current.filter(({ id }) => id !== collection.id);
+                  if (liked === (others.length !== current.length)) return current;
+                  return liked ? [collection, ...others] : others;
+               }, true);
+            } catch {
+               notify('No se pudo guardar la colección', 'Vuelve a intentarlo.');
+            }
+         },
+         profileHighlights,
+         setProfileHighlights,
+         cover: initial.cover,
+         credential,
+         list,
+         selectList,
+         commit,
+         setCredential: (key) => {
+            setCredential(key);
+            setTmdbSync('unlinked');
+            setAutoRatings(false);
+         },
+         tmdbSync,
+         autoRatings,
+         setAutoRatings,
+         setTmdbSync,
+         connected,
+         motionEnabled,
+         selectTab,
+         open: (next) => setStack((items) => [...items, next]),
+         back: () => setStack((items) => items.slice(0, -1)),
+         registerBackGuard,
+         update: async (movie, change) => {
+            const key = libraryKey(movie);
+            const optimistic = Object.keys(change).every(
+               (field) => field === 'favorite' || field === 'liked' || field === 'watching'
             );
-            return true;
-         } catch {
-            notify('No se pudieron guardar los cambios', 'Vuelve a intentarlo.');
-            return false;
-         }
-      },
-   };
+            const updated = Date.now();
+            try {
+               await commit(
+                  (current) => ({
+                     ...current,
+                     [key]: {
+                        ...(current[key] ?? { favorite: false, pending: false }),
+                        ...change,
+                        movie: optimistic ? (current[key]?.movie ?? movie) : movie,
+                        updated,
+                     },
+                  }),
+                  optimistic
+               );
+               return true;
+            } catch {
+               notify('No se pudieron guardar los cambios', 'Vuelve a intentarlo.');
+               return false;
+            }
+         },
+      }),
+      [
+         appearance,
+         autoRatings,
+         commit,
+         commitCollections,
+         connected,
+         credential,
+         initial.cover,
+         library,
+         list,
+         motionEnabled,
+         profileHighlights,
+         registerBackGuard,
+         savedCollections,
+         selectTab,
+         setAppearance,
+         tmdbSync,
+      ]
+   );
    return (
       <Context.Provider value={session}>
          <StatusBar
@@ -430,22 +476,36 @@ function Journal({
                   !route && <Connection />
                ) : (
                   <View style={[l.fill, route && { display: 'none' }]}>
-                     <Animated.View style={[l.fill, tabMotion]}>
-                        {tab === 'Explorar' ? (
-                           <Explore
-                              active={!route}
-                              popularLibrary={popularLibrary}
-                              onRefresh={() => setPopularLibrary(savedLibrary)}
-                           />
-                        ) : tab === 'Biblioteca' ? (
-                           <LibraryPage
-                              recentSearches={recentSearches}
-                              updateRecentSearches={updateRecentSearches}
-                           />
-                        ) : (
-                           <Profile />
-                        )}
-                     </Animated.View>
+                     <View style={l.fill}>
+                        {tabNames.map((page) => {
+                           if (!visited.has(page)) return null;
+                           const hidden = page !== tab;
+                           return (
+                              <View
+                                 key={page}
+                                 style={[l.tabScene, hidden && l.hiddenTabScene]}
+                                 pointerEvents={hidden ? 'none' : 'auto'}
+                                 aria-hidden={hidden}
+                                 importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+                              >
+                                 {page === 'Explorar' ? (
+                                    <Explore
+                                       active={!hidden && !route}
+                                       popularLibrary={popularLibrary}
+                                       onRefresh={() => setPopularLibrary(savedLibrary)}
+                                    />
+                                 ) : page === 'Biblioteca' ? (
+                                    <LibraryTab
+                                       recentSearches={recentSearches}
+                                       updateRecentSearches={updateRecentSearches}
+                                    />
+                                 ) : (
+                                    <ProfileTab />
+                                 )}
+                              </View>
+                           );
+                        })}
+                     </View>
                      <Navigation
                         tab={tab}
                         connected={connected}

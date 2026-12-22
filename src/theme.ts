@@ -33,7 +33,6 @@ export const ratingFace = {
    preview: 32,
    preset: 30,
 };
-export const tabMotion = { duration: 300, distance: 16, opacity: 0.6 };
 export const tabBar = { height: 68, gap: 16, tabWidth: 116, padding: 6, border: 1 };
 export const posterIconSize = 16;
 export const statsDuration = 450;
@@ -233,6 +232,8 @@ export const layout = StyleSheet.create({
    loadingSubtitle: { width: '58%' },
    between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
    center: { alignItems: 'center', justifyContent: 'center' },
+   tabScene: { ...StyleSheet.absoluteFill, flexDirection: 'column' },
+   hiddenTabScene: { opacity: 0, ...Platform.select({ web: { visibility: 'hidden' } }) },
    tabDock: {
       position: 'absolute',
       left: 0,
