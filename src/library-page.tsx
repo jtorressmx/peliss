@@ -28,6 +28,7 @@ import {
    Page,
    Round,
    SearchField,
+   Segments,
    ShelfHeading,
    T,
    Tap,
@@ -118,39 +119,50 @@ function FavoritesLink() {
 }
 
 /**
- * Displays the series the user has marked with a like. Takes no inputs.
+ * Displays favorite and liked series as separate lists. Takes no inputs.
  * @returns The dedicated library list.
  */
 export function SeriesFavorites() {
    const { library, back } = useSession();
    const c = useColors();
-   const movies = useMemo(
-      () =>
-         searchLibrary(indexLibrary(library).titles, '', 'Me gusta', 'Series').map(
-            ({ movie }) => movie
-         ),
-      [library]
+   const lists = useMemo(() => {
+      const { titles } = indexLibrary(library);
+      return {
+         Favoritas: searchLibrary(titles, '', 'Favoritas', 'Series').map(({ movie }) => movie),
+         'Me gusta': searchLibrary(titles, '', 'Me gusta', 'Series').map(({ movie }) => movie),
+      };
+   }, [library]);
+   const [choice, setChoice] = useState<keyof typeof lists>(
+      lists.Favoritas.length ? 'Favoritas' : 'Me gusta'
    );
    return (
       <Page
-         title="Series favoritas"
+         title="Series guardadas"
          back={back}
          list={
             <CollectionGrid
                section="Biblioteca"
-               movies={movies}
-               resetKey="Series favoritas"
+               movies={lists[choice]}
+               resetKey={choice}
                empty={
                   <View style={[l.center, l.emptyLibrary]}>
                      <T kind="label" color={c.muted} style={l.centerText}>
-                        {emptyLists['Me gusta']}
+                        {choice === 'Favoritas'
+                           ? 'Aún no has marcado series como favoritas.'
+                           : emptyLists['Me gusta']}
                      </T>
                   </View>
                }
             />
          }
       >
-         {null}
+         <View style={l.libraryTools}>
+            <Segments
+               options={['Favoritas', 'Me gusta'] as const}
+               value={choice}
+               onChange={setChoice}
+            />
+         </View>
       </Page>
    );
 }
@@ -194,7 +206,9 @@ export function LibraryPage({
    const showShelves = !term && !favoritesOnly && matches.length > 0;
    const showSeriesFavorites =
       media === 'Series' &&
-      index.titles.some(({ entry }) => entry.movie.media === 'tv' && entry.liked);
+      index.titles.some(
+         ({ entry }) => entry.movie.media === 'tv' && (entry.favorite || entry.liked)
+      );
    const hasSeriesShelf =
       showShelves && matches.some(({ progress }) => progress && !progress.completed);
    const summarizeGenres = filters.genres.length > 2;

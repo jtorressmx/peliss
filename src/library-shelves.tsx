@@ -71,7 +71,7 @@ function Watchlist({
 }
 
 /**
- * Opens the series marked with a like. Takes no inputs.
+ * Opens the favorite and liked series lists. Takes no inputs.
  * @returns A shortcut to the dedicated list.
  */
 export function SeriesFavoritesButton() {
@@ -80,7 +80,7 @@ export function SeriesFavoritesButton() {
       <Button
          compact
          variant="quiet"
-         title="Series favoritas"
+         title="Series guardadas"
          onPress={() => open({ name: 'Series favoritas' })}
       />
    );
