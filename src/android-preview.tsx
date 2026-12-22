@@ -24,11 +24,9 @@ export function useScaledWidth() {
 export function AndroidPreview({ children, overlay }: { children: ReactNode; overlay?: boolean }) {
    const c = useColors();
    const { width, height } = useWindowDimensions();
-   const scale = Math.min(
-      1,
-      (width || previewWidth) / previewWidth,
-      (height || previewHeight) / previewHeight
-   );
+   const widthScale = Math.min(1, (width || previewWidth) / previewWidth);
+   const heightScale = (height || previewHeight) / previewHeight;
+   const scale = Math.min(widthScale, heightScale);
 
    return (
       <div
@@ -36,7 +34,8 @@ export function AndroidPreview({ children, overlay }: { children: ReactNode; ove
             position: 'absolute',
             inset: 0,
             display: 'grid',
-            placeItems: 'center',
+            justifyItems: 'center',
+            alignItems: heightScale <= widthScale ? 'start' : 'center',
             backgroundColor: overlay ? undefined : c.preview,
          }}
       >
