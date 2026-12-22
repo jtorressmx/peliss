@@ -9,14 +9,15 @@ import { androidPreviewEnabled } from '@/src/android-preview';
 import { type ArtworkResult, type ArtworkSettled, CardReveal } from '@/src/card-reveal';
 import { Loading } from '@/src/loading';
 import {
+   completedSeries,
    durationLabel,
    type Entry,
    type Film,
    gridColumns,
    hasTitlePreview,
+   isWatching,
    libraryKey,
    type Person,
-   progressLabel,
    type Viewing,
    viewingCategories,
 } from '@/src/model';
@@ -449,14 +450,18 @@ export function FilmTile({
    const c = useColors();
    const library = section === 'Biblioteca';
    const exploring = !library;
-   const viewed = Boolean(entry?.viewing || entry?.progress);
-   const status = entry?.progress
-      ? progressLabel(entry.progress, true)
-      : viewed
-        ? 'Vista'
-        : entry?.pending
-          ? 'Por ver'
-          : undefined;
+   const completed = !!completedSeries(entry?.progress);
+   const watching = isWatching(entry);
+   const viewed = Boolean(entry?.viewing || completed);
+   const status = watching
+      ? 'Estoy viendo'
+      : completed
+        ? 'Completada'
+        : viewed
+          ? 'Vista'
+          : entry?.pending
+            ? 'Por ver'
+            : undefined;
    const score =
       library && entry
          ? personalRating(entry)
@@ -485,16 +490,14 @@ export function FilmTile({
                         <SeriesBadge />
                      </View>
                   )}
-                  {exploring && status && (
+                  {(exploring || watching) && status && (
                      <View
                         style={[l.center, l.favoritePick, l.posterStatus]}
                         accessible
-                        accessibilityLabel={
-                           entry?.progress && !entry.progress.completed ? 'En curso' : status
-                        }
+                        accessibilityLabel={status}
                      >
                         <Icon
-                           name={viewed ? 'check' : 'bookmark'}
+                           name={watching ? 'series' : viewed ? 'check' : 'bookmark'}
                            size={posterIconSize}
                            color={ink.white}
                         />
@@ -526,8 +529,8 @@ export function FilmTile({
                         {caption}
                      </T>
                   )}
-                  {entry?.progress && (exploring || entry.progress.completed) && (
-                     <T kind="small" color={c.muted}>
+                  {movie.media === 'tv' && (watching || completed) && (
+                     <T kind="small" color={watching ? c.accent : c.success}>
                         {status}
                      </T>
                   )}
@@ -976,8 +979,8 @@ export function Detail({
    const safe = useSafeAreaInsets();
    const entry = s.library[libraryKey(movie)];
    const tv = movie.media === 'tv';
-   const [liking, setLiking] = useState(false);
-   const likeWrite = useRef(false);
+   const watching = isWatching(entry);
+   const completed = completedSeries(entry?.progress);
    const [editingProgress, setEditingProgress] = useState(!!editProgress);
    const rating = useTmdbRating(tv ? null : movie.id);
    const localScore = tmdbScore(entry?.viewing?.rating ?? null);
@@ -1011,22 +1014,6 @@ export function Detail({
          : rating.problem
       : undefined;
 
-   /**
-    * Persists a series preference without changing its progress or rating.
-    * @returns A promise for the library update.
-    */
-   async function toggleLike() {
-      if (likeWrite.current) return;
-      likeWrite.current = true;
-      setLiking(true);
-      try {
-         await s.update(film, { liked: !entry?.liked });
-      } finally {
-         likeWrite.current = false;
-         setLiking(false);
-      }
-   }
-
    return (
       <Page bleed>
          <View>
@@ -1036,12 +1023,20 @@ export function Detail({
                <View style={l.row}>
                   {tv && (
                      <Round
+                        name="series"
+                        label={watching ? 'Quitar de Estoy viendo' : 'Estoy viendo'}
+                        appearance={watching ? undefined : 'translucent'}
+                        active={watching}
+                        onPress={() => s.update(film, { watching: !watching })}
+                     />
+                  )}
+                  {tv && (
+                     <Round
                         name="like"
                         label={entry?.liked ? 'Quitar Me gusta' : 'Me gusta'}
                         appearance={entry?.liked ? undefined : 'translucent'}
                         active={!!entry?.liked}
-                        disabled={liking}
-                        onPress={toggleLike}
+                        onPress={() => s.update(film, { liked: !entry?.liked })}
                      />
                   )}
                   <FavoriteButton
@@ -1053,14 +1048,19 @@ export function Detail({
             </View>
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
-            {entry?.progress ? (
+            {watching && (
+               <T kind="label" color={c.accent}>
+                  Estoy viendo
+               </T>
+            )}
+            {completed ? (
                <View style={l.feedback}>
-                  <WatchHistory record={entry.progress} />
+                  <WatchHistory record={completed} />
                   <View style={l.wrap}>
                      <Button
                         compact
                         variant="soft"
-                        title="Actualizar avance"
+                        title="Editar registro"
                         onPress={() => setEditingProgress(true)}
                      />
                   </View>
@@ -1085,7 +1085,7 @@ export function Detail({
             ) : (
                <View style={l.row}>
                   <Button
-                     title={tv ? 'Registrar avance' : 'Registrar película'}
+                     title={tv ? 'Registrar serie vista' : 'Registrar película'}
                      icon="plus"
                      rounded
                      onPress={() =>
@@ -1145,12 +1145,6 @@ export function Detail({
                movie={film}
                summary={<FilmSummary movie={film} />}
                previous={entry?.progress}
-               loading={s.connected && !loaded && !problem && !film.seasons?.length}
-               retry={
-                  s.connected && problem && problem !== 'key'
-                     ? () => setAttempt((n) => n + 1)
-                     : undefined
-               }
                close={() => setEditingProgress(false)}
             />
          )}
