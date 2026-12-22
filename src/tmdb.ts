@@ -19,7 +19,7 @@ import {
    referenceSchema,
 } from '@/src/model';
 import { rankTitles, searchAlternatives } from '@/src/search';
-import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
+import { currentAccount, scoped, saveAutoRatings, saveTmdbSync } from '@/src/storage';
 
 const genres: Record<number, string> = {
    28: 'Acción',
@@ -853,7 +853,8 @@ async function accountMovies<T extends z.ZodType>(
  * @returns A promise for the recent account activity, or null without account access.
  */
 export async function accountMovieActivity(key: string, signal: AbortSignal) {
-   const session = await readCredential(sessionKey);
+   const sessionName = scoped(sessionKey, await currentAccount());
+   const session = await readCredential(sessionName);
    if (!session) return null;
    const query = '?session_id=' + encodeURIComponent(session);
    const account = z
@@ -1040,7 +1041,8 @@ async function readAccount(key: string, query: string) {
  * @returns A promise for the account link status.
  */
 export async function checkTmdbSession(key: string) {
-   const session = await readCredential(sessionKey);
+   const sessionName = scoped(sessionKey, await currentAccount());
+   const session = await readCredential(sessionName);
    if (!session) return 'unlinked';
    try {
       await readAccount(key, '?session_id=' + encodeURIComponent(session));
@@ -1059,12 +1061,13 @@ export async function checkTmdbSession(key: string) {
  * @returns A promise for the sync preference and session writes.
  */
 export async function connectAccount(key: string, token: string, automatic: boolean) {
+   const owner = await currentAccount();
    const { session_id } = z
       .object({ session_id: z.string().min(1) })
       .parse(await request(key, 'authentication/session/new?', { request_token: token }));
-   await saveAutoRatings(automatic);
-   await saveTmdbSync(true);
-   await writeCredential(sessionKey, session_id);
+   await saveAutoRatings(owner, automatic);
+   await saveTmdbSync(owner, true);
+   await writeCredential(scoped(sessionKey, owner), session_id);
 }
 
 /**
@@ -1106,13 +1109,14 @@ async function readRating(
  * @returns A promise for the rating, or null if unrated or approval is required.
  */
 export async function accountRating(key: string, id: number, refresh = false) {
-   const session = await readCredential(sessionKey);
+   const sessionName = scoped(sessionKey, await currentAccount());
+   const session = await readCredential(sessionName);
    if (!session) return null;
    try {
       return await readRating(key, id, session, refresh);
    } catch (error) {
       if (!(error instanceof TmdbError && error.invalidSession)) throw error;
-      if ((await readCredential(sessionKey)) === session) await writeCredential(sessionKey, '');
+      if ((await readCredential(sessionName)) === session) await writeCredential(sessionName, '');
       return null;
    }
 }
@@ -1142,7 +1146,8 @@ export async function publish(
    media: 'movie' | 'tv' = 'movie',
    cancelled?: () => boolean
 ) {
-   const session = await readCredential(sessionKey);
+   const sessionName = scoped(sessionKey, await currentAccount());
+   const session = await readCredential(sessionName);
    if (!session) return false;
    try {
       if ((await readRating(key, id, session, true, media)) === score) return true;
@@ -1164,7 +1169,7 @@ export async function publish(
       return true;
    } catch (error) {
       if (!(error instanceof TmdbError && error.invalidSession)) throw error;
-      if ((await readCredential(sessionKey)) === session) await writeCredential(sessionKey, '');
+      if ((await readCredential(sessionName)) === session) await writeCredential(sessionName, '');
       return false;
    }
 }

@@ -5,15 +5,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import TmdbLogo from '@/assets/tmdb.svg';
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
+import { Loading } from '@/src/loading';
 import { useTabContentStyle } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ViewingStats } from '@/src/stats';
-import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
+import { saveAutoRatings, saveTmdbSync, scoped } from '@/src/storage';
+import { configured } from '@/src/supabase';
+import { useCloud } from '@/src/sync';
 import { appearances, ink, layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
-import { Loading } from '@/src/loading';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import { Button, FilmEdge, Icon, Page, Round, Segments, StatusIcon, T, Tap } from '@/src/ui';
@@ -196,7 +198,7 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
  * @param props.inline Whether to align the title and status horizontally.
  * @returns A settings row.
  */
-function Row({
+export function SettingsRow({
    label,
    note,
    control,
@@ -247,7 +249,7 @@ function Row({
  * @param props.children Settings rows, including optional rows.
  * @returns A section containing a grouped list of settings.
  */
-function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
    const c = useColors();
    return (
       <View style={l.feedback}>
@@ -280,6 +282,7 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
  */
 export function Profile() {
    const s = useSession();
+   const cloud = useCloud();
    const c = useColors();
    const contentStyle = useTabContentStyle();
    return (
@@ -322,6 +325,15 @@ export function Profile() {
             />
          }
       >
+         {s.account && (!!cloud.conflicts.length || !!cloud.problem) && (
+            <View style={l.profileAccountAlert}>
+               <SettingsRow
+                  label={cloud.conflicts.length ? 'Revisar cambios en conflicto' : cloud.status}
+                  note="Cuenta de Peliss"
+                  action={() => s.open({ name: 'Cuenta' })}
+               />
+            </View>
+         )}
          <ViewingStats library={s.library} />
       </Page>
    );
@@ -332,22 +344,29 @@ export function Profile() {
  * @returns The settings page.
  */
 export function Settings() {
+   const cloud = useCloud();
    const s = useSession();
    return (
       <Page title="Ajustes" back={s.back}>
-         <View style={{ gap: l.pad.paddingHorizontal, paddingTop: l.group.gap }}>
+         <View style={l.settingsContent}>
             <SettingsGroup title="Tema">
                <Segments options={appearances} value={s.appearance} onChange={s.setAppearance} />
             </SettingsGroup>
-            <SettingsGroup title={s.connected ? 'Datos y sincronización' : 'Datos'}>
-               <Row
+            <SettingsGroup title="Datos y sincronización">
+               <SettingsRow
+                  label="Cuenta de Peliss"
+                  note={s.account ? cloud.status : configured ? 'Iniciar sesión' : undefined}
+                  inline
+                  action={() => s.open({ name: 'Cuenta' })}
+               />
+               <SettingsRow
                   inline
                   label="Importar y exportar datos"
                   note="Copias de respaldo"
                   action={() => s.open({ name: 'Copias' })}
                />
                {s.connected && (
-                  <Row
+                  <SettingsRow
                      inline
                      label="Catálogo de TMDB"
                      note={
@@ -372,16 +391,19 @@ export function Settings() {
  * @param props.title The heading for the current step.
  * @param props.description The purpose of the current step.
  * @param props.children The form or actions for the current step.
+ * @param props.attribution Whether to show catalog attribution.
  * @returns The setup page with cinema motifs and TMDB attribution.
  */
 function TmdbSetupPage({
    title,
    description,
    children,
+   attribution = true,
 }: {
    title: string;
    description: string;
    children: ReactNode;
+   attribution?: boolean;
 }) {
    const c = useColors();
    const safe = useSafeAreaInsets();
@@ -405,15 +427,17 @@ function TmdbSetupPage({
             <View style={l.feedback}>{children}</View>
             <CinemaIcons placement="lower" />
          </View>
-         <View
-            style={{
-               borderTopWidth: StyleSheet.hairlineWidth,
-               borderColor: c.line,
-               paddingTop: l.group.gap,
-            }}
-         >
-            <TmdbAttribution inline />
-         </View>
+         {attribution && (
+            <View
+               style={{
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderColor: c.line,
+                  paddingTop: l.group.gap,
+               }}
+            >
+               <TmdbAttribution inline />
+            </View>
+         )}
       </Page>
    );
 }
@@ -463,10 +487,12 @@ function TmdbAttribution({ inline = false }: { inline?: boolean }) {
 }
 
 /**
- * Manages access to TMDB and checks the existing key on entry. Takes no inputs.
+ * Manages access to TMDB and checks the existing key on entry.
+ * @param props Setup options.
+ * @param props.enterLocal Optional welcome action to open the offline library.
  * @returns The connection status and credential management screen.
  */
-export function Connection() {
+export function Connection({ enterLocal }: { enterLocal?: () => void }) {
    const s = useSession();
    const { connected, credential } = s;
    const c = useColors();
@@ -529,7 +555,7 @@ export function Connection() {
             if (value !== credential) {
                await writeCredential(keyName, value);
                try {
-                  await writeCredential(sessionKey, '');
+                  await writeCredential(scoped(sessionKey, s.account), '');
                } catch (error) {
                   await writeCredential(keyName, credential);
                   throw error;
@@ -566,10 +592,10 @@ export function Connection() {
       setBusy(true);
       try {
          if (ratings) {
-            await saveAutoRatings(enabled);
+            await saveAutoRatings(s.account, enabled);
             s.setAutoRatings(enabled);
          } else {
-            await saveTmdbSync(enabled);
+            await saveTmdbSync(s.account, enabled);
             s.setTmdbSync(enabled ? 'active' : 'paused');
          }
       } catch {
@@ -588,7 +614,7 @@ export function Connection() {
       setBusy(true);
       setFormProblem(undefined);
       try {
-         await writeCredential(sessionKey, '');
+         await writeCredential(scoped(sessionKey, s.account), '');
          await writeCredential(keyName, '');
          s.setCredential('');
          s.back();
@@ -653,27 +679,49 @@ export function Connection() {
       </View>
    );
 
-   if (firstRun) {
+   if (firstRun && !enterLocal)
+      return (
+         <Page title="Catálogo de TMDB" back={s.back}>
+            <View style={l.group}>
+               {keyForm}
+               <Button
+                  title={busy ? 'Comprobando…' : 'Conectar TMDB'}
+                  disabled={!canSave}
+                  onPress={save}
+               />
+               <Button
+                  variant="quiet"
+                  icon="arrow"
+                  title="Obtener una clave"
+                  onPress={() =>
+                     Linking.openURL('https://www.themoviedb.org/settings/api').catch(() =>
+                        notify('No pudimos abrir TMDB. Inténtalo más tarde.')
+                     )
+                  }
+               />
+            </View>
+         </Page>
+      );
+   if (firstRun && enterLocal) {
       return (
          <TmdbSetupPage
             title={'Bienvenido\na Peliss'}
             description="Lleva un registro de tus películas y series."
+            attribution={false}
          >
-            {keyForm}
+            <Button title="Continuar sin cuenta" rounded onPress={enterLocal} />
+            {configured && (
+               <Button
+                  title="Iniciar sesión"
+                  variant="soft"
+                  rounded
+                  onPress={() => s.open({ name: 'Cuenta' })}
+               />
+            )}
             <Button
-               title={busy ? 'Comprobando…' : 'Conectar TMDB'}
-               disabled={!canSave}
-               onPress={save}
-            />
-            <Button
+               title="Conectar catálogo de TMDB"
                variant="quiet"
-               icon="arrow"
-               title="Obtener una clave"
-               onPress={() =>
-                  Linking.openURL('https://www.themoviedb.org/settings/api').catch(() =>
-                     notify('No pudimos abrir TMDB. Inténtalo más tarde.')
-                  )
-               }
+               onPress={() => s.open({ name: 'TMDB' })}
             />
          </TmdbSetupPage>
       );
@@ -721,7 +769,7 @@ export function Connection() {
          </View>
          <View style={{ paddingTop: 8, borderTopWidth: 1, borderColor: c.line }}>
             {s.tmdbSync !== 'unlinked' && (
-               <Row
+               <SettingsRow
                   label="Sincronizar con TMDB"
                   note="Usa tus favoritas y calificaciones para personalizar las recomendaciones."
                   control={
@@ -750,13 +798,13 @@ export function Connection() {
                !problem &&
                s.tmdbSync !== 'paused' &&
                (account.problem ? (
-                  <Row
+                  <SettingsRow
                      label="No pudimos comprobar tu cuenta"
                      note="Reintentar"
                      action={account.retry}
                   />
                ) : account.needsLink ? (
-                  <Row
+                  <SettingsRow
                      label={
                         account.busy
                            ? 'Vinculando cuenta…'
@@ -767,7 +815,7 @@ export function Connection() {
                      action={busy || account.busy ? undefined : () => account.submit()}
                   />
                ) : null)}
-            <Row
+            <SettingsRow
                label="Gestionar clave"
                action={busy || account.busy ? undefined : () => setManage(true)}
             />

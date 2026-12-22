@@ -20,7 +20,7 @@ import { Button, StatusIcon, T } from '@/src/ui';
 export function ViewingStats({ library }: { library: Library }) {
    const c = useColors();
    const s = useSession();
-   const { connected, credential, profileHighlights } = s;
+   const { connected, credential, data: profileHighlights } = s;
    const [details, setDetails] = useState(() => {
       const restored = new Map<string, Film>();
       for (const id of Object.keys(library)) {

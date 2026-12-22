@@ -36,9 +36,12 @@ import {
    useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import type { ProfileHighlights } from '@/src/activity';
+import { AccountPage } from '@/src/account';
+import { SyncProvider } from '@/src/sync';
+import { type Edit, editReplica, type Replica } from '@/src/journal';
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
+import { hasData } from '@/src/backup-data';
 import { Explore } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
@@ -53,13 +56,7 @@ import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
 import { Connection, LinkAccount, Profile, Settings } from '@/src/settings';
-import {
-   load,
-   saveAppearance,
-   saveCollections,
-   saveLibrary,
-   saveRecentLibrarySearches,
-} from '@/src/storage';
+import { load, saveAppearance, saveReplica, saveRecentLibrarySearches } from '@/src/storage';
 import { backTab, type TabHistory, visitTab } from '@/src/tab-history';
 import { type RegisterTabScroll, TabScrollContext } from '@/src/tab-scroll';
 import {
@@ -78,7 +75,7 @@ const previewTabKey = 'peliss.preview.tab';
 const exitBackWindow = 2000;
 const LibraryTab = memo(LibraryPage);
 const ProfileTab = memo(Profile);
-const previewFonts =
+const previewFonts: Record<string, number> =
    Platform.OS === 'web' || isRunningInExpoGo()
       ? { Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold }
       : {};
@@ -142,6 +139,8 @@ function screen(route: Route) {
          return <Connection />;
       case 'Vincular':
          return <LinkAccount />;
+      case 'Cuenta':
+         return <AccountPage />;
       case 'Copias':
          return <Backup />;
    }
@@ -211,6 +210,7 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
 /**
  * Hosts the journal and navigation stack.
  * @param props Startup options.
+ * @param props.reload Opens the selected account.
  * @param props.initial Restored journal and cover index.
  * @param props.opening Whether the opening animation is visible.
  * @param props.dark Whether the active palette is dark.
@@ -219,34 +219,36 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
  * @returns The active app view.
  */
 function Journal({
+   reload,
    initial,
    opening,
    dark,
    appearance,
    setAppearance,
 }: {
+   reload: () => void;
    initial: Awaited<ReturnType<typeof load>>;
    opening: boolean;
    dark: boolean;
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
 }) {
-   const {
-      snapshot: library,
-      committed: savedLibrary,
-      commit,
-   } = useSavedSnapshot(initial.library, saveLibrary);
-   const { snapshot: savedCollections, commit: commitCollections } = useSavedSnapshot(
-      initial.savedCollections,
-      saveCollections
+   const { account } = initial;
+   const save = useCallback((value: Replica) => saveReplica(account, value), [account]);
+   const { snapshot, committed, commit } = useSavedSnapshot(initial.replica, save);
+   const { data } = snapshot;
+   const { library, savedCollections } = data;
+   const savedLibrary = committed.data.library;
+   const edit = useCallback(
+      (update: Edit, optimistic = false) =>
+         commit((current) => editReplica(current, update, !!account), optimistic),
+      [account, commit]
    );
-   const [popularLibrary, setPopularLibrary] = useState(initial.library);
-   const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
-      initial.profileHighlights
-   );
+   const [popularLibrary, setPopularLibrary] = useState(initial.replica.data.library);
    const [recentSearches, setRecentSearches] = useState(initial.recentSearches);
    const latestSearches = useRef(initial.recentSearches);
    const pendingSearchWrite = useRef(Promise.resolve());
+   const [local, setLocal] = useState(() => hasData(initial.replica.data));
    const [credential, setCredential] = useState(initial.key);
    const [tmdbSync, setTmdbSync] = useState(initial.tmdbSync);
    const [autoRatings, setAutoRatings] = useState(initial.autoRatings);
@@ -261,14 +263,16 @@ function Journal({
    const safe = useSafeAreaInsets();
    const net = useNetInfo();
    const connected = net.isConnected !== false && net.isInternetReachable !== false;
-   const availableTabs = connected ? tabNames : localTabs;
+   const catalog = connected && !!credential;
+   const welcome = !credential && !account && !local && connected;
+   const availableTabs = catalog ? tabNames : localTabs;
    useRatingSync(savedLibrary, credential, tmdbSync === 'active' && autoRatings, connected);
-   const rootTab = connected ? 'Explorar' : 'Biblioteca';
+   const rootTab = catalog ? 'Explorar' : 'Biblioteca';
    useEffect(() => {
       if (Platform.OS !== 'web' || connected) void preloadIcons();
    }, [connected]);
+   if (!catalog && !localTabs.includes(tab)) setTabs(visitTab(tabs, 'Biblioteca', false));
    if (!connected) {
-      if (!localTabs.includes(tab)) setTabs(visitTab(tabs, 'Biblioteca', false));
       if (route?.name === 'TMDB' || route?.name === 'Vincular') setStack(stack.slice(0, -1));
    }
    const backGuard = useRef<(() => boolean) | null>(null);
@@ -354,7 +358,7 @@ function Journal({
             if (!backGuard.current?.()) setStack((items) => items.slice(0, -1));
             return true;
          }
-         if (credential || !connected) {
+         if (!welcome) {
             if (tabScroll.current.get(tab)?.()) {
                exitDeadline.current = 0;
                return true;
@@ -372,7 +376,7 @@ function Journal({
          listener.remove();
          appState.remove();
       };
-   }, [availableTabs, connected, credential, opening, rootTab, stack.length, tab, tabs]);
+   }, [welcome, availableTabs, opening, rootTab, stack.length, tab, tabs]);
    /**
     * Attaches an exit guard for the active screen.
     * @param guard Returns true when the screen handled the back request.
@@ -389,18 +393,21 @@ function Journal({
     * @param update Computes the next history from the last saved terms.
     * @returns Nothing.
     */
-   const updateRecentSearches = useCallback((update: (current: readonly string[]) => string[]) => {
-      pendingSearchWrite.current = pendingSearchWrite.current.then(async () => {
-         try {
-            const updated = update(latestSearches.current);
-            await saveRecentLibrarySearches(updated);
-            latestSearches.current = updated;
-            setRecentSearches(updated);
-         } catch {
-            notify('No se pudieron actualizar las búsquedas recientes', 'Vuelve a intentarlo.');
-         }
-      });
-   }, []);
+   const updateRecentSearches = useCallback(
+      (update: (current: readonly string[]) => string[]) => {
+         pendingSearchWrite.current = pendingSearchWrite.current.then(async () => {
+            try {
+               const updated = update(latestSearches.current);
+               await saveRecentLibrarySearches(account, updated);
+               latestSearches.current = updated;
+               setRecentSearches(updated);
+            } catch {
+               notify('No se pudieron actualizar las búsquedas recientes', 'Vuelve a intentarlo.');
+            }
+         });
+      },
+      [account]
+   );
    /**
     * Opens a top-level tab and remembers it for browser preview reloads.
     * @param next Requested tab.
@@ -427,22 +434,23 @@ function Journal({
          savedCollections,
          setCollectionLiked: async (collection, liked) => {
             try {
-               await commitCollections((current) => {
+               await edit((journal) => {
+                  const current = journal.savedCollections;
                   const others = current.filter(({ id }) => id !== collection.id);
-                  if (liked === (others.length !== current.length)) return current;
-                  return liked ? [collection, ...others] : others;
+                  if (liked === (others.length !== current.length)) return journal;
+                  return { ...journal, savedCollections: liked ? [collection, ...others] : others };
                }, true);
             } catch {
                notify('No se pudo guardar la colección', 'Vuelve a intentarlo.');
             }
          },
-         profileHighlights,
-         setProfileHighlights,
+         data,
+         account,
+         edit,
          cover: initial.cover,
          credential,
          list,
          selectList,
-         commit,
          setCredential: (key) => {
             setCredential(key);
             setTmdbSync('unlinked');
@@ -468,14 +476,17 @@ function Journal({
             );
             const updated = Date.now();
             try {
-               await commit(
-                  (current) => ({
-                     ...current,
-                     [key]: {
-                        ...(current[key] ?? { favorite: false, pending: false }),
-                        ...change,
-                        movie: optimistic ? (current[key]?.movie ?? movie) : movie,
-                        updated,
+               await edit(
+                  (journal) => ({
+                     ...journal,
+                     library: {
+                        ...journal.library,
+                        [key]: {
+                           ...(journal.library[key] ?? { favorite: false, pending: false }),
+                           ...change,
+                           movie: optimistic ? (journal.library[key]?.movie ?? movie) : movie,
+                           updated,
+                        },
                      },
                   }),
                   optimistic
@@ -490,15 +501,15 @@ function Journal({
       [
          appearance,
          autoRatings,
-         commit,
-         commitCollections,
+         edit,
+         account,
          connected,
          credential,
          initial.cover,
          library,
          list,
          motionEnabled,
-         profileHighlights,
+         data,
          registerBackGuard,
          savedCollections,
          selectTab,
@@ -508,85 +519,90 @@ function Journal({
    );
    return (
       <Context.Provider value={session}>
-         <StatusBar
-            barStyle={
-               dark ||
-               route?.name === 'Ruleta' ||
-               (connected && !opening && route?.name === 'Ficha')
-                  ? 'light-content'
-                  : 'dark-content'
-            }
-         />
-         <View
-            style={[l.fill, { backgroundColor: c.bg }]}
-            onTouchEnd={() => {
-               exitDeadline.current = 0;
-            }}
-         >
-            {!connected && (
-               <View style={{ paddingTop: safe.top, backgroundColor: c.soft }}>
-                  <View style={[l.row, l.center, l.offlineNotice]}>
-                     <Icon name="offline" size={16} color={c.accent} />
-                     <T kind="small" color={c.accent} accessibilityLiveRegion="polite">
-                        Sin conexión a internet
-                     </T>
-                  </View>
-               </View>
-            )}
-            <SafeAreaInsetsContext.Provider value={connected ? safe : { ...safe, top: 0 }}>
-               {!credential && connected ? (
-                  !route && <Connection />
-               ) : (
-                  <View style={[l.fill, route && { display: 'none' }]}>
-                     <View style={l.fill}>
-                        {tabNames.map((page) => {
-                           if (!visited.has(page)) return null;
-                           const hidden = page !== tab;
-                           return (
-                              <View
-                                 key={page}
-                                 style={[l.tabScene, hidden && l.hiddenTabScene]}
-                                 pointerEvents={hidden ? 'none' : 'auto'}
-                                 aria-hidden={hidden}
-                                 importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-                              >
-                                 <TabScrollContext.Provider
-                                    value={scrollRegistrars.get(page) ?? null}
-                                 >
-                                    {page === 'Explorar' ? (
-                                       <Explore
-                                          active={!hidden && !route}
-                                          popularLibrary={popularLibrary}
-                                          onRefresh={() => setPopularLibrary(savedLibrary)}
-                                       />
-                                    ) : page === 'Biblioteca' ? (
-                                       <LibraryTab
-                                          recentSearches={recentSearches}
-                                          updateRecentSearches={updateRecentSearches}
-                                       />
-                                    ) : (
-                                       <ProfileTab />
-                                    )}
-                                 </TabScrollContext.Provider>
-                              </View>
-                           );
-                        })}
+         <SyncProvider replica={committed} commit={commit} reload={reload}>
+            <StatusBar
+               barStyle={
+                  dark ||
+                  route?.name === 'Ruleta' ||
+                  (connected && !opening && route?.name === 'Ficha')
+                     ? 'light-content'
+                     : 'dark-content'
+               }
+            />
+            <View
+               style={[l.fill, { backgroundColor: c.bg }]}
+               onTouchEnd={() => {
+                  exitDeadline.current = 0;
+               }}
+            >
+               {!connected && (
+                  <View style={{ paddingTop: safe.top, backgroundColor: c.soft }}>
+                     <View style={[l.row, l.center, l.offlineNotice]}>
+                        <Icon name="offline" size={16} color={c.accent} />
+                        <T kind="small" color={c.accent} accessibilityLiveRegion="polite">
+                           Sin conexión a internet
+                        </T>
                      </View>
-                     <Navigation
-                        tab={tab}
-                        connected={connected}
-                        motionEnabled={motionEnabled}
-                        selectTab={selectTab}
-                     />
                   </View>
                )}
-               {route && (
-                  <Animated.View key={stack.length} style={[l.fill, motion]}>
-                     {screen(route)}
-                  </Animated.View>
-               )}
-            </SafeAreaInsetsContext.Provider>
-         </View>
+               <SafeAreaInsetsContext.Provider value={connected ? safe : { ...safe, top: 0 }}>
+                  {welcome ? (
+                     !route && <Connection enterLocal={() => setLocal(true)} />
+                  ) : (
+                     <View style={[l.fill, route && { display: 'none' }]}>
+                        <View style={l.fill}>
+                           {tabNames.map((page) => {
+                              if (!visited.has(page) || (page === 'Explorar' && !credential))
+                                 return null;
+                              const hidden = page !== tab;
+                              return (
+                                 <View
+                                    key={page}
+                                    style={[l.tabScene, hidden && l.hiddenTabScene]}
+                                    pointerEvents={hidden ? 'none' : 'auto'}
+                                    aria-hidden={hidden}
+                                    importantForAccessibility={
+                                       hidden ? 'no-hide-descendants' : 'auto'
+                                    }
+                                 >
+                                    <TabScrollContext.Provider
+                                       value={scrollRegistrars.get(page) ?? null}
+                                    >
+                                       {page === 'Explorar' ? (
+                                          <Explore
+                                             active={!hidden && !route}
+                                             popularLibrary={popularLibrary}
+                                             onRefresh={() => setPopularLibrary(savedLibrary)}
+                                          />
+                                       ) : page === 'Biblioteca' ? (
+                                          <LibraryTab
+                                             recentSearches={recentSearches}
+                                             updateRecentSearches={updateRecentSearches}
+                                          />
+                                       ) : (
+                                          <ProfileTab />
+                                       )}
+                                    </TabScrollContext.Provider>
+                                 </View>
+                              );
+                           })}
+                        </View>
+                        <Navigation
+                           tab={tab}
+                           connected={catalog}
+                           motionEnabled={motionEnabled}
+                           selectTab={selectTab}
+                        />
+                     </View>
+                  )}
+                  {route && (
+                     <Animated.View key={stack.length} style={[l.fill, motion]}>
+                        {screen(route)}
+                     </Animated.View>
+                  )}
+               </SafeAreaInsetsContext.Provider>
+            </View>
+         </SyncProvider>
       </Context.Provider>
    );
 }
@@ -609,6 +625,10 @@ export default function App() {
    const c = palettes[scheme];
    const [failed, setFailed] = useState(false);
    const [attempt, setAttempt] = useState(0);
+   const reload = useCallback(() => {
+      setInitial(undefined);
+      setAttempt((value) => value + 1);
+   }, []);
    const [opening, setOpening] = useState(true);
    const startupExitDeadline = useRef(0);
    const finishOpening = useCallback(() => setOpening(false), []);
@@ -695,6 +715,7 @@ export default function App() {
                   <Journal
                      key={initial.revision}
                      initial={initial.data}
+                     reload={reload}
                      opening={opening}
                      dark={dark}
                      appearance={appearance}

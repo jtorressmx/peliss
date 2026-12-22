@@ -1,16 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { z } from 'zod';
 
 import type { ProfileHighlights } from '@/src/activity';
 import { restoreCatalogPages } from '@/src/catalog-cache';
-import { keyName, readCredential, sessionKey } from '@/src/credentials';
-import {
-   type Library,
-   librarySchema,
-   preferencesSchema,
-   type SavedCollection,
-   savedCollectionsSchema,
-} from '@/src/model';
+import { accountKey, keyName, readCredential, sessionKey } from '@/src/credentials';
+import { librarySchema, preferencesSchema, savedCollectionsSchema } from '@/src/model';
+import { emptyReplica, replicaSchema, type Replica } from '@/src/journal';
 import type { TmdbSync } from '@/src/session';
 import { type AppearancePreference, appearances } from '@/src/theme';
 
@@ -39,42 +35,36 @@ async function loadSavedCollections() {
    }
 }
 
+export const accountSchema = z.object({ id: z.uuid(), email: z.string().min(1) });
+export type Account = z.infer<typeof accountSchema>;
+
 /**
- * Persists collection references and their last loaded installments.
- * @param collections Saved collections in display order.
- * @returns A promise for the storage write.
+ * Reads the selected account without contacting the server. Takes no inputs.
+ * @returns The owner of the offline journal or null for guest mode.
  */
-export function saveCollections(collections: SavedCollection[]) {
-   return AsyncStorage.setItem(savedCollectionsKey, JSON.stringify(collections));
+export async function currentAccount() {
+   const stored = await readCredential(accountKey);
+   return stored ? accountSchema.parse(JSON.parse(stored)) : null;
 }
 
 /**
- * Reads the movie highlighted in one collection.
- * @param collectionId The TMDB collection identifier.
- * @returns A promise for the saved movie key, or null.
+ * Separates account settings while retaining the original guest keys.
+ * @param name Base storage key.
+ * @param account Selected owner.
+ * @returns The device key for this owner.
  */
-export function readCollectionHighlight(collectionId: number) {
-   return AsyncStorage.getItem(`collectionHighlight:${collectionId}`);
+export function scoped(name: string, account: Account | null) {
+   return account ? name + '.' + account.id : name;
 }
 
 /**
- * Stores the collection's highlighted movie.
- * @param collectionId The TMDB collection identifier.
- * @param movieKey Highlighted movie key, or null to clear the highlight.
- * @returns A promise for the storage write.
+ * Restores optional search history.
+ * @param account Selected owner.
+ * @returns Saved terms or an empty history if unavailable.
  */
-export function saveCollectionHighlight(collectionId: number, movieKey: string | null) {
-   const key = `collectionHighlight:${collectionId}`;
-   return movieKey === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, movieKey);
-}
-
-/**
- * Restores optional search history. Takes no inputs.
- * @returns A promise for the saved terms or an empty history if unavailable.
- */
-async function loadRecentLibrarySearches(): Promise<string[]> {
+async function loadRecentLibrarySearches(account: Account | null): Promise<string[]> {
    try {
-      const saved = await AsyncStorage.getItem(recentLibrarySearchesKey);
+      const saved = await AsyncStorage.getItem(scoped(recentLibrarySearchesKey, account));
       if (!saved) return [];
       const value: unknown = JSON.parse(saved);
       return recentLibrarySearchesSchema.safeParse(value).data ?? [];
@@ -88,9 +78,9 @@ async function loadRecentLibrarySearches(): Promise<string[]> {
  * @param key Storage key for the requested ranking.
  * @param saved The persisted ordered array, if present.
  * @param previousFavorite The legacy profile selection, if present.
- * @returns A promise for the ordered movie keys.
+ * @returns The ordered title keys.
  */
-async function restoreTier(
+function restoreTier(
    key: keyof ProfileHighlights,
    saved: string | null,
    previousFavorite: string | null
@@ -106,19 +96,7 @@ async function restoreTier(
    }
    const legacy = schema.safeParse(previousFavorite);
    if (!legacy.success) return [];
-   const tier = [legacy.data];
-   await saveTier(key, tier);
-   return tier;
-}
-
-/**
- * Persists the order of one personal ranking.
- * @param key Ranking to update.
- * @param ids Library keys in preference order.
- * @returns A promise for the storage write.
- */
-export function saveTier(key: keyof ProfileHighlights, ids: readonly string[]) {
-   return AsyncStorage.setItem(key, JSON.stringify(ids));
+   return [legacy.data];
 }
 
 /**
@@ -136,56 +114,115 @@ function restoreCover(saved: string | null) {
    }
 }
 
+const journalKey = 'peliss.journal.v1';
+const partLength = 500_000;
+
 /**
- * Opens the journal and rotates the cover. Takes no inputs.
- * @returns A promise for the journal, local preferences and account sync status.
+ * Reads a complete snapshot without exceeding the Android SQLite cursor window.
+ * @param key Owner-specific journal key.
+ * @returns Serialized journal or null on first use.
  */
-export async function load() {
-   const [
-      saved,
-      options,
-      key,
-      session,
-      paused,
-      automatic,
-      recentSearches,
-      appearance,
-      film,
-      series,
-      tier,
-      seriesTier,
-      savedCollections,
-   ] = await Promise.all([
+async function readJournal(key: string) {
+   const stored = await AsyncStorage.getItem(key);
+   if (stored === null || Platform.OS !== 'android') return stored;
+   const count = z.number().int().positive().max(1024).parse(Number(stored));
+   const rows = await AsyncStorage.multiGet(
+      Array.from({ length: count }, (_, index) => key + ':' + index)
+   );
+   if (rows.length !== count || rows.some(([, value]) => value === null))
+      throw new Error('Incomplete journal');
+   return rows.map(([, value]) => value).join('');
+}
+
+/**
+ * Opens one journal, migrating guest records from earlier versions on first use.
+ * @param account Selected owner.
+ * @returns Durable data and its sync cursor.
+ */
+export async function loadReplica(account: Account | null): Promise<Replica> {
+   const stored = await readJournal(scoped(journalKey, account));
+   if (stored) return replicaSchema.parse(JSON.parse(stored));
+   const replica = emptyReplica();
+   if (account) return replica;
+   const [saved, film, series, tier, seriesTier, savedCollections, keys] = await Promise.all([
       AsyncStorage.getItem('library'),
-      AsyncStorage.getItem('preferences'),
-      readCredential(keyName),
-      readCredential(sessionKey),
-      AsyncStorage.getItem('tmdbSyncPaused'),
-      AsyncStorage.getItem('tmdbAutoRatings'),
-      loadRecentLibrarySearches(),
-      AsyncStorage.getItem(appearanceKey),
       AsyncStorage.getItem('profileFavoriteFilm'),
       AsyncStorage.getItem('profileFavoriteSeries'),
       AsyncStorage.getItem(movieTierKey),
       AsyncStorage.getItem(seriesTierKey),
       loadSavedCollections(),
-      restoreCatalogPages(),
+      AsyncStorage.getAllKeys(),
    ]);
-   const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
+   const highlights = await AsyncStorage.multiGet(
+      keys.filter((key) => /^collectionHighlight:\d+$/.test(key))
+   );
+   const picks: Record<string, string> = {};
+   for (const [key, value] of highlights)
+      if (value && movieKey.safeParse(value).success)
+         picks[key.slice('collectionHighlight:'.length)] = value;
+   replica.data = {
+      library: saved ? librarySchema.parse(JSON.parse(saved)) : {},
+      movieTier: restoreTier(movieTierKey, tier, film),
+      seriesTier: restoreTier(seriesTierKey, seriesTier, series),
+      savedCollections,
+      picks,
+   };
+   return replica;
+}
+
+/**
+ * Persists content and pending changes together.
+ * @param account Owner of the journal.
+ * @param replica Next durable snapshot.
+ * @returns The storage operation.
+ */
+export async function saveReplica(account: Account | null, replica: Replica) {
+   const key = scoped(journalKey, account);
+   const body = JSON.stringify(replica);
+   if (Platform.OS !== 'android') return AsyncStorage.setItem(key, body);
+   const rows: [string, string][] = [];
+   let start = 0;
+   while (start < body.length) {
+      let end = Math.min(start + partLength, body.length);
+      if (/[\uD800-\uDBFF]/.test(body.charAt(end - 1))) end--;
+      rows.push([key + ':' + rows.length, body.slice(start, end)]);
+      start = end;
+   }
+   const previous = Number(await AsyncStorage.getItem(key));
+   const count = rows.length;
+   for (let index = count; index < previous && index < 1024; index++)
+      rows.push([key + ':' + index, '']);
+   rows.push([key, String(count)]);
+   await AsyncStorage.multiSet(rows);
+}
+
+/**
+ * Opens the journal and rotates the cover. Takes no inputs.
+ * @returns The journal, local preferences and account sync status.
+ */
+export async function load() {
+   const account = await currentAccount();
+   const [replica, options, key, session, paused, automatic, recentSearches, appearance] =
+      await Promise.all([
+         loadReplica(account),
+         AsyncStorage.getItem('preferences'),
+         readCredential(keyName),
+         readCredential(scoped(sessionKey, account)),
+         AsyncStorage.getItem(scoped('tmdbSyncPaused', account)),
+         AsyncStorage.getItem(scoped('tmdbAutoRatings', account)),
+         loadRecentLibrarySearches(account),
+         AsyncStorage.getItem(appearanceKey),
+         restoreCatalogPages(),
+      ]);
    const cover = restoreCover(options);
-   const [movieTier, rankedSeries] = await Promise.all([
-      restoreTier(movieTierKey, tier, film),
-      restoreTier(seriesTierKey, seriesTier, series),
-      AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) })),
-   ]);
+   await AsyncStorage.setItem('preferences', JSON.stringify({ cover: 1 - (cover % 2) }));
    const tmdbSync: TmdbSync =
       !key || !session ? 'unlinked' : paused === 'true' ? 'paused' : 'active';
    return {
       appearance: appearanceSchema.safeParse(appearance).data ?? 'Sistema',
       cover,
-      profileHighlights: { movieTier, seriesTier: rankedSeries },
-      library,
-      savedCollections,
+      account,
+      replica,
       recentSearches,
       key: key ?? '',
       tmdbSync,
@@ -204,36 +241,30 @@ export function saveAppearance(appearance: AppearancePreference) {
 
 /**
  * Persists the local library search history.
+ * @param account Selected owner.
  * @param searches Latest search terms in recency order.
  * @returns A promise for the history write.
  */
-export function saveRecentLibrarySearches(searches: string[]) {
-   return AsyncStorage.setItem(recentLibrarySearchesKey, JSON.stringify(searches));
+export function saveRecentLibrarySearches(account: Account | null, searches: string[]) {
+   return AsyncStorage.setItem(scoped(recentLibrarySearchesKey, account), JSON.stringify(searches));
 }
 
 /**
  * Remembers consent for automatic rating uploads.
+ * @param account Selected owner.
  * @param enabled Whether saved ratings should be published.
  * @returns A promise for the preference write.
  */
-export function saveAutoRatings(enabled: boolean) {
-   return AsyncStorage.setItem('tmdbAutoRatings', String(enabled));
+export function saveAutoRatings(account: Account | null, enabled: boolean) {
+   return AsyncStorage.setItem(scoped('tmdbAutoRatings', account), String(enabled));
 }
 
 /**
  * Saves the sync preference independently of catalog access and account credentials.
+ * @param account Selected owner.
  * @param enabled Whether Peliss may exchange data with the linked account.
  * @returns A promise for the preference write.
  */
-export function saveTmdbSync(enabled: boolean) {
-   return AsyncStorage.setItem('tmdbSyncPaused', String(!enabled));
-}
-
-/**
- * Persists a journal snapshot.
- * @param library Updated entries.
- * @returns A promise for the write.
- */
-export function saveLibrary(library: Library) {
-   return AsyncStorage.setItem('library', JSON.stringify(library));
+export function saveTmdbSync(account: Account | null, enabled: boolean) {
+   return AsyncStorage.setItem(scoped('tmdbSyncPaused', account), String(!enabled));
 }

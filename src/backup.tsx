@@ -2,9 +2,14 @@ import { Directory, File as LocalFile, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { z } from 'zod';
-
-import { completedSeries, dayKey, type Library, librarySchema } from '@/src/model';
+import {
+   backupContents,
+   parseBackup,
+   importData,
+   type BackupData,
+   hasData,
+} from '@/src/backup-data';
+import { dayKey } from '@/src/model';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ink, layout as l, useColors } from '@/src/theme';
@@ -12,65 +17,9 @@ import { AutomaticRatings } from '@/src/tmdb-rating';
 import { Button, Icon, Notice, type NoticeMessage, Page, Segments, T, Tap } from '@/src/ui';
 
 const mime = 'application/json';
-const backupSchema = z.union([
-   z.object({ version: z.literal(1), library: librarySchema }).transform(({ library }) => library),
-   librarySchema,
-]);
 const importModes = ['Añadir', 'Reemplazar'] as const;
 type ExportAction = 'download' | 'share';
 type ImportMode = (typeof importModes)[number];
-
-/**
- * Applies the import's rating permission to the records supplied by the backup.
- * @param library Validated backup records.
- * @param syncRatings Whether imported ratings may be sent to TMDB.
- * @returns The imported records with their local rating permissions.
- */
-function applyImportedRatingPermission(library: Library, syncRatings: boolean): Library {
-   const imported: Library = {};
-   const ratingLocalOnly = syncRatings ? undefined : true;
-   for (const [id, entry] of Object.entries(library)) {
-      const { viewing, progress } = entry;
-      imported[id] = {
-         ...entry,
-         viewing: viewing && {
-            ...viewing,
-            ratingLocalOnly: viewing.rating === null ? undefined : ratingLocalOnly,
-         },
-         progress: progress && {
-            ...progress,
-            ratingLocalOnly: progress.rating === null ? undefined : ratingLocalOnly,
-         },
-      };
-   }
-   return imported;
-}
-
-/**
- * Adds a backup's titles, list memberships and missing records to the library.
- * @param current The current library.
- * @param incoming The validated backup.
- * @returns Merged records with completed viewings taking precedence over pending flags.
- */
-function addToLibrary(current: Library, incoming: Library): Library {
-   const combined = { ...current };
-   for (const [id, entry] of Object.entries(incoming)) {
-      const existing = current[id];
-      const viewing = existing?.viewing ?? entry.viewing;
-      const progress = existing?.progress ?? entry.progress;
-      combined[id] = {
-         ...(existing ?? entry),
-         updated: Math.max(existing?.updated ?? entry.updated, entry.updated),
-         viewing,
-         progress,
-         pending: !viewing && !completedSeries(progress) && (existing?.pending || entry.pending),
-         favorite: existing?.favorite || entry.favorite,
-         liked: existing?.liked || entry.liked,
-         watching: existing?.watching ?? entry.watching,
-      };
-   }
-   return combined;
-}
 
 /**
  * Formats the number of distinct titles in a snapshot.
@@ -105,31 +54,6 @@ function utf8Size(contents: string) {
       bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
    }
    return bytes;
-}
-
-/**
- * Serializes a complete library using the backup format.
- * @param library Library records to export.
- * @param date Time of export.
- * @returns The JSON content written to the backup file.
- */
-function backupContents(library: Library, date: Date) {
-   return JSON.stringify({ version: 1, exportedAt: date.toISOString(), library }, null, 2);
-}
-
-/**
- * Reads a versioned Peliss backup or a legacy library snapshot.
- * @param contents The selected backup's text.
- * @returns The validated library, or null for an invalid backup.
- */
-function parseBackup(contents: string): Library | null {
-   try {
-      const result = backupSchema.safeParse(JSON.parse(contents.replace(/^\uFEFF/, '')));
-      return result.success ? result.data : null;
-   } catch (error) {
-      if (error instanceof SyntaxError) return null;
-      throw error;
-   }
 }
 
 /**
@@ -251,7 +175,7 @@ export function Backup() {
    const [syncImportedRatings, setSyncImportedRatings] = useState(false);
    const [backup, setBackup] = useState<{
       name: string;
-      library: Library;
+      data: BackupData;
       hasRatings: boolean;
       size: number;
    }>();
@@ -259,10 +183,10 @@ export function Backup() {
    const [showContents, setShowContents] = useState(false);
    const [confirmReplace, setConfirmReplace] = useState(false);
    const [feedback, setFeedback] = useState<NoticeMessage>();
-   const hasLibrary = Object.keys(s.library).length > 0;
+   const hasLibrary = hasData(s.data);
    const exportSize = useMemo(
-      () => (hasLibrary ? fileSize(utf8Size(backupContents(s.library, new Date()))) : undefined),
-      [hasLibrary, s.library]
+      () => (hasLibrary ? fileSize(utf8Size(backupContents(s.data, new Date()))) : undefined),
+      [hasLibrary, s.data]
    );
    const disabled = !!operation;
    const divider = { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth };
@@ -292,8 +216,8 @@ export function Backup() {
          if (!file) return;
          setBackup(undefined);
          dismissFeedback();
-         const library = parseBackup(await file.text());
-         if (!library) {
+         const data = parseBackup(await file.text());
+         if (!data) {
             setFeedback({
                text: 'Elige un archivo de respaldo válido de Peliss.',
                error: true,
@@ -302,11 +226,11 @@ export function Backup() {
          }
          setImportMode('Añadir');
          setSyncImportedRatings(false);
-         const hasRatings = Object.values(library).some(
+         const hasRatings = Object.values(data.library).some(
             ({ viewing, progress }) => (viewing?.rating ?? progress?.rating ?? null) !== null
          );
          const size = file.size || (await file.arrayBuffer()).byteLength;
-         setBackup({ name: file.name, library, hasRatings, size });
+         setBackup({ name: file.name, data, hasRatings, size });
       } catch {
          setFeedback({
             text: 'No pudimos leer el archivo. Vuelve a seleccionarlo.',
@@ -330,9 +254,8 @@ export function Backup() {
       setOperation('import');
       dismissFeedback();
       try {
-         const incoming = applyImportedRatingPermission(backup.library, syncImportedRatings);
-         await s.commit((current) =>
-            mode === 'Añadir' ? addToLibrary(current, incoming) : incoming
+         await s.edit((current) =>
+            importData(current, backup.data, mode === 'Reemplazar', syncImportedRatings)
          );
          setBackup(undefined);
          setFeedback({
@@ -362,7 +285,7 @@ export function Backup() {
       try {
          const date = new Date();
          const name = `Peliss-${dayKey(date)}`;
-         const contents = backupContents(s.library, date);
+         const contents = backupContents(s.data, date);
          const result =
             action === 'download'
                ? { text: await downloadBackup(contents, name) }
@@ -439,8 +362,10 @@ export function Backup() {
                         <T color={c.muted}>
                            Películas y series guardadas, incluidas Por ver y Favoritas.
                         </T>
-                        <T color={c.muted}>Historial de películas y progreso de series.</T>
-                        <T color={c.muted}>Calificaciones, reseñas y categorías personales.</T>
+                        <T color={c.muted}>
+                           Historial de vistas, calificaciones, reseñas y etiquetas.
+                        </T>
+                        <T color={c.muted}>Colecciones y preferencias de favoritos.</T>
                      </View>
                   )}
                   <View style={[l.between, l.row, { paddingTop: l.feedback.gap }]}>
@@ -466,26 +391,36 @@ export function Backup() {
                         Revisar importación
                      </T>
                      <View style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}>
-                        <T kind="label" style={l.fill} numberOfLines={2}>
-                           {backup.name}
-                        </T>
-                        <T
-                           kind="small"
-                           color={c.muted}
-                           style={{ flexShrink: 1, textAlign: 'right' }}
-                        >
-                           {titleCount(Object.keys(backup.library).length)} ·{' '}
-                           {fileSize(backup.size)}
-                        </T>
+                        <Icon name="fileUp" color={c.muted} />
+                        <View style={[l.fill, l.coverTitle]}>
+                           <T kind="label" numberOfLines={2}>
+                              {backup.name}
+                           </T>
+                           <T kind="small" color={c.muted}>
+                              {[
+                                 titleCount(Object.keys(backup.data.library).length),
+                                 'savedCollections' in backup.data &&
+                                 backup.data.savedCollections.length
+                                    ? backup.data.savedCollections.length === 1
+                                       ? '1 colección'
+                                       : `${backup.data.savedCollections.length} colecciones`
+                                    : undefined,
+                                 fileSize(backup.size),
+                              ]
+                                 .filter(Boolean)
+                                 .join(' · ')}
+                           </T>
+                        </View>
                      </View>
                   </View>
                   <View style={l.feedback}>
-                     <T kind="label">¿Cómo quieres importar la copia?</T>
                      <Segments options={importModes} value={importMode} onChange={setImportMode} />
                      <T color={importMode === 'Reemplazar' ? c.danger : c.muted}>
                         {importMode === 'Añadir'
-                           ? 'Conserva tus listas, historial y progreso actuales. La copia aporta los títulos y datos que te faltan.'
-                           : 'Borra la biblioteca actual y conserva únicamente el contenido del archivo.'}
+                           ? 'Añade los títulos y datos que te faltan, conservando tus registros actuales.'
+                           : 'savedCollections' in backup.data
+                             ? 'Reemplaza tus títulos, colecciones, películas destacadas y orden de favoritos por los de la copia.'
+                             : 'Reemplaza tus títulos y conserva las colecciones, las películas destacadas y el orden de favoritos.'}
                      </T>
                   </View>
                   {backup.hasRatings && (
@@ -553,9 +488,14 @@ export function Backup() {
             <Sheet title="¿Reemplazar tu biblioteca?" close={() => setConfirmReplace(false)}>
                <View style={l.group}>
                   <T color={c.muted}>
-                     Se eliminará el contenido actual. Tu biblioteca quedará con{' '}
-                     {titleCount(Object.keys(backup.library).length)} de la copia.
+                     Los {titleCount(Object.keys(backup.data.library).length)} de la copia
+                     sustituirán los títulos y registros actuales.
                   </T>
+                  {s.account && (
+                     <T color={c.danger}>
+                        El reemplazo también afectará a los demás dispositivos de tu cuenta.
+                     </T>
+                  )}
                   <View style={l.row}>
                      <Button
                         title="Cancelar"

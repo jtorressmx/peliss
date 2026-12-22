@@ -82,7 +82,7 @@ function filterTitles(entries: Entry[], filters: LibraryFilter) {
  */
 function FavoritesLink() {
    const s = useSession();
-   const { library, profileHighlights } = s;
+   const { library, data: profileHighlights } = s;
    const favorite = useMemo(() => {
       const { banners } = summarize(library, profileHighlights, new Map());
       return banners.find(({ favorite, movie }) => favorite && (movie.backdrop || movie.poster))

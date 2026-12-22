@@ -457,6 +457,8 @@ export const layout = StyleSheet.create({
    },
    panel: { borderRadius: 24, padding: 20 },
    group: { gap: 16 },
+   profileAccountAlert: { marginBottom: 16 },
+   settingsContent: { gap: pageInset, paddingTop: 16 },
    choiceRow: { minHeight: 56, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14 },
    choiceIndex: { minWidth: 32, textAlign: 'center' },
    widgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },

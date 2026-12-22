@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,7 +24,7 @@ import { useTabContentStyle } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { readCollectionHighlight, saveCollectionHighlight } from '@/src/storage';
+
 import { useTabListScroll } from '@/src/tab-scroll';
 import { ink, layout as l, posterIconSize, shade, useColors } from '@/src/theme';
 import { useCollection } from '@/src/title-groups';
@@ -501,11 +501,10 @@ export function CollectionDetail({ collection }: { collection: SavedCollection }
    const c = useColors();
    const safe = useSafeAreaInsets();
    const coverStyle = useDetailCoverStyle();
-   const [savedHighlight, setHighlight] = useState<{ id: number; key: string | null }>();
    const [savingHighlight, setSavingHighlight] = useState(false);
    const [choosingHighlight, setChoosingHighlight] = useState(false);
    const highlightWrite = useRef(false);
-   const highlight = savedHighlight?.id === collection.id ? savedHighlight.key : undefined;
+   const highlight = s.data.picks[collection.id] ?? null;
    const { items } = useCollection(collection.id);
    const today = dayKey();
    const parts = (items ?? collection.movies).filter(isCatalogTitle);
@@ -518,34 +517,22 @@ export function CollectionDetail({ collection }: { collection: SavedCollection }
    const favoriteAction = favorite ? 'Cambiar favorita' : 'Elegir favorita';
    const liked = s.savedCollections.some(({ id }) => id === collection.id);
 
-   useEffect(() => {
-      let active = true;
-      const id = collection.id;
-      void readCollectionHighlight(id).then(
-         (key) => {
-            if (active) setHighlight({ id, key });
-         },
-         () => {
-            if (active) notify('No se pudo cargar la película destacada.');
-         }
-      );
-      return () => {
-         active = false;
-      };
-   }, [collection.id]);
-
    /**
     * Saves one highlighted movie independently from the collection's like.
     * @param key Movie key to highlight, or null to clear the selection.
     * @returns A promise for the local preference update.
     */
    async function changeHighlight(key: string | null) {
-      if (highlightWrite.current || highlight === undefined) return;
+      if (highlightWrite.current) return;
       highlightWrite.current = true;
       setSavingHighlight(true);
       try {
-         await saveCollectionHighlight(collection.id, key);
-         setHighlight({ id: collection.id, key });
+         await s.edit((data) => {
+            const picks = { ...data.picks };
+            if (key === null) delete picks[collection.id];
+            else picks[collection.id] = key;
+            return { ...data, picks };
+         });
          setChoosingHighlight(false);
       } catch {
          notify('No se pudo guardar la película destacada', 'Vuelve a intentarlo.');
@@ -614,15 +601,13 @@ export function CollectionDetail({ collection }: { collection: SavedCollection }
                         title="Películas"
                         waitForArtwork
                         action={
-                           highlight !== undefined && (
-                              <Button
-                                 compact
-                                 variant="gold"
-                                 icon="personal"
-                                 title={favoriteAction}
-                                 onPress={() => setChoosingHighlight(true)}
-                              />
-                           )
+                           <Button
+                              compact
+                              variant="gold"
+                              icon="personal"
+                              title={favoriteAction}
+                              onPress={() => setChoosingHighlight(true)}
+                           />
                         }
                      />
                      {movies.map((movie, index) => (
@@ -654,7 +639,7 @@ export function CollectionDetail({ collection }: { collection: SavedCollection }
                </ArtworkSection>
             )}
          </View>
-         {choosingHighlight && highlight !== undefined && (
+         {choosingHighlight && (
             <CollectionFavoritePicker
                movies={movies}
                current={favorite ? highlight : null}

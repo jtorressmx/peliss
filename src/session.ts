@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
-import type { ProfileHighlights } from '@/src/activity';
+import type { Edit, JournalData } from '@/src/journal';
+import type { Account } from '@/src/storage';
 import type { Catalog, Entry, Film, Library, SavedCollection } from '@/src/model';
 import type { AppearancePreference } from '@/src/theme';
 
@@ -10,7 +11,8 @@ export type Tab = 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
    | {
-        name: 'Ajustes' | 'TMDB' | 'Vincular' | 'Copias' | 'Favoritos' | 'Series favoritas';
+        name:
+           'Cuenta' | 'Ajustes' | 'TMDB' | 'Vincular' | 'Copias' | 'Favoritos' | 'Series favoritas';
      }
    | { name: 'Ruleta'; catalog: Catalog | 'Explorar'; movies: Film[] }
    | { name: 'Colección'; collection: SavedCollection }
@@ -20,8 +22,9 @@ export interface Session {
    library: Library;
    savedCollections: SavedCollection[];
    setCollectionLiked: (collection: SavedCollection, liked: boolean) => Promise<void>;
-   profileHighlights: ProfileHighlights;
-   setProfileHighlights: (highlights: ProfileHighlights) => void;
+   data: JournalData;
+   account: Account | null;
+   edit: (edit: Edit) => Promise<void>;
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
    cover: number;
@@ -38,7 +41,6 @@ export interface Session {
    open: (route: Route) => void;
    back: () => void;
    registerBackGuard: (guard: () => boolean) => () => void;
-   commit: (update: (current: Library) => Library) => Promise<void>;
    update: (
       movie: Film,
       change: Partial<

@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+export const accountKey = 'peliss.account';
+export const authKey = 'peliss.auth';
 export const keyName = 'peliss.tmdb';
 export const sessionKey = 'peliss.session';
 const browserCredentials = new Map<string, string>();
@@ -14,7 +16,7 @@ const browserCredentials = new Map<string, string>();
 function rememberOnWeb(name: string) {
    return (
       __DEV__ &&
-      (name === keyName || name === sessionKey) &&
+      name.startsWith('peliss.') &&
       typeof window !== 'undefined' &&
       ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
    );

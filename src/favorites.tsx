@@ -21,7 +21,7 @@ import { notify } from '@/src/notice';
 import { searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
-import { saveTier } from '@/src/storage';
+
 import {
    ColorsContext,
    ink,
@@ -712,13 +712,13 @@ export function Favorites() {
          media,
          collections: tierKeys.map((tier) => ({
             tier,
-            entries: s.profileHighlights[tier]
+            entries: s.data[tier]
                .filter((id) => active.has(id))
                .slice(0, limit)
                .map((id) => s.library[id]),
          })),
       };
-   }, [s.library, s.profileHighlights]);
+   }, [s.library, s.data]);
    const selected = collections.find(({ tier }) => tier === picker);
    const populated = collections.filter(({ entries }) => entries.length);
 
@@ -732,8 +732,7 @@ export function Favorites() {
       if (busy) return;
       setBusy(true);
       try {
-         await saveTier(tier, ids);
-         s.setProfileHighlights({ ...s.profileHighlights, [tier]: ids });
+         await s.edit((data) => ({ ...data, [tier]: ids }));
          setPicker(undefined);
       } catch {
          notify('No se pudieron guardar tus favoritos', 'Vuelve a intentarlo.');
