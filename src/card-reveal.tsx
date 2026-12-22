@@ -9,7 +9,7 @@ export type ArtworkResult = 'new' | 'cached' | 'fallback' | 'cached-pending';
 export type ArtworkSettled = (result: ArtworkResult) => void;
 
 /**
- * Keeps the card in place while its images settle, then reveals it as one unit.
+ * Reveals cards after image loading while keeping poster labels available to assistive tools.
  * @param props Card options.
  * @param props.images Number of images that must display or reach their fallback.
  * @param props.shape Placeholder layout.
@@ -41,6 +41,7 @@ export function CardReveal({
    const ready = artworkReady && canReveal;
    useSectionArtworkReveal(ready && shape !== 'cover' && shape !== 'detailCover');
    const keepContentVisible = shape === 'detailCover';
+   const accessible = ready || keepContentVisible || shape === 'poster';
    const waitingForNew = loaded.size < images;
    const animate = waitingVisible && states.includes('new');
    const [opacity] = useState(() => new Animated.Value(0));
@@ -107,8 +108,8 @@ export function CardReveal({
       <View style={[l.cardReveal, style]} accessibilityState={{ busy: !ready }}>
          <Animated.View
             pointerEvents={ready || keepContentVisible ? 'auto' : 'none'}
-            aria-hidden={!ready && !keepContentVisible}
-            importantForAccessibility={ready || keepContentVisible ? 'auto' : 'no-hide-descendants'}
+            aria-hidden={!accessible}
+            importantForAccessibility={accessible ? 'auto' : 'no-hide-descendants'}
             style={{
                opacity: keepContentVisible
                   ? 1
