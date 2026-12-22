@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
-import { dayKey, type Library, librarySchema } from '@/src/model';
+import { completedSeries, dayKey, type Library, librarySchema } from '@/src/model';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
 import { ink, layout as l, useColors } from '@/src/theme';
@@ -50,24 +50,24 @@ function applyImportedRatingPermission(library: Library, syncRatings: boolean): 
  * Adds a backup's titles, list memberships and missing records to the library.
  * @param current The current library.
  * @param incoming The validated backup.
- * @returns A library that preserves existing viewing and progress records.
+ * @returns Merged records with completed viewings taking precedence over pending flags.
  */
 function addToLibrary(current: Library, incoming: Library): Library {
    const combined = { ...current };
    for (const [id, entry] of Object.entries(incoming)) {
       const existing = current[id];
-      combined[id] = existing
-         ? {
-              ...existing,
-              updated: Math.max(existing.updated, entry.updated),
-              viewing: existing.viewing ?? entry.viewing,
-              progress: existing.progress ?? entry.progress,
-              pending: existing.pending || entry.pending,
-              favorite: existing.favorite || entry.favorite,
-              liked: existing.liked || entry.liked,
-              watching: existing.watching ?? entry.watching,
-           }
-         : entry;
+      const viewing = existing?.viewing ?? entry.viewing;
+      const progress = existing?.progress ?? entry.progress;
+      combined[id] = {
+         ...(existing ?? entry),
+         updated: Math.max(existing?.updated ?? entry.updated, entry.updated),
+         viewing,
+         progress,
+         pending: !viewing && !completedSeries(progress) && (existing?.pending || entry.pending),
+         favorite: existing?.favorite || entry.favorite,
+         liked: existing?.liked || entry.liked,
+         watching: existing?.watching ?? entry.watching,
+      };
    }
    return combined;
 }
