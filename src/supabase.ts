@@ -1,9 +1,18 @@
 import 'react-native-url-polyfill/auto';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 
+import { hasData, importData } from '@/src/backup-data';
 import { accountKey, authKey, readCredential, writeCredential } from '@/src/credentials';
-import { Conflict, exchangeSchema, reconcile, type Replica, uploadBatch } from '@/src/journal';
+import {
+   Conflict,
+   editReplica,
+   exchangeSchema,
+   reconcile,
+   type Replica,
+   uploadBatch,
+} from '@/src/journal';
 import { type Account, accountSchema, loadReplica, saveReplica } from '@/src/storage';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://amvwrxhyudilekikbnif.supabase.co';
@@ -12,6 +21,15 @@ const publishableKey =
    'sb_publishable_w58-G8buW5gHx3OP1R78Pw_K0PZx58m';
 export const configured = !!url && !!publishableKey;
 let client: SupabaseClient | undefined;
+const profilePhotoBucket = 'profile-photos';
+export const profilePhotoLifetime = 300;
+const profileRow = z.object({ username: z.string().trim().min(1) });
+const profilePhotoRow = z.object({
+   bucket_id: z.literal(profilePhotoBucket),
+   object_path: z.string().min(1),
+});
+
+export type AccountProfile = { username?: string; photoUrl?: string };
 
 export class AccessDenied extends Error {}
 export class SessionExpired extends Error {}
@@ -83,6 +101,52 @@ export async function exchange(account: Account, replica: Replica) {
 }
 
 /**
+ * Reads the assigned username and signs the latest private profile photo.
+ * @param accountId Expected signed-in user.
+ * @param signal Cancels profile lookups when the account changes or closes.
+ * @returns Independently updated identity fields for the UI.
+ */
+export async function readAccountProfile(
+   accountId: string,
+   signal: AbortSignal
+): Promise<AccountProfile> {
+   const api = supabase();
+   const { data: auth, error: authError } = await api.auth.getSession();
+   if (authError) throw authError;
+   if (auth.session?.user.id !== accountId || signal.aborted) return {};
+
+   const [profile, photo] = await Promise.allSettled([
+      api
+         .rpc('get_my_profile')
+         .abortSignal(signal)
+         .maybeSingle()
+         .then(({ data, error }) => {
+            if (error) throw error;
+            return data ? profileRow.parse(data).username : undefined;
+         }),
+      api
+         .rpc('get_my_profile_photo')
+         .abortSignal(signal)
+         .maybeSingle()
+         .then(async ({ data, error }) => {
+            if (error) throw error;
+            if (!data || signal.aborted) return undefined;
+            const row = profilePhotoRow.parse(data);
+            if (!row.object_path.startsWith(accountId + '/')) return undefined;
+            const signed = await api.storage
+               .from(row.bucket_id)
+               .createSignedUrl(row.object_path, profilePhotoLifetime);
+            if (signed.error) throw signed.error;
+            return signed.data.signedUrl;
+         }),
+   ]);
+   return {
+      ...(profile.status === 'fulfilled' && { username: profile.value }),
+      ...(photo.status === 'fulfilled' && { photoUrl: photo.value }),
+   };
+}
+
+/**
  * Ends this installation's session while retaining its offline journal.
  * @param online Whether the server can revoke the local session.
  * @returns Completion of device credential removal.
@@ -100,27 +164,53 @@ export async function signOut(online: boolean) {
 }
 
 /**
- * Verifies membership before switching libraries. Pending edits are never uploaded here.
+ * Verifies membership, merges the device library and uploads pending changes.
  * @param email Assigned email address.
  * @param password Password used only for this request.
- * @returns Completion of the account switch.
+ * @param progress Receives the percentage after each completed sign-in stage.
+ * @returns Whether the account still has changes waiting to sync.
  */
-export async function signIn(email: string, password: string) {
+export async function signIn(email: string, password: string, progress: (percent: number) => void) {
    const { data, error } = await supabase().auth.signInWithPassword({ email, password });
    if (error?.code === 'invalid_credentials') throw new InvalidLogin();
    if (error) throw error;
    try {
       const account = accountSchema.parse(data.user);
-      const replica = await loadReplica(account);
-      const reply = await exchange(account, { ...replica, pending: [] });
+      progress(25);
+      const stored = await loadReplica(account);
+      const reply = await exchange(account, { ...stored, pending: [] });
+      let replica = stored;
+      let canUpload = true;
       if (!reply.accepted) {
          try {
-            await saveReplica(account, reconcile(replica, replica, reply));
+            replica = reconcile(stored, stored, reply);
          } catch (problem) {
             if (!(problem instanceof Conflict)) throw problem;
+            canUpload = false;
          }
       }
+      progress(50);
+      if (!replica.guestImported) {
+         const { data: guest } = await loadReplica(null);
+         if (hasData(guest)) {
+            replica = {
+               ...editReplica(replica, (current) => importData(current, guest, false, false), true),
+               guestImported: true,
+            };
+         }
+      }
+      if (replica !== stored) await saveReplica(account, replica);
       await writeCredential(accountKey, JSON.stringify(account));
+      if (!replica.pending.length || !canUpload) return !!replica.pending.length;
+      progress(75);
+      try {
+         const uploaded = await exchange(account, replica);
+         const next = reconcile(replica, replica, uploaded);
+         await saveReplica(account, next);
+         return !!next.pending.length;
+      } catch {
+         return true;
+      }
    } catch (problem) {
       await signOut(true);
       throw problem;
