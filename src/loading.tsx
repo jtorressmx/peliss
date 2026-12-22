@@ -8,12 +8,10 @@ import { T } from '@/src/ui';
 type Preview = 'cover' | 'posters' | 'list' | 'controls';
 
 /**
- * Indicates a pending request without moving the surrounding content.
- * Takes no inputs.
- * @returns A small progress bar that respects reduced motion.
+ * Animates pending feedback when the system allows motion. Takes no inputs.
+ * @returns An animated value ranging from zero to one.
  */
-function PendingBar() {
-   const c = useColors();
+function useLoadingAnimation() {
    const [position] = useState(() => new Animated.Value(0));
    useEffect(() => {
       const animation = Animated.loop(
@@ -48,6 +46,16 @@ function PendingBar() {
          animation.stop();
       };
    }, [position]);
+   return position;
+}
+
+/**
+ * Indicates a pending request without moving the surrounding content. Takes no inputs.
+ * @returns A small progress bar that respects reduced motion.
+ */
+function PendingBar() {
+   const c = useColors();
+   const position = useLoadingAnimation();
    return (
       <View aria-hidden style={[l.loadingTrack, { backgroundColor: c.line }]}>
          <Animated.View
@@ -79,10 +87,17 @@ function PendingBar() {
  */
 function LoadingPreview({ preview, rows }: { preview: Preview; rows: number }) {
    const c = useColors();
+   const position = useLoadingAnimation();
+   const opacity = position.interpolate({ inputRange: [0, 1], outputRange: [1, 0.6] });
    const fill = { backgroundColor: c.line };
-   if (preview === 'cover') return <View aria-hidden style={[l.loadingCover, fill]} />;
+   if (preview === 'cover')
+      return <Animated.View aria-hidden style={[l.loadingCover, fill, { opacity }]} />;
    return (
-      <View aria-hidden importantForAccessibility="no-hide-descendants" style={l.group}>
+      <Animated.View
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+         style={[l.group, { opacity }]}
+      >
          {Array.from({ length: rows }, (_, row) => (
             <View key={row} style={preview === 'posters' ? l.similarRow : l.row}>
                {preview === 'posters' ? (
@@ -108,7 +123,7 @@ function LoadingPreview({ preview, rows }: { preview: Preview; rows: number }) {
                )}
             </View>
          ))}
-      </View>
+      </Animated.View>
    );
 }
 
