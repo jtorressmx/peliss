@@ -5,7 +5,6 @@ import { readCredential, sessionKey, writeCredential } from '@/src/credentials';
 import {
    type Catalog,
    catalogs,
-   dayKey,
    documentaryGenre,
    type Film,
    filmSchema,
@@ -405,6 +404,7 @@ function catalogFilm(movie: z.infer<typeof summary>, catalog: Catalog) {
       title: movie.title,
       originalTitle: movie.original_title,
       year: movie.release_date?.slice(0, 4) ?? '',
+      releaseDate: z.iso.date().safeParse(movie.release_date).data,
       genre: names[movie.genre_ids[0]] ?? (tv ? 'Serie' : 'Cine'),
       genres: movie.genre_ids.map((id) => names[id]).filter(Boolean),
       language: movie.original_language,
@@ -1134,7 +1134,7 @@ export async function publish(
 }
 
 /**
- * Loads released collection entries in release order.
+ * Loads collection entries with a known date in release order.
  * @param key Catalog credential.
  * @param id Collection identifier.
  * @param signal Cancels the collection request.
@@ -1145,17 +1145,14 @@ export async function collectionMovies(key: string, id: number, signal: AbortSig
       signal,
    });
    const raw = z.object({ parts: z.array(z.unknown()) }).parse(data);
-   const releasedPart = summary.extend({ release_date: z.iso.date() });
+   const datedPart = summary.extend({ release_date: z.iso.date() });
    const parts = raw.parts.flatMap((item) => {
       if (!matchesMedia(item, 'Películas')) return [];
-      const part = releasedPart.safeParse(item);
+      const part = datedPart.safeParse(item);
       return part.success ? [part.data] : [];
    });
-   const today = dayKey();
    return catalogMovies({
-      results: parts
-         .filter((movie) => movie.release_date <= today)
-         .sort((a, b) => a.release_date.localeCompare(b.release_date)),
+      results: parts.sort((a, b) => a.release_date.localeCompare(b.release_date)),
    });
 }
 

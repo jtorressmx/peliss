@@ -24,6 +24,7 @@ export const filmSchema = z.object({
    title: z.string(),
    originalTitle: z.string().optional(),
    year: z.string(),
+   releaseDate: z.iso.date().optional(),
    genre: z.string(),
    genres: z.array(z.string()).optional(),
    language: z.string().optional(),
@@ -240,6 +241,16 @@ export function dayKey(day = new Date()) {
       String(day.getMonth() + 1).padStart(2, '0'),
       String(day.getDate()).padStart(2, '0'),
    ].join('-');
+}
+
+/**
+ * Checks whether an installment has a future release date.
+ * @param movie Catalog title with an optional release date.
+ * @param today Current local date key.
+ * @returns Whether the release is scheduled after today.
+ */
+export function isUpcomingRelease(movie: Film, today = dayKey()) {
+   return !!movie.releaseDate && movie.releaseDate > today;
 }
 
 /**

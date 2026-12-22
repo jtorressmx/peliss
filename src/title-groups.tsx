@@ -2,11 +2,11 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 
 import { Loading } from '@/src/loading';
-import { type Film, gridColumns, libraryKey } from '@/src/model';
+import { dayKey, type Film, gridColumns, isUpcomingRelease, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
 import { collectionPosterRatio, layout as l } from '@/src/theme';
 import { collectionMovies } from '@/src/tmdb';
-import { Button, ShelfHeading, Tap } from '@/src/ui';
+import { Button, ShelfHeading, T, Tap } from '@/src/ui';
 
 type CollectionTile = (movie: Film, position: number) => ReactNode;
 
@@ -153,6 +153,9 @@ export function MovieCollection({
    const s = useSession();
    const collection = movie.collection;
    const { items, failed, retry } = state;
+   const today = dayKey();
+   const released = items?.filter((item) => !isUpcomingRelease(item, today));
+   const upcomingCount = (items?.length ?? 0) - (released?.length ?? 0);
    const current = libraryKey(movie);
    const liked = s.savedCollections.some(({ id }) => id === collection?.id);
    if (!collection || items?.length === 0 || (!items && (!s.connected || !s.credential)))
@@ -176,7 +179,28 @@ export function MovieCollection({
             }
          />
          {items ? (
-            <Sequence key={collection.id} items={items} current={current} tile={tile} />
+            <>
+               {!!released?.length && (
+                  <Sequence key={collection.id} items={released} current={current} tile={tile} />
+               )}
+               {upcomingCount > 0 && (
+                  <T kind="small">
+                     {upcomingCount === 1
+                        ? '1 próximo estreno'
+                        : `${upcomingCount} próximos estrenos`}
+                  </T>
+               )}
+               <View style={l.moreTitles}>
+                  <Button
+                     title="Ver colección"
+                     compact
+                     variant="soft"
+                     onPress={() =>
+                        s.open({ name: 'Colección', collection: { ...collection, movies: items } })
+                     }
+                  />
+               </View>
+            </>
          ) : failed ? (
             <Button variant="soft" title="Reintentar carga de la colección" onPress={retry} />
          ) : (
