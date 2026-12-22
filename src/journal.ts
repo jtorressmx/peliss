@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import { type Film, interactionSchema, librarySchema, savedCollectionsSchema } from '@/src/model';
+import {
+   cleanRewatches,
+   type Film,
+   interactionSchema,
+   librarySchema,
+   savedCollectionsSchema,
+} from '@/src/model';
 
 export const journalSchema = z.object({
    library: librarySchema,
@@ -89,6 +95,34 @@ export function editReplica(current: Replica, edit: Edit, linked: boolean): Repl
       if (!equal(before.get(key), after.get(key))) pending.add(key);
    }
    return { ...current, data, pending: [...pending] };
+}
+
+/**
+ * Removes estimates and marks the affected titles for the next upload.
+ * @param data Local journal or incoming changes.
+ * @param pending Upload queue for linked accounts.
+ * @returns The original data when the history is already clean.
+ */
+function cleanJournal(data: JournalData, pending?: Set<string>): JournalData {
+   const library = cleanRewatches(data.library);
+   if (library === data.library) return data;
+   if (pending) {
+      for (const [id, entry] of Object.entries(library))
+         if (entry !== data.library[id]) pending.add('title:' + id);
+   }
+   return { ...data, library };
+}
+
+/**
+ * Discards legacy repeat estimates and queues corrected titles for linked accounts.
+ * @param current Replica read from storage or received from sync.
+ * @param linked Whether the journal belongs to a linked account.
+ * @returns The original replica when no records changed.
+ */
+export function cleanReplica(current: Replica, linked: boolean): Replica {
+   const pending = new Set(current.pending);
+   const data = cleanJournal(current.data, linked ? pending : undefined);
+   return data === current.data ? current : { ...current, data, pending: [...pending] };
 }
 
 /**
@@ -213,9 +247,12 @@ export function reconcile(
          if (equal(outgoing.get(key), items.get(key))) pending.delete(key);
    } else {
       const remote = new Map(Object.entries(reply.changes));
-      const normalized = records(
-         unpack(new Map([...remote].filter(([, value]) => value !== null)), current.data)
+      const incoming = unpack(
+         new Map([...remote].filter(([, value]) => value !== null)),
+         current.data
       );
+      const corrections = new Set<string>();
+      const normalized = records(cleanJournal(incoming, corrections));
       const conflicts: string[] = [];
       for (const key of remote.keys()) {
          const value = normalized.get(key);
@@ -223,7 +260,8 @@ export function reconcile(
             conflicts.push(key);
             if (resolution !== 'remote') continue;
          }
-         pending.delete(key);
+         if (corrections.has(key)) pending.add(key);
+         else pending.delete(key);
          if (value === undefined) items.delete(key);
          else items.set(key, value);
       }

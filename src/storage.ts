@@ -6,7 +6,7 @@ import type { ProfileHighlights } from '@/src/activity';
 import { restoreCatalogPages } from '@/src/catalog-cache';
 import { accountKey, keyName, readCredential, sessionKey } from '@/src/credentials';
 import { librarySchema, preferencesSchema, savedCollectionsSchema } from '@/src/model';
-import { emptyReplica, replicaSchema, type Replica } from '@/src/journal';
+import { cleanReplica, emptyReplica, replicaSchema, type Replica } from '@/src/journal';
 import type { TmdbSync } from '@/src/session';
 import { type AppearancePreference, appearances } from '@/src/theme';
 
@@ -141,7 +141,12 @@ async function readJournal(key: string) {
  */
 export async function loadReplica(account: Account | null): Promise<Replica> {
    const stored = await readJournal(scoped(journalKey, account));
-   if (stored) return replicaSchema.parse(JSON.parse(stored));
+   if (stored) {
+      const current = replicaSchema.parse(JSON.parse(stored));
+      const next = cleanReplica(current, !!account);
+      if (next !== current) await saveReplica(account, next);
+      return next;
+   }
    const replica = emptyReplica();
    if (account) return replica;
    const [saved, film, series, tier, seriesTier, savedCollections, keys] = await Promise.all([
@@ -167,7 +172,9 @@ export async function loadReplica(account: Account | null): Promise<Replica> {
       savedCollections,
       picks,
    };
-   return replica;
+   const next = cleanReplica(replica, false);
+   if (next !== replica) await saveReplica(account, next);
+   return next;
 }
 
 /**
