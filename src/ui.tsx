@@ -53,6 +53,7 @@ import ScoreIcon from '@/assets/icons/Star.svg';
 import PersonalIcon from '@/assets/icons/Star105.svg';
 import GoldEmptyIcon from '@/assets/icons/Star106.svg';
 import SmallIcon from '@/assets/icons/Star9106.svg';
+import LikeIcon from '@/assets/icons/ThumbsUp.svg';
 import TimerIcon from '@/assets/icons/Timer.svg';
 import SeriesIcon from '@/assets/icons/TvMinimalPlay.svg';
 import ProfileIcon from '@/assets/icons/UserRound.svg';
@@ -94,6 +95,7 @@ const icons = {
    heartLight: HeartLightIcon,
    heart: HeartIcon,
    heartFilled: HeartFilledIcon,
+   like: LikeIcon,
    laurels: LaurelsIcon,
    library: LibraryIcon,
    plus: PlusIcon,

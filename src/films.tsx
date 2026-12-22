@@ -1073,11 +1073,22 @@ export function Detail({
             <Hero movie={film} detail random={random} />
             <View style={[l.between, l.pad, l.detailNavigation, { top: safe.top + l.group.gap }]}>
                <Round name="backLight" label="Volver" appearance="translucent" onPress={s.back} />
-               <FavoriteButton
-                  overlay
-                  favorite={!!entry?.favorite}
-                  onPress={() => s.update(film, { favorite: !entry?.favorite })}
-               />
+               {tv ? (
+                  <Round
+                     name="like"
+                     label={entry?.liked ? 'Quitar Me gusta' : 'Me gusta'}
+                     appearance={entry?.liked ? undefined : 'translucent'}
+                     active={!!entry?.liked}
+                     disabled={liking}
+                     onPress={toggleLike}
+                  />
+               ) : (
+                  <FavoriteButton
+                     overlay
+                     favorite={!!entry?.favorite}
+                     onPress={() => s.update(film, { favorite: !entry?.favorite })}
+                  />
+               )}
             </View>
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
@@ -1153,20 +1164,6 @@ export function Detail({
                   />
                </View>
             )}
-            {tv && (
-               <View style={l.wrap}>
-                  <Button
-                     compact
-                     title={entry?.liked ? 'Te gusta' : 'Me gusta'}
-                     label={entry?.liked ? 'Quitar Me gusta' : 'Guardar en Me gusta'}
-                     variant={entry?.liked ? 'soft' : 'quiet'}
-                     selected={!!entry?.liked}
-                     disabled={liking}
-                     onPress={toggleLike}
-                  />
-               </View>
-            )}
-
             <FilmInfo
                movie={film}
                loadingCredits={
