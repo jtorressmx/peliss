@@ -225,6 +225,7 @@ export function LibraryPage({
    const genreTags = summarizeGenres ? [`${filters.genres.length} géneros`] : filters.genres;
    const hasFilters = !!genreTags.length || !!filters.tags.length;
    const filtered = hasFilters || !!catalog || s.list !== 'Todo';
+   const isLibraryHome = !showCollections && !query.trim() && !filtered;
 
    /**
     * Records an intentional search in recency order.
@@ -335,7 +336,7 @@ export function LibraryPage({
                }))
             }
          />
-         {!showCollections && !query.trim() && !filtered && <FavoritesLink />}
+         {isLibraryHome && <FavoritesLink />}
          {showCollections && matchingCollections.length > 0 && <ShelfHeading title="Colecciones" />}
          {!showCollections && showSeriesFavorites && !hasSeriesShelf && (
             <ShelfHeading title="Series" action={<SeriesFavoritesButton />} />

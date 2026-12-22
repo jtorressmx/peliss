@@ -653,7 +653,7 @@ export function Button({
 }: {
    compact?: boolean;
    onPress: () => void;
-   variant?: 'primary' | 'soft' | 'quiet';
+   variant?: 'primary' | 'soft' | 'quiet' | 'gold';
    danger?: boolean;
    rounded?: boolean;
    selected?: boolean;
@@ -663,22 +663,12 @@ export function Button({
    | { title?: undefined; label: string; icon: IconName }
 )) {
    const c = useColors();
-   const color =
-      variant === 'primary'
-         ? ink.white
-         : danger
-           ? c.danger
-           : variant === 'soft'
-             ? c.accent
-             : c.text;
-   const backgroundColor =
-      variant === 'primary'
-         ? danger
-            ? c.dangerSurface
-            : c.primary
-         : variant === 'soft'
-           ? c.soft
-           : undefined;
+   const { color, backgroundColor } = {
+      primary: { color: ink.white, backgroundColor: danger ? c.dangerSurface : c.primary },
+      soft: { color: danger ? c.danger : c.accent, backgroundColor: c.soft },
+      quiet: { color: danger ? c.danger : c.text, backgroundColor: undefined },
+      gold: { color: c.goldText, backgroundColor: c.goldSurface },
+   }[variant];
    return (
       <Tap
          onPress={onPress}

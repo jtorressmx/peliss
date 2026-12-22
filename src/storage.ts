@@ -48,6 +48,26 @@ export function saveCollections(collections: SavedCollection[]) {
 }
 
 /**
+ * Reads the movie highlighted in one collection.
+ * @param collectionId The TMDB collection identifier.
+ * @returns A promise for the saved movie key, or null.
+ */
+export function readCollectionHighlight(collectionId: number) {
+   return AsyncStorage.getItem(`collectionHighlight:${collectionId}`);
+}
+
+/**
+ * Stores the collection's highlighted movie.
+ * @param collectionId The TMDB collection identifier.
+ * @param movieKey Highlighted movie key, or null to clear the highlight.
+ * @returns A promise for the storage write.
+ */
+export function saveCollectionHighlight(collectionId: number, movieKey: string | null) {
+   const key = `collectionHighlight:${collectionId}`;
+   return movieKey === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, movieKey);
+}
+
+/**
  * Restores optional search history. Takes no inputs.
  * @returns A promise for the saved terms or an empty history if unavailable.
  */
