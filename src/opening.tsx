@@ -34,7 +34,8 @@ const frontRow = [
 ];
 const styles = StyleSheet.create({
    layer: { position: 'absolute' },
-   mark: { position: 'absolute', width: logoSize, height: logoSize },
+   mark: { position: 'absolute', width: logoSize, height: logoSize, overflow: 'hidden' },
+   face: { width: logoSize, height: logoSize },
    name: { position: 'absolute', top: '50%', marginTop: logoSize / 2 },
    inside: { width: '100%', aspectRatio: 980 / 210 },
    bowl: { width: '100%', aspectRatio: 980 / 612 },
@@ -196,84 +197,92 @@ export function Opening({ onFinish }: { onFinish: () => void }) {
             l.center,
             {
                backgroundColor: c.openingBackground,
-               opacity: track(time, [duration - 210, duration], [1, 0]),
+               opacity: track(time, [duration - 95, duration], [1, 0]),
             },
          ]}
       >
          <Animated.View
             style={[
-               styles.name,
-               {
-                  opacity: track(time, [0, 200, 390, 540], [0, 1, 1, 0]),
-                  transform: [{ translateY: track(time, [0, 200], [0, -32]) }],
-               },
+               StyleSheet.absoluteFill,
+               l.center,
+               { opacity: track(time, [duration - 215, duration - 95], [1, 0]) },
             ]}
          >
-            <T kind="huge" color={c.openingText} maxFontSizeMultiplier={1.2}>
-               Peliss
-            </T>
-         </Animated.View>
-         <Animated.View style={bowlPosition}>
-            <Image source={require('@/assets/opening/inside.png')} style={styles.inside} />
-         </Animated.View>
-         {backRow.map(fallingKernel)}
-         <Animated.View
-            style={[
-               styles.mark,
-               {
-                  transform: [
-                     {
-                        translateY: track(
-                           time,
-                           [0, 200, 420, 570, 720, 816, 912, 1008, 1104, 1160, 1230],
-                           [
-                              0,
-                              -32,
-                              -32,
-                              peak * 0.78,
-                              peak,
-                              peak + bowl * 0.0325,
-                              peak + bowl * 0.13,
-                              peak + bowl * 0.2925,
-                              restingY,
-                              restingY - bowl * 0.055,
-                              restingY,
-                           ]
-                        ),
-                     },
-                     {
-                        rotate: time.interpolate({
-                           inputRange: [420, 730, 1104, 1230],
-                           outputRange: ['0deg', '-16deg', '6deg', '0deg'],
-                           extrapolate: 'clamp',
-                        }),
-                     },
-                     {
-                        scale: track(
-                           time,
-                           [420, 720, 1104],
-                           [1, (bowl * 0.64) / logoSize, (bowl * 0.58) / logoSize]
-                        ),
-                     },
-                  ],
-               },
-            ]}
-         >
-            <Image
-               source={require('@/assets/mark.png')}
-               style={l.fill}
-               priority="high"
-               onLoadEnd={() => setMarkReady(true)}
-            />
             <Animated.View
-               style={[StyleSheet.absoluteFill, { opacity: track(time, [1090, 1130], [0, 1]) }]}
+               style={[
+                  styles.name,
+                  {
+                     opacity: track(time, [0, 200, 390, 540], [0, 1, 1, 0]),
+                     transform: [{ translateY: track(time, [0, 200], [0, -32]) }],
+                  },
+               ]}
             >
-               <Image source={require('@/assets/opening/happy.png')} style={l.fill} />
+               <T kind="huge" color={c.openingText} maxFontSizeMultiplier={1.2}>
+                  Peliss
+               </T>
             </Animated.View>
-         </Animated.View>
-         {frontRow.map(fallingKernel)}
-         <Animated.View style={bowlPosition}>
-            <Image source={require('@/assets/opening/bowl.png')} style={styles.bowl} />
+            <Animated.View style={bowlPosition}>
+               <Image source={require('@/assets/opening/inside.png')} style={styles.inside} />
+            </Animated.View>
+            {backRow.map(fallingKernel)}
+            <Animated.View
+               style={[
+                  styles.mark,
+                  {
+                     transform: [
+                        {
+                           translateY: track(
+                              time,
+                              [0, 200, 420, 570, 720, 816, 912, 1008, 1104, 1160, 1230],
+                              [
+                                 0,
+                                 -32,
+                                 -32,
+                                 peak * 0.78,
+                                 peak,
+                                 peak + bowl * 0.0325,
+                                 peak + bowl * 0.13,
+                                 peak + bowl * 0.2925,
+                                 restingY,
+                                 restingY - bowl * 0.055,
+                                 restingY,
+                              ]
+                           ),
+                        },
+                        {
+                           rotate: time.interpolate({
+                              inputRange: [420, 730, 1104, 1230],
+                              outputRange: ['0deg', '-16deg', '6deg', '0deg'],
+                              extrapolate: 'clamp',
+                           }),
+                        },
+                        {
+                           scale: track(
+                              time,
+                              [420, 720, 1104],
+                              [1, (bowl * 0.64) / logoSize, (bowl * 0.58) / logoSize]
+                           ),
+                        },
+                     ],
+                  },
+               ]}
+            >
+               <Animated.View
+                  style={{ transform: [{ translateY: track(time, [1103, 1104], [0, -logoSize]) }] }}
+               >
+                  <Image
+                     source={require('@/assets/mark.png')}
+                     style={styles.face}
+                     priority="high"
+                     onLoadEnd={() => setMarkReady(true)}
+                  />
+                  <Image source={require('@/assets/opening/happy.png')} style={styles.face} />
+               </Animated.View>
+            </Animated.View>
+            {frontRow.map(fallingKernel)}
+            <Animated.View style={bowlPosition}>
+               <Image source={require('@/assets/opening/bowl.png')} style={styles.bowl} />
+            </Animated.View>
          </Animated.View>
       </Animated.View>
    );
