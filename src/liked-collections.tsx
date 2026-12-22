@@ -1,12 +1,42 @@
-import { StyleSheet, View } from 'react-native';
+import { useLayoutEffect, useRef, type ReactElement } from 'react';
+import { FlatList, View } from 'react-native';
 
 import { CardReveal } from '@/src/card-reveal';
+import { posterColumn, ShelfSeparator } from '@/src/collection';
 import { FilmTile, Poster } from '@/src/films';
-import { isCatalogTitle, type Library, libraryKey, type SavedCollection } from '@/src/model';
+import {
+   gridColumns,
+   isCatalogTitle,
+   type Library,
+   libraryKey,
+   type SavedCollection,
+} from '@/src/model';
+import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { layout as l, useColors } from '@/src/theme';
 import { TitleRows, useCollection } from '@/src/title-groups';
-import { Icon, Page, RatingValue, Round, ShelfHeading, T, Tap } from '@/src/ui';
+import { Page, RatingValue, Round, ShelfHeading, T, Tap } from '@/src/ui';
+
+/**
+ * Counts watched installments and averages the available personal ratings.
+ * @param movies The displayed installments.
+ * @param library Saved viewing records.
+ * @returns The viewing count, rating count and optional average.
+ */
+function collectionProgress(movies: SavedCollection['movies'], library: Library) {
+   let watched = 0;
+   let rated = 0;
+   let total = 0;
+   for (const movie of movies) {
+      const viewing = library[libraryKey(movie)]?.viewing;
+      if (!viewing) continue;
+      watched++;
+      if (viewing.rating === null) continue;
+      rated++;
+      total += viewing.rating;
+   }
+   return { watched, rated, score: rated ? total / rated : undefined };
+}
 
 /**
  * Summarizes personal activity across the official collection releases.
@@ -23,17 +53,7 @@ function CollectionSummary({
    library: Library;
 }) {
    const c = useColors();
-   let watched = 0;
-   let rated = 0;
-   let total = 0;
-   for (const movie of movies) {
-      const viewing = library[libraryKey(movie)]?.viewing;
-      if (!viewing) continue;
-      watched++;
-      if (viewing.rating === null) continue;
-      rated++;
-      total += viewing.rating;
-   }
+   const { watched, rated, score } = collectionProgress(movies, library);
    return (
       <View style={l.between}>
          <View style={[l.fill, l.filmStatus]}>
@@ -44,65 +64,97 @@ function CollectionSummary({
                {rated ? `Promedio de ${rated} ${rated === 1 ? 'nota' : 'notas'}` : 'Sin calificar'}
             </T>
          </View>
-         {rated > 0 && <RatingValue score={total / rated} />}
+         {score !== undefined && <RatingValue score={score} />}
       </View>
    );
 }
 
 /**
- * Lists saved TMDB collections. Takes no inputs.
- * @returns The collection favorites page.
+ * Displays saved TMDB collections among the library shelves.
+ * @param props Grid options.
+ * @param props.collections Matching saved collections.
+ * @param props.controls Library controls above the results.
+ * @param props.empty Empty state for the current selection.
+ * @param props.resetKey Identifies a search or filter change.
+ * @param props.onOpen Records the search when a collection is opened.
+ * @returns A virtualized grid of collection posters.
  */
-export function LikedCollections() {
+export function LikedCollections({
+   collections,
+   controls,
+   empty,
+   resetKey,
+   onOpen,
+}: {
+   collections: SavedCollection[];
+   controls: ReactElement;
+   empty: ReactElement;
+   resetKey: string;
+   onOpen: () => void;
+}) {
    const s = useSession();
    const c = useColors();
+   const contentStyle = useTabContentStyle();
+   const list = useRef<FlatList<SavedCollection>>(null);
+   useLayoutEffect(() => {
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+   }, [resetKey]);
    return (
-      <Page title="Colecciones favoritas" back={s.back} inlineBack>
-         <View style={l.libraryTools}>
-            {s.savedCollections.map((collection, index) => {
-               const movies = collection.movies.filter(isCatalogTitle);
-               const cover = movies[0];
-               return (
-                  <View
-                     key={collection.id}
-                     style={
-                        index > 0 && {
-                           borderTopWidth: StyleSheet.hairlineWidth,
-                           borderTopColor: c.line,
-                           paddingTop: l.libraryTools.gap,
-                        }
-                     }
-                  >
-                     <CardReveal images={cover ? 1 : 0} shape="row">
-                        {(settle) => (
-                           <Tap
-                              style={l.recordHeader}
-                              label={collection.name}
-                              onPress={() => s.open({ name: 'Colección', collection })}
-                           >
-                              {cover && (
-                                 <Poster movie={cover} onSettled={(result) => settle(0, result)} />
-                              )}
-                              <View style={[l.fill, l.feedback]}>
-                                 <T kind="item">{collection.name}</T>
-                                 <CollectionSummary movies={movies} library={s.library} />
+      <FlatList
+         ref={list}
+         data={collections}
+         numColumns={gridColumns}
+         columnWrapperStyle={l.gridRow}
+         contentContainerStyle={[l.pad, contentStyle]}
+         keyboardShouldPersistTaps="handled"
+         keyboardDismissMode="on-drag"
+         showsVerticalScrollIndicator={false}
+         ListHeaderComponent={controls}
+         ListEmptyComponent={empty}
+         ItemSeparatorComponent={ShelfSeparator}
+         keyExtractor={(collection) => String(collection.id)}
+         renderItem={({ item: collection }) => {
+            const movies = collection.movies.filter(isCatalogTitle);
+            const cover = movies[0];
+            const { watched, score } = collectionProgress(movies, s.library);
+            return (
+               <View style={posterColumn}>
+                  <CardReveal key={cover?.poster} images={cover ? 1 : 0} shape="poster">
+                     {(settle) => (
+                        <Tap
+                           style={l.filmStatus}
+                           onPress={() => {
+                              onOpen();
+                              s.open({ name: 'Colección', collection });
+                           }}
+                        >
+                           {cover && (
+                              <View>
+                                 <Poster
+                                    movie={cover}
+                                    tile
+                                    onSettled={(result) => settle(0, result)}
+                                 />
+                                 {score !== undefined && (
+                                    <View style={[l.row, l.posterMarks]}>
+                                       <RatingValue score={score} poster="personal" />
+                                    </View>
+                                 )}
                               </View>
-                              <Icon name="more" color={c.muted} />
-                           </Tap>
-                        )}
-                     </CardReveal>
-                  </View>
-               );
-            })}
-            {!s.savedCollections.length && (
-               <View style={[l.center, l.emptyLibrary]}>
-                  <T kind="label" color={c.muted}>
-                     Aún no hay colecciones guardadas.
-                  </T>
+                           )}
+                           <T kind="label" numberOfLines={2}>
+                              {collection.name}
+                           </T>
+                           <T kind="small" color={c.muted}>
+                              {watched} de {movies.length} vistas
+                           </T>
+                        </Tap>
+                     )}
+                  </CardReveal>
                </View>
-            )}
-         </View>
-      </Page>
+            );
+         }}
+      />
    );
 }
 

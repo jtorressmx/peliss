@@ -14,7 +14,16 @@ import {
 } from '@/src/library';
 import { LibraryFilterSheet } from '@/src/library-filter-sheet';
 import { LibraryShelves, SeriesFavoritesButton } from '@/src/library-shelves';
-import { type Catalog, catalogs, type Entry, normalize, viewingCategories } from '@/src/model';
+import { LikedCollections } from '@/src/liked-collections';
+import {
+   type Catalog,
+   catalogs,
+   type Entry,
+   isCatalogTitle,
+   libraryKey,
+   normalize,
+   viewingCategories,
+} from '@/src/model';
 import { searchPhrase } from '@/src/search';
 import { type List, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -185,6 +194,7 @@ export function LibraryPage({
    const c = useColors();
    const [query, setQuery] = useState('');
    const [catalog, setCatalog] = useState<Catalog>();
+   const [showCollections, setShowCollections] = useState(false);
    const [filters, setFilters] = useState(defaultLibraryFilter);
    const [sheet, setSheet] = useState<'filters' | 'recent'>();
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
@@ -253,6 +263,54 @@ export function LibraryPage({
 
    const movies = useMemo(() => matches.map(({ movie }) => movie), [matches]);
 
+   /**
+    * Finds saved collections by name, installment and available metadata.
+    * @param selection Active genre and tag filters.
+    * @param selection.genres Requested genres.
+    * @param selection.tags Requested personal tags.
+    * @returns Saved collections matching the search and filters.
+    */
+   function collectionsFor(selection: LibraryFilter) {
+      const tags = new Set(selection.tags.map(normalize));
+      return s.savedCollections.filter(({ name, movies }) => {
+         const parts = movies.filter(isCatalogTitle);
+         if (
+            term &&
+            !searchPhrase(name).includes(term) &&
+            !parts.some((movie) =>
+               searchPhrase(
+                  [movie.title, movie.originalTitle, movie.year].filter(Boolean).join(' ')
+               ).includes(term)
+            )
+         )
+            return false;
+         if (!selection.genres.length && !tags.size) return true;
+         return parts.some(
+            (movie) =>
+               matchesCatalogFilters(movie, selection.genres) &&
+               (!tags.size ||
+                  viewingCategories(
+                     movie,
+                     s.library[libraryKey(movie)]?.viewing?.categories
+                  ).personal.some((tag) => tags.has(normalize(tag))))
+         );
+      });
+   }
+
+   const matchingCollections = showCollections ? collectionsFor(filters) : [];
+   const collectionGenres =
+      showCollections && sheet === 'filters'
+         ? [
+              ...new Set(
+                 s.savedCollections.flatMap(({ movies }) =>
+                    movies
+                       .filter(isCatalogTitle)
+                       .flatMap((movie) => viewingCategories(movie).genres)
+                 )
+              ),
+           ].sort((a, b) => a.localeCompare(b, 'es'))
+         : index.genres;
+
    const controls = (
       <View style={l.libraryTools}>
          <CategoryTags
@@ -277,8 +335,9 @@ export function LibraryPage({
                }))
             }
          />
-         {!term && !favoritesOnly && <FavoritesLink />}
-         {showSeriesFavorites && !hasSeriesShelf && (
+         {!showCollections && !query.trim() && !filtered && <FavoritesLink />}
+         {showCollections && matchingCollections.length > 0 && <ShelfHeading title="Colecciones" />}
+         {!showCollections && showSeriesFavorites && !hasSeriesShelf && (
             <ShelfHeading title="Series" action={<SeriesFavoritesButton />} />
          )}
       </View>
@@ -309,7 +368,28 @@ export function LibraryPage({
       <Page
          title="Mi biblioteca"
          list={
-            showShelves ? (
+            showCollections ? (
+               <LikedCollections
+                  collections={matchingCollections}
+                  controls={controls}
+                  empty={
+                     <View style={[l.center, l.emptyLibrary]}>
+                        <T
+                           kind="label"
+                           style={l.centerText}
+                           color={c.muted}
+                           accessibilityLiveRegion="polite"
+                        >
+                           {s.savedCollections.length
+                              ? 'No hay colecciones que coincidan.'
+                              : 'Marca una colección con Me gusta desde la ficha de una película para verla aquí.'}
+                        </T>
+                     </View>
+                  }
+                  resetKey={JSON.stringify([term, filters])}
+                  onOpen={rememberResult}
+               />
+            ) : showShelves ? (
                <LibraryShelves
                   key={JSON.stringify([media, s.list, filters])}
                   entries={matches}
@@ -331,7 +411,13 @@ export function LibraryPage({
       >
          <SearchField
             label="Buscar en mi biblioteca"
-            placeholder={recentSearches.length ? 'Buscar' : 'Buscar título, año o persona'}
+            placeholder={
+               showCollections
+                  ? 'Buscar colección o película'
+                  : recentSearches.length
+                    ? 'Buscar'
+                    : 'Buscar título, año o persona'
+            }
             compact
             value={query}
             onChange={setQuery}
@@ -348,50 +434,56 @@ export function LibraryPage({
          <View style={l.libraryFilterHeader}>
             <CatalogControls
                options={catalogs}
-               media={catalog}
-               onChange={setCatalog}
+               media={showCollections ? undefined : catalog}
+               onChange={(next) => {
+                  setShowCollections(false);
+                  setCatalog(next);
+               }}
                openFilters={() => setSheet('filters')}
-               showMediaIcons={false}
-               mediaActions={
-                  s.savedCollections.length
-                     ? {
-                          Series: (
-                             <Chip
-                                compact
-                                active={false}
-                                title="Colecciones"
-                                label="Colecciones favoritas"
-                                icon="library"
-                                onPress={() => s.open({ name: 'Colecciones favoritas' })}
-                             />
-                          ),
-                       }
-                     : undefined
-               }
+               showIcons={false}
+               horizontal
                extra={[
                   {
+                     id: 'collections',
+                     active: showCollections,
+                     content: (
+                        <Chip
+                           compact
+                           active={showCollections}
+                           title="Colecciones"
+                           onPress={() => setShowCollections(!showCollections)}
+                        />
+                     ),
+                  },
+                  {
                      id: 'favorites',
-                     active: favoritesOnly,
+                     active: !showCollections && favoritesOnly,
                      content: (
                         <Chip
                            compact
                            title="Favoritas"
-                           active={favoritesOnly}
-                           onPress={() => s.selectList(favoritesOnly ? 'Todo' : 'Favoritas')}
+                           active={!showCollections && favoritesOnly}
+                           onPress={() => {
+                              setShowCollections(false);
+                              s.selectList(
+                                 !showCollections && favoritesOnly ? 'Todo' : 'Favoritas'
+                              );
+                           }}
                         />
                      ),
                   },
-                  ...(s.list !== 'Todo' && !favoritesOnly
+                  ...(!showCollections && s.list !== 'Todo' && !favoritesOnly
                      ? [
                           {
                              id: 'list',
                              active: true,
                              content: (
-                                <CategoryTags
+                                <Chip
                                    compact
-                                   names={[s.list]}
-                                   removeLabel="Quitar filtro"
-                                   onRemove={() => s.selectList('Todo')}
+                                   active
+                                   title={s.list}
+                                   label={`Quitar filtro ${s.list}`}
+                                   onPress={() => s.selectList('Todo')}
                                 />
                              ),
                           },
@@ -402,10 +494,15 @@ export function LibraryPage({
          </View>
          {sheet === 'filters' && (
             <LibraryFilterSheet
-               genres={index.genres}
+               collections={showCollections}
+               genres={collectionGenres}
                tags={index.tags}
                initial={filters}
-               countFor={(selection) => filterTitles(entries, selection).length}
+               countFor={(selection) =>
+                  showCollections
+                     ? collectionsFor(selection).length
+                     : filterTitles(entries, selection).length
+               }
                close={() => setSheet(undefined)}
                apply={(selection) => {
                   setFilters(selection);

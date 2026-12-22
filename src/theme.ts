@@ -390,6 +390,7 @@ export const layout = StyleSheet.create({
    reelActions: { minHeight: 108, gap: 8 },
    gridRow: { marginHorizontal: -collectionGap / 2 },
    libraryFilters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+   filterStrip: { flexDirection: 'row', alignItems: 'center', gap: 8 },
    filterSections: { gap: 22, paddingTop: 4 },
    filterReset: { width: '30%' },
    genreDetail: { gap: 6 },

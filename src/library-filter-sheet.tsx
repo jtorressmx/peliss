@@ -15,6 +15,7 @@ import { Button, Chip, T } from '@/src/ui';
  * @param props.tags Personal labels available in the library.
  * @param props.initial Current library selection.
  * @param props.countFor Counts titles matching the supplied selection and current search.
+ * @param props.collections Whether the result count refers to saved collections.
  * @param props.close Dismisses pending changes.
  * @param props.apply Receives the selection to apply.
  * @returns A bottom sheet for tags and genres.
@@ -24,6 +25,7 @@ export function LibraryFilterSheet({
    tags,
    initial,
    countFor,
+   collections = false,
    close,
    apply,
 }: {
@@ -31,6 +33,7 @@ export function LibraryFilterSheet({
    tags: string[];
    initial: LibraryFilter;
    countFor: (filter: LibraryFilter) => number;
+   collections?: boolean;
    close: () => void;
    apply: (filter: LibraryFilter) => void;
 }) {
@@ -38,6 +41,9 @@ export function LibraryFilterSheet({
    const [draft, setDraft] = useState(initial);
    const canClear = !!(draft.tags.length || draft.genres.length);
    const count = countFor(draft);
+   const resultLabel = collections
+      ? `${count} ${count === 1 ? 'colección' : 'colecciones'}`
+      : titleCount(count);
    const genreOptions = [...new Set([...genres, ...draft.genres])];
    const tagOptions = [
       ...new Map([...tags, ...draft.tags].map((tag) => [normalize(tag), tag])).values(),
@@ -58,7 +64,7 @@ export function LibraryFilterSheet({
                   </View>
                )}
                <Button
-                  title={count ? 'Ver ' + titleCount(count) : 'Aplicar filtros'}
+                  title={count ? 'Ver ' + resultLabel : 'Aplicar filtros'}
                   onPress={() => apply(draft)}
                />
             </View>

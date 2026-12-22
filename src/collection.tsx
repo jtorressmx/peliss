@@ -14,6 +14,7 @@ import {
    Keyboard,
    Platform,
    RefreshControl,
+   ScrollView,
    useWindowDimensions,
    View,
    type ViewStyle,
@@ -26,7 +27,7 @@ import { useSession } from '@/src/session';
 import { layout as l, selectionDuration, useColors } from '@/src/theme';
 import { Chip, Icon, T, Tap } from '@/src/ui';
 
-const columnStyle: ViewStyle = {
+export const posterColumn: ViewStyle = {
    width: `${100 / gridColumns}%`,
    paddingHorizontal: -l.gridRow.marginHorizontal,
 };
@@ -68,7 +69,7 @@ export const CollectionItem = memo(function CollectionItem({
    const viewing = entry?.viewing;
    const progress = entry?.progress;
    return (
-      <View style={watchWidth !== undefined ? { width: watchWidth } : columnStyle}>
+      <View style={watchWidth !== undefined ? { width: watchWidth } : posterColumn}>
          <Tap
             onPress={() => {
                onOpen?.();
@@ -173,8 +174,8 @@ function MovingFilter({
  * @param props.media Selected media type, if restricted.
  * @param props.onChange Receives the requested media type or clears the restriction.
  * @param props.openFilters Opens the filter sheet.
- * @param props.showMediaIcons Whether media chips include their icons.
- * @param props.mediaActions Optional shortcuts displayed next to their media chip.
+ * @param props.showIcons Whether the media chips and filter action include icons.
+ * @param props.horizontal Whether to keep filters in a scrollable row.
  * @param props.extra Additional filters with stable identifiers and their selection state.
  * @returns Media chips and a filter action.
  */
@@ -183,16 +184,16 @@ export function CatalogControls({
    media,
    onChange,
    openFilters,
-   showMediaIcons = true,
-   mediaActions,
+   showIcons = true,
+   horizontal = false,
    extra = [],
 }: {
    options: readonly Catalog[];
    media?: Catalog;
    onChange: (media?: Catalog) => void;
    openFilters: () => void;
-   showMediaIcons?: boolean;
-   mediaActions?: Partial<Record<Catalog, ReactNode>>;
+   showIcons?: boolean;
+   horizontal?: boolean;
    extra?: FilterItem[];
 }) {
    const c = useColors();
@@ -202,15 +203,14 @@ export function CatalogControls({
          id: item,
          active: media === item,
          content: (
-            <View style={l.wrap}>
+            <View style={horizontal ? l.filterStrip : l.wrap}>
                <Chip
                   title={item}
-                  icon={showMediaIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
+                  icon={showIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
                   active={media === item}
                   onPress={() => onChange(media === item ? undefined : item)}
                   compact
                />
-               {mediaActions?.[item]}
             </View>
          ),
       })),
@@ -221,15 +221,29 @@ export function CatalogControls({
       ...items.filter((item) => !item.active),
    ];
    const order = JSON.stringify(ordered.map((item) => item.id));
+   const chips = (
+      <View ref={group} collapsable={false} style={horizontal ? l.filterStrip : [l.fill, l.wrap]}>
+         {ordered.map((item) => (
+            <MovingFilter key={item.id} group={group} order={order}>
+               {item.content}
+            </MovingFilter>
+         ))}
+      </View>
+   );
    return (
-      <View style={l.libraryFilters}>
-         <View ref={group} collapsable={false} style={[l.fill, l.wrap]}>
-            {ordered.map((item) => (
-               <MovingFilter key={item.id} group={group} order={order}>
-                  {item.content}
-               </MovingFilter>
-            ))}
-         </View>
+      <View style={horizontal ? l.row : l.libraryFilters}>
+         {horizontal ? (
+            <ScrollView
+               horizontal
+               style={l.fill}
+               showsHorizontalScrollIndicator={false}
+               keyboardShouldPersistTaps="handled"
+            >
+               {chips}
+            </ScrollView>
+         ) : (
+            chips
+         )}
          <Tap
             style={[l.row, l.filterLink]}
             label="Filtros"
@@ -241,7 +255,7 @@ export function CatalogControls({
             <T kind="label" color={c.accent}>
                Filtros
             </T>
-            <Icon name="next" color={c.accent} />
+            {showIcons && <Icon name="next" color={c.accent} />}
          </Tap>
       </View>
    );
