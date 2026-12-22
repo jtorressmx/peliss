@@ -7,9 +7,9 @@ import { ImageShare } from '@/src/image-share';
 import { type Film, type Library, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
 import { ActivityChart, StatsGrid } from '@/src/stats-graphics';
-import { layout as l, useColors } from '@/src/theme';
+import { layout as l } from '@/src/theme';
 import { complete } from '@/src/tmdb';
-import { Button, StatusIcon, T } from '@/src/ui';
+import { Button, EmptyState, T } from '@/src/ui';
 
 /**
  * Displays personal highlights and monthly movie activity.
@@ -18,7 +18,6 @@ import { Button, StatusIcon, T } from '@/src/ui';
  * @returns The available profile widgets or an empty state.
  */
 export function ViewingStats({ library }: { library: Library }) {
-   const c = useColors();
    const s = useSession();
    const { connected, credential, data: profileHighlights } = s;
    const [details, setDetails] = useState(() => {
@@ -65,16 +64,14 @@ export function ViewingStats({ library }: { library: Library }) {
    );
    if (!stats.films && !stats.series && !stats.banners.length) {
       return (
-         <View style={[l.center, l.group, { paddingVertical: l.panel.padding }]}>
-            <StatusIcon name="calendar" />
-            <View style={[l.center, l.feedback]}>
-               <T kind="section" accessibilityRole="header" style={{ textAlign: 'center' }}>
-                  Aún no hay actividad
-               </T>
-               <T color={c.muted} style={{ textAlign: 'center' }}>
-                  Registra una película vista o el avance de una serie.
-               </T>
-            </View>
+         <View style={l.emptyProfile}>
+            <EmptyState
+               art="bowlPopcorn"
+               title="Tu perfil cinéfilo"
+               message="Registra una película o el avance de una serie para ver aquí tus estadísticas."
+            >
+               <Button compact title="Explorar títulos" onPress={() => s.selectTab('Explorar')} />
+            </EmptyState>
          </View>
       );
    }

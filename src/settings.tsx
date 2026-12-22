@@ -128,16 +128,25 @@ export function SettingsRow({
  * @param props Group content.
  * @param props.title Visible heading.
  * @param props.children Settings rows, including optional rows.
+ * @param props.plain Whether the child provides its own surface.
  * @returns A section containing a grouped list of settings.
  */
-export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+export function SettingsGroup({
+   title,
+   children,
+   plain,
+}: {
+   title: string;
+   children: ReactNode;
+   plain?: boolean;
+}) {
    const c = useColors();
    return (
       <View style={l.feedback}>
          <T kind="section" accessibilityRole="header" aria-level={2}>
             {title}
          </T>
-         <View>
+         <View style={!plain && [l.settingsGroup, { backgroundColor: c.surface }]}>
             {Children.map(Children.toArray(children), (child, index) =>
                index === 0 ? (
                   child
@@ -274,14 +283,9 @@ export function Profile() {
    return (
       <Page
          title="Perfil"
-         contentStyle={contentStyle}
+         contentStyle={[l.profileContent, contentStyle]}
          headerAction={
-            <Round
-               name="settings"
-               label="Ajustes"
-               appearance="plain"
-               onPress={() => s.open({ name: 'Ajustes' })}
-            />
+            <Round name="settings" label="Ajustes" onPress={() => s.open({ name: 'Ajustes' })} />
          }
       >
          {s.account && (
@@ -313,7 +317,7 @@ export function Settings() {
    return (
       <Page title="Ajustes" back={s.back}>
          <View style={l.settingsContent}>
-            <SettingsGroup title="Tema">
+            <SettingsGroup title="Tema" plain>
                <Segments options={appearances} value={s.appearance} onChange={s.setAppearance} />
             </SettingsGroup>
             <SettingsGroup title="Datos y sincronización">
@@ -368,6 +372,7 @@ export function AboutPeliss() {
    return (
       <Page title="Acerca de Peliss" back={back}>
          <View style={l.settingsContent}>
+            <PelissStrip />
             <T color={c.muted}>
                Tu diario de películas y series. Registra lo que ves, guarda tus favoritas y lleva
                una lista de lo que quieres ver.
@@ -420,27 +425,7 @@ function TmdbSetupPage({
          }}
       >
          <View style={welcome.body}>
-            <View style={welcome.artwork}>
-               <View style={welcome.strip}>
-                  <FilmEdge color={c.openingBackground} />
-                  <T
-                     kind="huge"
-                     color={ink.white}
-                     style={welcome.brand}
-                     numberOfLines={1}
-                     adjustsFontSizeToFit
-                     allowFontScaling={false}
-                  >
-                     Peliss
-                  </T>
-                  <FilmEdge color={c.openingBackground} />
-               </View>
-               <Image
-                  source={require('@/assets/mark.png')}
-                  style={welcome.mascot}
-                  contentFit="contain"
-               />
-            </View>
+            <PelissStrip />
             <View style={l.feedback}>
                <T kind="page" color={c.openingText} accessibilityRole="header">
                   {title}
@@ -461,6 +446,33 @@ function TmdbSetupPage({
             <TmdbAttribution inline />
          </View>
       </Page>
+   );
+}
+
+/**
+ * Displays the Peliss wordmark and mascot. Takes no inputs.
+ * @returns The illustrated film strip.
+ */
+function PelissStrip() {
+   const c = useColors();
+   return (
+      <View style={welcome.artwork} aria-hidden>
+         <View style={welcome.strip}>
+            <FilmEdge color={c.openingBackground} />
+            <T
+               kind="huge"
+               color={ink.white}
+               style={welcome.brand}
+               numberOfLines={1}
+               adjustsFontSizeToFit
+               allowFontScaling={false}
+            >
+               Peliss
+            </T>
+            <FilmEdge color={c.openingBackground} />
+         </View>
+         <Image source={require('@/assets/mark.png')} style={welcome.mascot} contentFit="contain" />
+      </View>
    );
 }
 

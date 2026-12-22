@@ -7,6 +7,7 @@ import { useScaledWidth } from '@/src/android-preview';
 import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
 import { Poster } from '@/src/films';
 import { libraryKey } from '@/src/model';
+import { ratingExpression, RatingFace } from '@/src/rating-face';
 import { useSession } from '@/src/session';
 import {
    ink,
@@ -292,9 +293,14 @@ function GenreFavorites({
 }
 
 /**
- * Keeps each viewing figure paired with its glass illustration.
+ * Pairs a viewing figure with its illustration or rating reaction.
  * @param props Metric options.
  * @param props.metric Display label, value and optional note.
+ * @param props.metric.label Metric name.
+ * @param props.metric.value Localized value.
+ * @param props.metric.icon Metric identifier.
+ * @param props.metric.average Numeric average for the score metric.
+ * @param props.metric.note Optional context for the figure.
  * @param props.wide Whether to span both columns.
  * @param props.onReady Receives the rendered metric key for a static image.
  * @returns A responsive statistic card.
@@ -314,13 +320,23 @@ function MetricCard({
    const compact = useScaledWidth() < statsBreakpoints.metrics;
    const small = compact || !!onReady;
    const stacked = value.length > 3;
+   const size = onReady ? l.storyIcon.width : small ? l.compactIcon.width : l.crystalIcon.width;
+   const ready = onReady && (() => onReady(icon));
    const symbol = (
       <View style={!small && { marginVertical: l.crystalIcon.marginVertical }} aria-hidden>
-         <Icon
-            name={`${icon}Glass`}
-            size={onReady ? l.storyIcon.width : small ? l.compactIcon.width : l.crystalIcon.width}
-            onReady={onReady && (() => onReady(icon))}
-         />
+         {icon === 'score' ? (
+            <RatingFace
+               frame={ratingExpression(metric.average).frame}
+               size={size}
+               onReady={ready}
+            />
+         ) : (
+            <Icon
+               name={icon === 'favorite' ? 'favoritePopcorn' : `${icon}Glass`}
+               size={size}
+               onReady={ready}
+            />
+         )}
       </View>
    );
    const title = (

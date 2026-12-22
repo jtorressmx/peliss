@@ -23,9 +23,8 @@ type GenreStats = {
 type Metric = {
    label: string;
    value: string;
-   icon: 'film' | 'favorite' | 'series' | 'score';
    note?: string;
-};
+} & ({ icon: 'film' | 'favorite' | 'series' } | { icon: 'score'; average: number });
 
 /**
  * Counts episodes through a saved position when all earlier season lengths are known.
@@ -236,16 +235,19 @@ export function summarize(
             .join(' · '),
       });
    }
-   if (rated)
+   if (rated) {
+      const average = score / rated;
       metrics.push({
          label: 'Calificación media',
-         value: (score / rated).toLocaleString('es-MX', { maximumFractionDigits: 1 }),
+         value: average.toLocaleString('es-MX', { maximumFractionDigits: 1 }),
          note:
             rated === 1
                ? '1 título calificado'
                : `${rated.toLocaleString('es-MX')} títulos calificados`,
          icon: 'score',
+         average,
       });
+   }
    if (films || series) {
       const duration = durationLabel(minutes);
       metrics.push(
