@@ -1,15 +1,28 @@
-# Peliss
+<p align="center">
+  <img src="assets/mark.png" width="168" alt="Palomita de Peliss con gafas azules">
+</p>
 
-Diario personal de películas y series para Android.
+<h3 align="center">Peliss</h3>
 
-[Descargar el APK para Android (ARM64)](https://github.com/jtorressmx/peliss/releases/latest)
+<p align="center">Tu diario de películas y series para Android.</p>
 
-## Desarrollo
+<p align="center">
+  <a href="https://github.com/jtorressmx/peliss/releases/download/v3.5.0/peliss-3.5.0-android.apk"><img src="https://img.shields.io/badge/Descargar_APK-244AD6?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Descargar Peliss 3.5.0 para Android"></a>
+  <a href="https://github.com/jtorressmx"><img src="https://img.shields.io/badge/jtorressmx-111B48?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Perfil de jtorressmx en GitHub"></a>
+</p>
 
-Con Node.js 24 y npm, instala las dependencias con `npm ci` y abre la vista web con `npm run web`. Para ejecutar la app en Android, configura Android Studio y el SDK, y usa `npm run android`.
+## ¿Qué vemos hoy?
 
-La app solicita tu clave de [TMDB](https://www.themoviedb.org/settings/api) al abrirla.
+Guarda lo que quieres ver y, si no te decides, deja que la **ruleta** elija entre tus pendientes.
 
-## Licencia
+- **Diario.** Anota cuándo viste una película, califícala y escribe tu reseña.
+- **Series.** Marca los episodios que ya viste y retoma la serie donde te quedaste.
+- **Favoritas.** Ordena tus películas y series preferidas y comparte tu selección.
 
-El código de Peliss se publica bajo la [licencia MIT](LICENSE). Los iconos de Lucide y Feather conservan sus [licencias](assets/icons/LICENSE). Peliss utiliza la API de TMDB. TMDB no avala ni certifica esta aplicación.
+Al abrir Peliss por primera vez, necesitarás una [clave o un token de TMDB](https://www.themoviedb.org/settings/api) para consultar el catálogo.
+
+---
+
+[Licencia MIT](LICENSE) · [Iconos de Lucide y Feather](assets/icons/LICENSE)
+
+Peliss utiliza la API de TMDB. TMDB no avala ni certifica esta aplicación.
