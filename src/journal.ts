@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { librarySchema, savedCollectionsSchema } from '@/src/model';
+import { type Film, interactionSchema, librarySchema, savedCollectionsSchema } from '@/src/model';
 
 export const journalSchema = z.object({
    library: librarySchema,
@@ -21,6 +21,7 @@ export const replicaSchema = z.object({
    revision,
    pending: z.array(itemKey),
    syncedAt: z.number().optional(),
+   guestImported: z.literal(true).optional(),
 });
 export type Replica = z.infer<typeof replicaSchema>;
 export const exchangeSchema = z.object({
@@ -51,8 +52,9 @@ export function emptyReplica(): Replica {
  */
 function records(data: JournalData) {
    const items = new Map<string, unknown>();
-   for (const [id, entry] of Object.entries(data.library)) items.set('title:' + id, entry);
-   for (const group of data.savedCollections) items.set('collection:' + group.id, group);
+   for (const [id, entry] of Object.entries(data.library))
+      items.set('title:' + id, interactionSchema.parse(entry));
+   for (const group of data.savedCollections) items.set('collection:' + group.id, true);
    for (const [id, value] of Object.entries(data.picks)) items.set('pick:' + id, value);
    if (data.movieTier.length) items.set('movieTier', data.movieTier);
    if (data.seriesTier.length) items.set('seriesTier', data.seriesTier);
@@ -101,26 +103,64 @@ export function uploadBatch(replica: Replica) {
 }
 
 /**
+ * Creates a local title placeholder for a newly synchronized identifier.
+ * @param key Namespaced library identifier.
+ * @returns A title that can be enriched by TMDB.
+ */
+function titleReference(key: string): Film {
+   const series = key.startsWith('tv:');
+   const id = Number(series ? key.slice(3) : key);
+   return {
+      id,
+      media: series ? 'tv' : undefined,
+      catalogPending: true,
+      title: series ? 'Serie #' + id : 'Película #' + id,
+      year: '',
+      genre: series ? 'Serie' : 'Cine',
+      score: 0,
+      minutes: 0,
+      synopsis: '',
+      director: '',
+      cast: '',
+   };
+}
+
+/**
  * Restores and validates a set of records received from the server.
  * @param items Merged local and remote values.
+ * @param local Metadata already on the device.
  * @returns The normalized journal.
  */
-function unpack(items: Map<string, unknown>) {
+function unpack(items: Map<string, unknown>, local: JournalData) {
    const library: Record<string, unknown> = {};
    const picks: Record<string, unknown> = {};
    const savedCollections: unknown[] = [];
+   const collections = new Map(local.savedCollections.map((group) => [group.id, group]));
    for (const [key, value] of items) {
-      if (key.startsWith('title:')) library[key.slice(6)] = value;
+      if (key.startsWith('title:')) {
+         const id = key.slice(6);
+         library[id] = {
+            ...interactionSchema.parse(value),
+            movie: local.library[id]?.movie ?? titleReference(id),
+         };
+      }
       if (key.startsWith('pick:')) picks[key.slice(5)] = value;
       if (key.startsWith('collection:')) {
+         const id = Number(key.slice(11));
+         // Older servers can still return a complete collection record.
          if (
-            !value ||
-            typeof value !== 'object' ||
-            !('id' in value) ||
-            key !== 'collection:' + String(value.id)
+            value !== true &&
+            (!value || typeof value !== 'object' || !('id' in value) || value.id !== id)
          )
             throw new Error('Invalid collection');
-         savedCollections.push(value);
+         savedCollections.push(
+            collections.get(id) ?? {
+               id,
+               name: 'Colección #' + id,
+               movies: [],
+               catalogPending: true,
+            }
+         );
       }
    }
    return journalSchema.parse({
@@ -165,7 +205,7 @@ export function reconcile(
       throw new Error('Stale revision');
    if (reply.accepted && !sent.pending.length && current.syncedAt) return current;
    const pending = new Set(current.pending);
-   const items = records(reply.accepted ? current.data : journalSchema.parse(current.data));
+   const items = records(current.data);
    let data = current.data;
    if (reply.accepted) {
       const outgoing = records(sent.data);
@@ -174,7 +214,7 @@ export function reconcile(
    } else {
       const remote = new Map(Object.entries(reply.changes));
       const normalized = records(
-         unpack(new Map([...remote].filter(([, value]) => value !== null)))
+         unpack(new Map([...remote].filter(([, value]) => value !== null)), current.data)
       );
       const conflicts: string[] = [];
       for (const key of remote.keys()) {
@@ -188,7 +228,13 @@ export function reconcile(
          else items.set(key, value);
       }
       if (conflicts.length && !resolution) throw new Conflict(conflicts, reply.revision);
-      data = unpack(items);
+      data = unpack(items, current.data);
    }
-   return { data, revision: reply.revision, pending: [...pending], syncedAt: Date.now() };
+   return {
+      ...current,
+      data,
+      revision: reply.revision,
+      pending: [...pending],
+      syncedAt: Date.now(),
+   };
 }
