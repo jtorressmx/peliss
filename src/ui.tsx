@@ -1,5 +1,13 @@
 import { Image, type ImageRef } from 'expo-image';
-import { type ComponentRef, memo, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+   type ComponentRef,
+   memo,
+   type ReactNode,
+   useEffect,
+   useEffectEvent,
+   useRef,
+   useState,
+} from 'react';
 import {
    ActivityIndicator,
    Keyboard,
@@ -483,7 +491,7 @@ export function Round({
 export type NoticeMessage = { text: string; error?: boolean; progress?: number };
 
 /**
- * Displays brief, dismissible feedback without interrupting the current task.
+ * Displays feedback that dismisses itself after the operation finishes.
  * @param props Notice options.
  * @param props.message Text and optional error or progress state.
  * @param props.onDismiss Clears the message when dismissed or timed out.
@@ -503,11 +511,12 @@ export function Notice({
    const safe = useSafeAreaInsets();
    const progress = message?.progress;
    const progressing = progress !== undefined && progress < 100;
+   const dismissOnTimeout = useEffectEvent(onDismiss);
    useEffect(() => {
       if (!message || progressing) return;
-      const timeout = setTimeout(onDismiss, 5000);
+      const timeout = setTimeout(() => dismissOnTimeout(), message.error ? 5000 : 3500);
       return () => clearTimeout(timeout);
-   }, [message, onDismiss, progressing]);
+   }, [message, progressing]);
    if (!message) return null;
 
    return (

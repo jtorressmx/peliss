@@ -20,7 +20,7 @@ import {
    tmdbScore,
 } from '@/src/tmdb';
 import { tmdbMessages } from '@/src/tmdb-feedback';
-import { Button, type NoticeMessage, StatusIcon, T } from '@/src/ui';
+import { Button, Notice, type NoticeMessage, StatusIcon, T } from '@/src/ui';
 
 type Submission = { score: number; onSent?: () => void };
 type Approval = { token: string; submission?: Submission };
@@ -231,15 +231,7 @@ export function TmdbLibraryTransfer({
                disabled={disabled || transfer}
                onPress={run}
             />
-            {result && (
-               <T
-                  kind="small"
-                  accessibilityLiveRegion="polite"
-                  color={result.error ? c.danger : c.muted}
-               >
-                  {result.text}
-               </T>
-            )}
+            <Notice message={result} onDismiss={() => setResult(undefined)} />
          </View>
       </View>
    );
