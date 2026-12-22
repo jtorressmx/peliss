@@ -65,6 +65,7 @@ function addToLibrary(current: Library, incoming: Library): Library {
               pending: existing.pending || entry.pending,
               favorite: existing.favorite || entry.favorite,
               liked: existing.liked || entry.liked,
+              watching: existing.watching ?? entry.watching,
            }
          : entry;
    }

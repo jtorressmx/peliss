@@ -42,7 +42,9 @@ export interface Session {
    commit: (update: (current: Library) => Library) => Promise<void>;
    update: (
       movie: Film,
-      change: Partial<Pick<Entry, 'favorite' | 'liked' | 'pending' | 'viewing' | 'progress'>>
+      change: Partial<
+         Pick<Entry, 'favorite' | 'liked' | 'watching' | 'pending' | 'viewing' | 'progress'>
+      >
    ) => Promise<boolean>;
    setCredential: (key: string) => void;
 }

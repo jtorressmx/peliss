@@ -141,6 +141,7 @@ const entrySchema = z.object({
    favorite: z.boolean(),
    pending: z.boolean(),
    liked: z.boolean().optional(),
+   watching: z.boolean().optional(),
    updated: z.number(),
    viewing: viewingSchema.optional(),
    progress: progressSchema.optional(),
@@ -154,7 +155,9 @@ export const librarySchema = z
       Object.entries(entries).every(
          ([id, entry]) =>
             id === libraryKey(entry.movie) &&
-            (entry.movie.media === 'tv' ? !entry.viewing : !entry.progress && !entry.liked)
+            (entry.movie.media === 'tv'
+               ? !entry.viewing
+               : !entry.progress && !entry.liked && entry.watching === undefined)
       )
    );
 export type Library = z.infer<typeof librarySchema>;
@@ -196,6 +199,27 @@ export function progressLabel(progress: z.infer<typeof progressPoint>, compact =
  */
 export function seriesWatchCount(progress: z.infer<typeof progressPoint>) {
    return progress.watches ?? (progress.completed ? 1 : 0);
+}
+
+/**
+ * Reads the watching status, recognizing older episode progress.
+ * @param entry Stored title, if available.
+ * @returns Whether the series is currently being watched.
+ */
+export function isWatching(entry?: Entry) {
+   return entry?.watching ?? (!!entry?.progress && !entry.progress.completed);
+}
+
+/**
+ * Reads completed series viewings, including prior completions in a legacy rewatch.
+ * @param progress Stored series record, if available.
+ * @returns Completed viewing data, or undefined when the series has never been finished.
+ */
+export function completedSeries(progress?: Progress): Progress | undefined {
+   if (!progress) return undefined;
+   if (progress.completed) return progress;
+   if (seriesWatchCount(progress) === 0) return undefined;
+   return { ...progress, completed: true, season: undefined, episode: undefined };
 }
 
 /**
