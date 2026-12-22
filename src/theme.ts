@@ -17,6 +17,7 @@ export const ink = {
 };
 export const previewWidth = 430;
 export const previewHeight = 860;
+export const openingMotion = { duration: 1550, reducedDuration: 320, logoSize: 160 };
 export const detailCoverSize = { min: 280, max: 360, width: 0.86, height: 0.44 };
 const loadingTrackWidth = 96;
 const loadingSegmentWidth = 32;
@@ -82,6 +83,8 @@ const lightColors = {
    crystal: '#dce7ff',
    bg: '#f5f5f5',
    surface: ink.white,
+   openingBackground: ink.warm,
+   openingText: ink.navy,
    text: '#171a20',
    muted: '#5f6470',
    faint: '#8d93a2',
@@ -109,6 +112,8 @@ export const palettes = {
       crystal: '#2c4177',
       bg: ink.black,
       surface: '#1b1f27',
+      openingBackground: '#1b1f27',
+      openingText: ink.warm,
       text: '#f1f0ed',
       muted: '#b0b7c5',
       faint: '#838da0',

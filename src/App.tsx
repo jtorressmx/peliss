@@ -5,7 +5,6 @@ import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { isRunningInExpoGo } from 'expo';
 import { useFonts } from 'expo-font';
-import * as SplashScreen from 'expo-splash-screen';
 import {
    memo,
    type RefObject,
@@ -680,9 +679,6 @@ export default function App() {
       );
       return () => listener.remove();
    }, [failed, initial, opening]);
-   useEffect(() => {
-      if (ready) SplashScreen.hide();
-   }, [ready]);
    useEffect(() => {
       if (Platform.OS !== 'web' || typeof document === 'undefined') return;
       const style = document.documentElement.style;
