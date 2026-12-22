@@ -1,11 +1,13 @@
-import { Image, useImage } from 'expo-image';
+import { Image, type ImageLoadEventData, useImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { personalRating } from '@/src/activity';
 import { androidPreviewEnabled } from '@/src/android-preview';
+import { type ArtworkResult, type ArtworkSettled, CardReveal } from '@/src/card-reveal';
+import { Loading } from '@/src/loading';
 import {
    durationLabel,
    type Entry,
@@ -91,6 +93,28 @@ export function FavoriteButton({
 }
 
 const artwork = 'https://image.tmdb.org/t/p/';
+const displayedSources = new Set<string>();
+const displayedSourceLimit = 512;
+
+/**
+ * Checks whether the browser served an image from its local cache.
+ * @param source Artwork URL.
+ * @returns Whether resource timing confirms a cache hit.
+ */
+function wasBrowserCached(source: string) {
+   return (
+      Platform.OS === 'web' &&
+      performance
+         .getEntriesByName(source, 'resource')
+         .some(
+            (entry) =>
+               ('deliveryType' in entry && entry.deliveryType === 'cache') ||
+               (entry instanceof PerformanceResourceTiming &&
+                  entry.transferSize === 0 &&
+                  entry.decodedBodySize > 0)
+         )
+   );
+}
 
 /**
  * Loads a browser-readable copy for both the preview and PNG renderer.
@@ -129,26 +153,83 @@ function ShareArtwork({
  * @param props.sources Poster or backdrop URLs ordered by preference.
  * @param props.fallback Content to display when all image sources fail.
  * @param props.blurRadius Optional blur applied to background artwork.
- * @param props.onReady Reports when the image or placeholder displays.
+ * @param props.onReady Reports when the image or placeholder displays for export.
+ * @param props.onSettled Reports when the visible artwork or fallback is ready.
  * @returns A cached image or the library placeholder.
  */
 function Artwork({
    sources,
    fallback,
    onReady,
+   onSettled,
    blurRadius,
 }: {
    sources: string[];
    fallback?: ReactNode;
    onReady?: () => void;
+   onSettled?: ArtworkSettled;
    blurRadius?: number;
 }) {
    const c = useColors();
    const [index, setIndex] = useState(0);
    const source = sources[index];
+   const loadedSource = useRef<{ source: string; result: ArtworkResult }>(undefined);
+   const reportCached = useEffectEvent(() => onSettled?.('cached-pending'));
+   const tracksCard = !!onSettled;
+   useEffect(() => {
+      if (!tracksCard || !source) return;
+      if (Platform.OS === 'web') {
+         if (displayedSources.has(source)) reportCached();
+         return;
+      }
+      let active = true;
+      void Image.getCachePathAsync(source).then(
+         (path) => {
+            if (active && path) reportCached();
+         },
+         () => undefined
+      );
+      return () => {
+         active = false;
+      };
+   }, [source, tracksCard]);
+
+   /**
+    * Records whether the current bitmap needed a network request.
+    * @param event Image loader metadata.
+    * @returns Nothing.
+    */
+   function identifyLoad(event: ImageLoadEventData) {
+      if (!source) return;
+      const cached =
+         event.cacheType !== 'none' ||
+         (Platform.OS === 'web' && (displayedSources.has(source) || wasBrowserCached(source)));
+      loadedSource.current = { source, result: cached ? 'cached' : 'new' };
+   }
+
+   /**
+    * Releases the card after its bitmap is displayed.
+    * Takes no inputs.
+    * @returns Nothing.
+    */
+   function reportDisplay() {
+      if (source) {
+         const load = loadedSource.current;
+         const result = load?.source === source ? load.result : 'cached';
+         if (Platform.OS === 'web') {
+            if (displayedSources.size >= displayedSourceLimit && !displayedSources.has(source)) {
+               const oldest = displayedSources.values().next().value;
+               if (oldest) displayedSources.delete(oldest);
+            }
+            displayedSources.add(source);
+         }
+         onSettled?.(result);
+      } else onSettled?.('fallback');
+      onReady?.();
+   }
    if (!source) {
       return (
-         <View onLayout={onReady} style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
+         <View onLayout={reportDisplay} style={[l.fill, l.center, { backgroundColor: c.artwork }]}>
             {fallback ?? (
                <T kind="section" color={ink.white}>
                   P
@@ -175,8 +256,9 @@ function Artwork({
          cachePolicy="memory-disk"
          blurRadius={blurRadius}
          recyclingKey={source}
-         onDisplay={onReady}
-         onError={() => setIndex(index + 1)}
+         onLoad={identifyLoad}
+         onDisplay={reportDisplay}
+         onError={() => setIndex((current) => (current === index ? index + 1 : current))}
       />
    );
 }
@@ -194,6 +276,7 @@ function Artwork({
  * @param props.fallback Content to display when no artwork is available.
  * @param props.blurRadius Optional blur applied to background artwork.
  * @param props.onReady Reports when the artwork or fallback is ready for capture.
+ * @param props.onSettled Reports when the visible artwork or fallback is ready.
  * @returns A poster or backdrop.
  */
 export function Poster({
@@ -207,6 +290,7 @@ export function Poster({
    fallback,
    blurRadius,
    onReady,
+   onSettled,
 }: {
    movie: Film;
    width?: number;
@@ -218,6 +302,7 @@ export function Poster({
    fallback?: ReactNode;
    blurRadius?: number;
    onReady?: () => void;
+   onSettled?: ArtworkSettled;
 }) {
    const c = useColors();
    const { connected, library } = useSession();
@@ -249,6 +334,7 @@ export function Poster({
             sources={sources}
             fallback={fallback}
             onReady={onReady}
+            onSettled={onSettled}
             blurRadius={blurRadius}
          />
       </View>
@@ -276,16 +362,26 @@ function filmMetadata(movie: Film) {
 export function FilmSummary({ movie, action }: { movie: Film; action?: ReactNode }) {
    const c = useColors();
    return (
-      <View style={l.recordHeader}>
-         {(movie.poster || movie.backdrop) && <Poster movie={movie} />}
-         <View style={[l.fill, l.filmStatus]}>
-            <T kind="item">{movie.title}</T>
-            <T kind="small" color={c.muted}>
-               {filmMetadata(movie).caption}
-            </T>
-         </View>
-         {action}
-      </View>
+      <CardReveal
+         key={JSON.stringify([movie.id, movie.poster, movie.backdrop])}
+         images={movie.poster || movie.backdrop ? 1 : 0}
+         shape="row"
+      >
+         {(settle) => (
+            <View style={l.recordHeader}>
+               {(movie.poster || movie.backdrop) && (
+                  <Poster movie={movie} onSettled={(result) => settle(0, result)} />
+               )}
+               <View style={[l.fill, l.filmStatus]}>
+                  <T kind="item">{movie.title}</T>
+                  <T kind="small" color={c.muted}>
+                     {filmMetadata(movie).caption}
+                  </T>
+               </View>
+               {action}
+            </View>
+         )}
+      </CardReveal>
    );
 }
 
@@ -340,67 +436,75 @@ export function FilmTile({
    const { genre } = filmMetadata(movie);
    const caption = [movie.year, genre].filter(Boolean).join(' · ');
    return (
-      <View style={l.filmStatus}>
-         <View>
-            <Poster movie={movie} tile />
-            {exploring && movie.media === 'tv' && (
-               <View style={l.seriesBadge}>
-                  <SeriesBadge />
-               </View>
-            )}
-            {exploring && status && (
-               <View
-                  style={[l.center, l.favoritePick, l.posterStatus]}
-                  accessible
-                  accessibilityLabel={
-                     entry?.progress && !entry.progress.completed ? 'En curso' : status
-                  }
-               >
-                  <Icon
-                     name={viewed ? 'check' : 'bookmark'}
-                     size={posterIconSize}
-                     color={ink.white}
-                  />
-               </View>
-            )}
-            {(score !== undefined || (library && entry?.favorite)) && (
-               <View style={[l.row, l.posterMarks]}>
-                  {score !== undefined && (
-                     <RatingValue score={score} poster={library ? 'personal' : 'catalog'} />
+      <CardReveal
+         key={JSON.stringify([movie.id, movie.poster, movie.backdrop])}
+         images={1}
+         shape="poster"
+      >
+         {(settle) => (
+            <View style={l.filmStatus}>
+               <View>
+                  <Poster movie={movie} tile onSettled={(result) => settle(0, result)} />
+                  {exploring && movie.media === 'tv' && (
+                     <View style={l.seriesBadge}>
+                        <SeriesBadge />
+                     </View>
                   )}
-                  {library && entry?.favorite && (
+                  {exploring && status && (
                      <View
-                        style={[l.center, l.posterMark, l.favoriteMark]}
+                        style={[l.center, l.favoritePick, l.posterStatus]}
                         accessible
-                        accessibilityLabel="Favorita"
+                        accessibilityLabel={
+                           entry?.progress && !entry.progress.completed ? 'En curso' : status
+                        }
                      >
-                        <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+                        <Icon
+                           name={viewed ? 'check' : 'bookmark'}
+                           size={posterIconSize}
+                           color={ink.white}
+                        />
+                     </View>
+                  )}
+                  {(score !== undefined || (library && entry?.favorite)) && (
+                     <View style={[l.row, l.posterMarks]}>
+                        {score !== undefined && (
+                           <RatingValue score={score} poster={library ? 'personal' : 'catalog'} />
+                        )}
+                        {library && entry?.favorite && (
+                           <View
+                              style={[l.center, l.posterMark, l.favoriteMark]}
+                              accessible
+                              accessibilityLabel="Favorita"
+                           >
+                              <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+                           </View>
+                        )}
                      </View>
                   )}
                </View>
-            )}
-         </View>
-         <View style={l.filmStatus}>
-            <T kind="label" numberOfLines={2}>
-               {movie.title}
-            </T>
-            {exploring && !!caption && (
-               <T kind="small" color={c.muted} numberOfLines={2}>
-                  {caption}
-               </T>
-            )}
-            {entry?.progress && (exploring || entry.progress.completed) && (
-               <T kind="small" color={c.muted}>
-                  {status}
-               </T>
-            )}
-            {library && entry?.liked && (
-               <T kind="small" color={c.accent}>
-                  Me gusta
-               </T>
-            )}
-         </View>
-      </View>
+               <View style={l.filmStatus}>
+                  <T kind="label" numberOfLines={2}>
+                     {movie.title}
+                  </T>
+                  {exploring && !!caption && (
+                     <T kind="small" color={c.muted} numberOfLines={2}>
+                        {caption}
+                     </T>
+                  )}
+                  {entry?.progress && (exploring || entry.progress.completed) && (
+                     <T kind="small" color={c.muted}>
+                        {status}
+                     </T>
+                  )}
+                  {library && entry?.liked && (
+                     <T kind="small" color={c.accent}>
+                        Me gusta
+                     </T>
+                  )}
+               </View>
+            </View>
+         )}
+      </CardReveal>
    );
 }
 
@@ -451,82 +555,96 @@ export function Hero({
       Math.min(max, contentWidth * widthRatio, pageHeight * heightRatio)
    );
    return (
-      <View
-         style={
-            detail
-               ? [
-                    l.detailCover,
-                    l.pad,
-                    {
-                       minHeight: hasArtwork ? minHeight : undefined,
-                       paddingTop: safe.top + l.circle.height + l.group.gap * 2,
-                    },
-                 ]
-               : l.featuredCover
-         }
+      <CardReveal
+         key={JSON.stringify([movie.id, movie.poster, movie.backdrop, detail])}
+         images={Number(hasArtwork || !detail) + Number(detail && !!movie.poster)}
+         shape="cover"
       >
-         {(hasArtwork || !detail) && <Poster movie={movie} hero />}
-         {!detail && (
-            <LinearGradient
-               style={StyleSheet.absoluteFill}
-               colors={shade.cover}
-               locations={[0, 0.28, 0.65, 1]}
-            />
-         )}
-         {!detail && (catalogScore || series) && (
-            <View style={l.featuredScore}>
-               <View style={l.row}>
-                  {catalogScore}
-                  {series && <SeriesBadge />}
+         {(settle) => (
+            <View
+               style={
+                  detail
+                     ? [
+                          l.detailCover,
+                          l.pad,
+                          {
+                             minHeight: hasArtwork ? minHeight : undefined,
+                             paddingTop: safe.top + l.circle.height + l.group.gap * 2,
+                          },
+                       ]
+                     : l.featuredCover
+               }
+            >
+               {(hasArtwork || !detail) && (
+                  <Poster movie={movie} hero onSettled={(result) => settle(0, result)} />
+               )}
+               {!detail && (
+                  <LinearGradient
+                     style={StyleSheet.absoluteFill}
+                     colors={shade.cover}
+                     locations={[0, 0.28, 0.65, 1]}
+                  />
+               )}
+               {!detail && (catalogScore || series) && (
+                  <View style={l.featuredScore}>
+                     <View style={l.row}>
+                        {catalogScore}
+                        {series && <SeriesBadge />}
+                     </View>
+                  </View>
+               )}
+               <View style={l.coverCaption}>
+                  {detail && (
+                     <LinearGradient
+                        style={l.detailShade}
+                        colors={shade.detail}
+                        locations={[0, 0.24, 0.72, 1]}
+                     />
+                  )}
+                  {detail && !!movie.poster && (
+                     <View>
+                        <Poster
+                           movie={movie}
+                           {...l.detailPoster}
+                           onSettled={(result) => settle(1, result)}
+                        />
+                        {catalogScore && <View style={[l.row, l.posterMarks]}>{catalogScore}</View>}
+                     </View>
+                  )}
+                  <View style={[l.fill, detail ? l.feedback : l.coverTitle]}>
+                     {detail && !movie.poster && catalogScore && (
+                        <View style={l.row}>{catalogScore}</View>
+                     )}
+                     {(detail || personalized) && (
+                        <T kind="micro" color={ink.warm}>
+                           {detail ? label : 'PARA TI'}
+                        </T>
+                     )}
+                     <T
+                        kind={detail ? 'hero' : 'sheet'}
+                        color={ink.white}
+                        accessibilityRole={detail ? 'header' : undefined}
+                        numberOfLines={detail ? undefined : 2}
+                        adjustsFontSizeToFit={!detail}
+                        minimumFontScale={0.65}
+                     >
+                        {movie.title}
+                     </T>
+                     {!!subtitle && (
+                        <T kind="small" color={ink.warm}>
+                           {subtitle}
+                        </T>
+                     )}
+                  </View>
+                  {!detail && (
+                     <View style={[l.circle, l.featuredLink]}>
+                        <Icon name="arrow" color={ink.black} />
+                     </View>
+                  )}
                </View>
             </View>
          )}
-         <View style={l.coverCaption}>
-            {detail && (
-               <LinearGradient
-                  style={l.detailShade}
-                  colors={shade.detail}
-                  locations={[0, 0.24, 0.72, 1]}
-               />
-            )}
-            {detail && !!movie.poster && (
-               <View>
-                  <Poster movie={movie} {...l.detailPoster} />
-                  {catalogScore && <View style={[l.row, l.posterMarks]}>{catalogScore}</View>}
-               </View>
-            )}
-            <View style={[l.fill, detail ? l.feedback : l.coverTitle]}>
-               {detail && !movie.poster && catalogScore && (
-                  <View style={l.row}>{catalogScore}</View>
-               )}
-               {(detail || personalized) && (
-                  <T kind="micro" color={ink.warm}>
-                     {detail ? label : 'PARA TI'}
-                  </T>
-               )}
-               <T
-                  kind={detail ? 'hero' : 'sheet'}
-                  color={ink.white}
-                  accessibilityRole={detail ? 'header' : undefined}
-                  numberOfLines={detail ? undefined : 2}
-                  adjustsFontSizeToFit={!detail}
-                  minimumFontScale={0.65}
-               >
-                  {movie.title}
-               </T>
-               {!!subtitle && (
-                  <T kind="small" color={ink.warm}>
-                     {subtitle}
-                  </T>
-               )}
-            </View>
-            {!detail && (
-               <View style={[l.circle, l.featuredLink]}>
-                  <Icon name="arrow" color={ink.black} />
-               </View>
-            )}
-         </View>
-      </View>
+      </CardReveal>
    );
 }
 
@@ -585,7 +703,6 @@ function RelatedTitles({
    exclude?: Film[];
 }) {
    const s = useSession();
-   const c = useColors();
    const [attempt, retry] = useState(0);
    const [result, setResult] = useState<{ attempt: number; items?: Film[] }>();
    const [limit, setLimit] = useState(gridColumns * 2);
@@ -619,7 +736,7 @@ function RelatedTitles({
             }
          />
          {result?.attempt !== attempt ? (
-            <ActivityIndicator color={c.accent} />
+            <Loading label="Cargando recomendaciones" preview="posters" />
          ) : !items ? (
             <Button
                variant="soft"
@@ -711,7 +828,7 @@ function FilmInfo({ movie }: { movie: Film }) {
          <MovieCollection
             movie={movie}
             state={collection}
-            cover={(item) => <Poster tile movie={item} />}
+            cover={(item, onSettled) => <Poster tile movie={item} onSettled={onSettled} />}
          />
          {credits.map(({ label, people, text }) =>
             text ? (
@@ -723,42 +840,51 @@ function FilmInfo({ movie }: { movie: Film }) {
                            ? people.slice(0, 4)
                            : people
                         ).map((person, index) => (
-                           <Tap
-                              key={person.id + '-' + index}
-                              label={'Ver filmografía de ' + person.name}
-                              style={[l.row, l.credit]}
-                              onPress={() => setPicker(person)}
+                           <CardReveal
+                              key={JSON.stringify([person.id, index, person.profile_path])}
+                              images={person.profile_path ? 1 : 0}
+                              shape="person"
+                              style={l.credit}
                            >
-                              <View style={l.creditPhoto}>
-                                 <Artwork
-                                    key={person.id}
-                                    sources={
-                                       person.profile_path
-                                          ? [artwork + 'w185' + person.profile_path]
-                                          : []
-                                    }
-                                    fallback={
-                                       <T color={ink.white} kind="label">
-                                          {person.name
-                                             .split(' ')
-                                             .slice(0, 2)
-                                             .map((word) => word[0])
-                                             .join('')}
+                              {(settle) => (
+                                 <Tap
+                                    label={'Ver filmografía de ' + person.name}
+                                    style={l.row}
+                                    onPress={() => setPicker(person)}
+                                 >
+                                    <View style={l.creditPhoto}>
+                                       <Artwork
+                                          key={person.id}
+                                          onSettled={(result) => settle(0, result)}
+                                          sources={
+                                             person.profile_path
+                                                ? [artwork + 'w185' + person.profile_path]
+                                                : []
+                                          }
+                                          fallback={
+                                             <T color={ink.white} kind="label">
+                                                {person.name
+                                                   .split(' ')
+                                                   .slice(0, 2)
+                                                   .map((word) => word[0])
+                                                   .join('')}
+                                             </T>
+                                          }
+                                       />
+                                    </View>
+                                    <View style={l.fill}>
+                                       <T kind="label" numberOfLines={2}>
+                                          {person.name}
                                        </T>
-                                    }
-                                 />
-                              </View>
-                              <View style={l.fill}>
-                                 <T kind="label" numberOfLines={2}>
-                                    {person.name}
-                                 </T>
-                                 {!!person.character && (
-                                    <T kind="small" color={c.muted} numberOfLines={2}>
-                                       {person.character}
-                                    </T>
-                                 )}
-                              </View>
-                           </Tap>
+                                       {!!person.character && (
+                                          <T kind="small" color={c.muted} numberOfLines={2}>
+                                             {person.character}
+                                          </T>
+                                       )}
+                                    </View>
+                                 </Tap>
+                              )}
+                           </CardReveal>
                         ))}
                         {people === movie.actors && people.length > 4 && (
                            <Tap

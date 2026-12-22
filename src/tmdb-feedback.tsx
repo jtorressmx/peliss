@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
 import { layout as l, useColors } from '@/src/theme';
 import type { TmdbProblem } from '@/src/tmdb';
@@ -83,53 +82,6 @@ export function TmdbFeedback({
                   />
                )}
                {settings && <Button title="Revisar conexión" variant="soft" onPress={settings} />}
-            </View>
-         )}
-      </View>
-   );
-}
-
-/**
- * Announces a request in progress.
- * @param props Status options.
- * @param props.label Visible description of the pending request.
- * @param props.slowLabel Optional update for longer waits.
- * @param props.preview Optional catalog shape to reserve while content loads.
- * @returns A progress message.
- */
-export function TmdbLoading({
-   label,
-   slowLabel,
-   preview,
-}: {
-   label: string;
-   slowLabel?: string;
-   preview?: 'cover' | 'list';
-}) {
-   const c = useColors();
-   const [slow, setSlow] = useState(false);
-   useEffect(() => {
-      if (!slowLabel) return;
-      const timer = setTimeout(() => setSlow(true), 2500);
-      return () => clearTimeout(timer);
-   }, [slowLabel]);
-   const placeholder = { backgroundColor: c.subtle };
-   return (
-      <View style={l.feedback} accessibilityLiveRegion="polite">
-         <View style={l.row}>
-            <ActivityIndicator color={c.accent} />
-            <T color={c.muted} style={l.fill}>
-               {slow && slowLabel ? slowLabel : label}
-            </T>
-         </View>
-         {preview === 'cover' && <View style={[l.loadingCover, placeholder]} />}
-         {preview === 'list' && (
-            <View style={l.row}>
-               <View style={[l.loadingPoster, placeholder]} />
-               <View style={[l.fill, l.feedback]}>
-                  <View style={[l.loadingLine, placeholder, { width: '66%' }]} />
-                  <View style={[l.loadingLine, placeholder, { width: '39%' }]} />
-               </View>
             </View>
          )}
       </View>

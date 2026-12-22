@@ -1,13 +1,15 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
+import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
+import { Loading } from '@/src/loading';
 import { type Film, gridColumns, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
 import { layout as l, useColors } from '@/src/theme';
 import { collectionMovies } from '@/src/tmdb';
 import { Button, T, Tap } from '@/src/ui';
 
-type Cover = (movie: Film) => ReactNode;
+type Cover = (movie: Film, onSettled: ArtworkSettled) => ReactNode;
 
 /**
  * Aligns title previews in complete or partial rows.
@@ -47,7 +49,7 @@ export function TitleRows({
  * @param props Sequence options.
  * @param props.items Ordered installments.
  * @param props.current Key of the open title.
- * @param props.cover Renders the supplied title's poster.
+ * @param props.cover Renders the poster and reports when it settles.
  * @returns A preview expandable to the full sequence.
  */
 function Sequence({ items, current, cover }: { items: Film[]; current: string; cover: Cover }) {
@@ -69,27 +71,35 @@ function Sequence({ items, current, cover }: { items: Film[]; current: string; c
                const watched = entry?.viewing || entry?.progress?.completed;
                const caption = [movie.year, watched ? 'Vista' : ''].filter(Boolean).join(' · ');
                const preview = (
-                  <View style={l.filmStatus}>
-                     {cover(movie)}
-                     <T kind="small" color={selected || next ? c.accent : c.muted}>
-                        {index + 1}
-                        {selected
-                           ? ' · Actual'
-                           : next
-                             ? ' · Sigue'
-                             : index === position - 1
-                               ? ' · Anterior'
-                               : ''}
-                     </T>
-                     <T kind="label" numberOfLines={2}>
-                        {movie.title}
-                     </T>
-                     {!!caption && (
-                        <T kind="small" color={c.muted}>
-                           {caption}
-                        </T>
+                  <CardReveal
+                     key={JSON.stringify([movie.poster, movie.backdrop])}
+                     images={1}
+                     shape="poster"
+                  >
+                     {(settle) => (
+                        <View style={l.filmStatus}>
+                           {cover(movie, (result) => settle(0, result))}
+                           <T kind="small" color={selected || next ? c.accent : c.muted}>
+                              {index + 1}
+                              {selected
+                                 ? ' · Actual'
+                                 : next
+                                   ? ' · Sigue'
+                                   : index === position - 1
+                                     ? ' · Anterior'
+                                     : ''}
+                           </T>
+                           <T kind="label" numberOfLines={2}>
+                              {movie.title}
+                           </T>
+                           {!!caption && (
+                              <T kind="small" color={c.muted}>
+                                 {caption}
+                              </T>
+                           )}
+                        </View>
                      )}
-                  </View>
+                  </CardReveal>
                );
                return selected ? (
                   preview
@@ -145,7 +155,7 @@ export function useCollection(id?: number) {
  * Presents the official releases for a title.
  * @param props Group options.
  * @param props.movie Title being viewed.
- * @param props.cover Renders a poster for the supplied title.
+ * @param props.cover Renders the poster and reports when it settles.
  * @param props.state Collection load result.
  * @param props.state.items Official releases.
  * @param props.state.failed Whether the request failed.
@@ -189,7 +199,7 @@ export function MovieCollection({
          ) : failed ? (
             <Button variant="soft" title="Reintentar carga de la colección" onPress={retry} />
          ) : (
-            <ActivityIndicator color={c.accent} />
+            <Loading label="Cargando colección" preview="posters" />
          )}
       </View>
    );
