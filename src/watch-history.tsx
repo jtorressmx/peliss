@@ -2,84 +2,12 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useScaledWidth } from '@/src/android-preview';
-import {
-   dateLabel,
-   type Progress,
-   seriesHistory,
-   seriesWatchCount,
-   seriesWatchDate,
-   type Viewing,
-   viewingCount,
-} from '@/src/model';
+import { dateLabel, type Progress, seriesViewings, type Viewing, viewingCount } from '@/src/model';
 import { Sheet } from '@/src/sheets';
 import { layout as l, posterIconSize, statsBreakpoints, useColors } from '@/src/theme';
 import { Icon, RatingValue, T, Tap } from '@/src/ui';
 
 type RecordData = Viewing | Progress;
-type HistoryItem = { title: string; detail?: string; completed?: true };
-
-/**
- * Formats a personal viewing total with its estimate indicator.
- * @param record Movie viewing or series progress.
- * @returns A localized count of complete viewings.
- */
-function watchTotal(record: RecordData) {
-   if (!('rewatches' in record)) return seriesWatchCount(record).toLocaleString('es-MX');
-   const count = viewingCount(record).toLocaleString('es-MX');
-   return record.undatedRewatches ? `≈ ${count}` : count;
-}
-
-/**
- * Builds a newest-first list of recorded views or series checkpoints.
- * @param record Movie viewing or series progress.
- * @returns History entries with unknown dates preserved.
- */
-function historyItems(record: RecordData): HistoryItem[] {
-   if (!('rewatches' in record)) {
-      const total = seriesWatchCount(record);
-      const dates = new Map<number, string>();
-      for (const point of seriesHistory(record)) {
-         const number = seriesWatchCount(point);
-         if (!point.completed || !number || number > total) continue;
-         if (point.date) dates.set(number, point.date);
-         else dates.delete(number);
-      }
-      const items: HistoryItem[] = [];
-      for (const [number, date] of [...dates].sort(([a], [b]) => b - a)) {
-         items.push({
-            title: dateLabel(date),
-            completed: true,
-            detail: total > 1 ? `Vista ${number.toLocaleString('es-MX')}` : undefined,
-         });
-      }
-      const unknown = total - dates.size;
-      if (unknown > 0) {
-         items.push({
-            title: dateLabel(null),
-            completed: true,
-            detail: unknown === 1 ? '1 vista' : `${unknown.toLocaleString('es-MX')} vistas`,
-         });
-      }
-      return items;
-   }
-   const items: HistoryItem[] = record.rewatches
-      .slice()
-      .reverse()
-      .map((date, index) => ({
-         title: dateLabel(date),
-         detail: index === 0 ? 'Última vez' : undefined,
-      }));
-   items.push({ title: dateLabel(record.date), detail: 'Primera vez' });
-   const extra = record.undatedRewatches;
-   if (extra) {
-      items.push({
-         title: dateLabel(null),
-         detail:
-            extra === 1 ? '1 vista estimada' : `${extra.toLocaleString('es-MX')} vistas estimadas`,
-      });
-   }
-   return items;
-}
 
 /**
  * Lists the dates and milestones of one title.
@@ -90,8 +18,9 @@ function historyItems(record: RecordData): HistoryItem[] {
  */
 function HistorySheet({ record, close }: { record: RecordData; close: () => void }) {
    const c = useColors();
-   const items = historyItems(record);
    const series = !('rewatches' in record);
+   const { date, rewatches } = series ? seriesViewings(record) : record;
+   const items = [date, ...rewatches].reverse();
    return (
       <Sheet title="Historial de vistas" close={close} compact>
          <View style={l.group}>
@@ -101,12 +30,13 @@ function HistorySheet({ record, close }: { record: RecordData; close: () => void
                </T>
             )}
             <View>
-               {items.map(({ title, detail, completed }, index) => {
+               {items.map((day, index) => {
                   const last = index === items.length - 1;
+                  const detail = last ? 'Primera vez' : index === 0 ? 'Última vez' : undefined;
                   return (
                      <View key={index} style={l.historyEvent}>
                         <View style={l.historyRail} aria-hidden>
-                           {completed ? (
+                           {series ? (
                               <Icon name="check" size={posterIconSize} color={c.success} />
                            ) : (
                               <View
@@ -119,8 +49,8 @@ function HistorySheet({ record, close }: { record: RecordData; close: () => void
                            {!last && <View style={[l.historyLine, { backgroundColor: c.line }]} />}
                         </View>
                         <View style={[l.fill, l.coverTitle, !last && l.historySpacing]}>
-                           <T kind="item" color={completed ? c.success : c.text}>
-                              {title}
+                           <T kind="item" color={series ? c.success : c.text}>
+                              {dateLabel(day)}
                            </T>
                            {detail && (
                               <T kind="label" color={c.muted}>
@@ -149,52 +79,45 @@ export function WatchHistory({ record }: { record: RecordData }) {
    const compact = useScaledWidth() < statsBreakpoints.metrics;
    const metric = compact ? [l.between, l.wrap] : l.historyMetric;
    const movie = 'rewatches' in record;
-   const last = movie ? (record.rewatches.at(-1) ?? record.date) : seriesWatchDate(record);
-   const showCount = movie || seriesWatchCount(record) > 0;
-   const showMetrics = showCount || record.rating !== null;
+   const dates = movie ? record : seriesViewings(record);
+   const last = dates.rewatches.at(-1) ?? dates.date;
    const divider = !compact && <View style={[l.historyDivider, { backgroundColor: c.line }]} />;
    return (
       <View>
-         {showMetrics && (
-            <View style={compact ? l.historyStack : l.historyMetrics}>
-               {showCount && (
-                  <>
-                     <View style={metric}>
-                        <T kind="small" color={c.muted} style={l.centerText}>
-                           {movie ? 'Vistas' : 'Vistas completas'}
-                        </T>
-                        <T kind="item" style={l.centerText}>
-                           {watchTotal(record)}
-                        </T>
-                     </View>
-                     {divider}
-                     <View style={metric}>
-                        <T kind="small" color={c.muted} style={l.centerText}>
-                           {movie && record.undatedRewatches ? 'Última fecha' : 'Última vista'}
-                        </T>
-                        <T kind="item" style={l.centerText}>
-                           {dateLabel(last)}
-                        </T>
-                     </View>
-                  </>
-               )}
-               {record.rating !== null && (
-                  <>
-                     {showCount && divider}
-                     <View style={metric}>
-                        <T kind="small" color={c.muted} style={l.centerText}>
-                           Mi calificación
-                        </T>
-                        <View style={[l.row, l.genreDetail]}>
-                           <Icon name="personal" size={posterIconSize} color={c.accent} />
-                           <RatingValue score={record.rating} prominent />
-                        </View>
-                     </View>
-                  </>
-               )}
+         <View style={compact ? l.historyStack : l.historyMetrics}>
+            <View style={metric}>
+               <T kind="small" color={c.muted} style={l.centerText}>
+                  {movie ? 'Vistas' : 'Vistas completas'}
+               </T>
+               <T kind="item" style={l.centerText}>
+                  {viewingCount(dates).toLocaleString('es-MX')}
+               </T>
             </View>
-         )}
-         {showMetrics && <View style={[l.recordRule, { backgroundColor: c.line }]} />}
+            {divider}
+            <View style={metric}>
+               <T kind="small" color={c.muted} style={l.centerText}>
+                  Última vista
+               </T>
+               <T kind="item" style={l.centerText}>
+                  {dateLabel(last)}
+               </T>
+            </View>
+            {record.rating !== null && (
+               <>
+                  {divider}
+                  <View style={metric}>
+                     <T kind="small" color={c.muted} style={l.centerText}>
+                        Mi calificación
+                     </T>
+                     <View style={[l.row, l.genreDetail]}>
+                        <Icon name="personal" size={posterIconSize} color={c.accent} />
+                        <RatingValue score={record.rating} prominent />
+                     </View>
+                  </View>
+               </>
+            )}
+         </View>
+         <View style={[l.recordRule, { backgroundColor: c.line }]} />
          <Tap style={[l.row, l.historyAction]} onPress={() => setOpen(true)}>
             <Icon name="calendar" size={posterIconSize} color={c.accent} />
             <T kind="label" color={c.accent} style={l.fill}>

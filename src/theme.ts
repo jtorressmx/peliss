@@ -210,7 +210,6 @@ export const layout = StyleSheet.create({
    recordForm: { gap: 20, paddingTop: 20 },
    recordReview: { minHeight: 96 },
    recordLink: { minHeight: 44, alignSelf: 'flex-start', gap: 6 },
-   estimateInput: { width: 76, textAlign: 'center' },
    recordRule: { height: StyleSheet.hairlineWidth },
    historyMetrics: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 8 },
    historyStack: { paddingVertical: 12, gap: 8 },

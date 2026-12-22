@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { OrderedArtwork } from '@/src/artwork-order';
-import { compareTags, dateLabel, dayKey, normalize, recent } from '@/src/model';
+import { compareTags, dateLabel, dayKey, normalize, recent, type ViewingDates } from '@/src/model';
 import { useSession } from '@/src/session';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
@@ -184,46 +184,81 @@ export function ExitActions({
 }
 
 /**
- * Offers quick viewing dates and a calendar for movies and series.
+ * Edits the first viewing date and removes individual repeat dates.
  * @param props Date selection options.
- * @param props.date The selected date or null for an unspecified past viewing.
- * @param props.maxDate Latest allowed day, if constrained by a later viewing.
- * @param props.select Receives the chosen day or null.
+ * @param props.value First viewing and dated repetitions.
+ * @param props.change Updates the draft dates.
+ * @param props.busy Whether a save is in progress.
  * @param props.openCalendar Opens the exact date picker.
- * @returns Quick choices including the current custom date.
+ * @returns Date choices followed by the saved repeats.
  */
 export function ViewingDateChoices({
-   date,
-   maxDate,
-   select,
+   value: { date, rewatches },
+   change,
+   busy,
    openCalendar,
 }: {
-   date: string | null;
-   maxDate?: string;
-   select: (date: string | null) => void;
+   value: ViewingDates;
+   change: (dates: ViewingDates) => void;
+   busy: boolean;
    openCalendar: () => void;
 }) {
+   const c = useColors();
+   const maxDate = rewatches[0];
    const choices = [recent(0), recent(1), null].filter((day) => !day || !maxDate || day <= maxDate);
    const exactDate = date && !choices.includes(date) ? dateLabel(date) : undefined;
    return (
-      <View style={l.wrap}>
-         {choices.map((day) => (
+      <View style={l.feedback}>
+         <View style={l.between}>
+            <T kind="label">{maxDate ? 'Primera vista' : 'Fecha de la vista'}</T>
+            {!!maxDate && (
+               <Button
+                  compact
+                  variant="quiet"
+                  title="Quitar"
+                  label={`Quitar primera vista, ${dateLabel(date)}`}
+                  disabled={busy}
+                  onPress={() => change({ date: maxDate, rewatches: rewatches.slice(1) })}
+               />
+            )}
+         </View>
+         <View style={l.wrap}>
+            {choices.map((day) => (
+               <Chip
+                  key={day ?? 'past'}
+                  title={dateLabel(day)}
+                  active={date === day}
+                  onPress={() => change({ date: day, rewatches })}
+                  compact
+               />
+            ))}
             <Chip
-               key={day ?? 'past'}
-               title={dateLabel(day)}
-               active={date === day}
-               onPress={() => select(day)}
+               title={exactDate ?? 'Fecha'}
+               label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
+               active={!!exactDate}
+               onPress={openCalendar}
+               icon="calendar"
                compact
             />
+         </View>
+         {!!maxDate && <T kind="label">Repeticiones</T>}
+         {rewatches.map((day, index) => (
+            <View key={`${day}-${index}`} style={[l.row, l.choiceRow, { backgroundColor: c.bg }]}>
+               <T kind="label" style={l.fill}>
+                  {dateLabel(day)}
+               </T>
+               <Button
+                  compact
+                  variant="quiet"
+                  title="Quitar"
+                  label={`Quitar repetición ${index + 1}, ${dateLabel(day)}`}
+                  disabled={busy}
+                  onPress={() =>
+                     change({ date, rewatches: rewatches.filter((_, i) => i !== index) })
+                  }
+               />
+            </View>
          ))}
-         <Chip
-            title={exactDate ?? 'Fecha'}
-            label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
-            active={!!exactDate}
-            onPress={openCalendar}
-            icon="calendar"
-            compact
-         />
       </View>
    );
 }

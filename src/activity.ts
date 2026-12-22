@@ -105,7 +105,7 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
          progress && entry === leader
             ? `${peak} capítulos`
             : views > 1
-              ? `${viewing?.undatedRewatches ? '≈' : ''}${views} vistas`
+              ? `${views} vistas`
               : movie.year;
       cards.push({
          movie,

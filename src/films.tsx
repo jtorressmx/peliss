@@ -11,8 +11,10 @@ import { type ArtworkResult, type ArtworkSettled, CardReveal } from '@/src/card-
 import { savedTitleGroup } from '@/src/catalog-cache';
 import { Loading } from '@/src/loading';
 import {
+   addRewatch,
    completedSeries,
    durationLabel,
+   earliestRewatch,
    type Entry,
    type Film,
    gridColumns,
@@ -20,6 +22,9 @@ import {
    isWatching,
    libraryKey,
    type Person,
+   type Progress,
+   recordProgress,
+   seriesViewings,
    type Viewing,
    viewingCategories,
 } from '@/src/model';
@@ -1112,21 +1117,15 @@ export function Detail({
                </T>
             )}
             {completed ? (
-               <View style={l.feedback}>
-                  <WatchHistory record={completed} />
-                  <View style={l.wrap}>
-                     <Button
-                        compact
-                        variant="soft"
-                        title="Editar registro"
-                        onPress={() => setEditingProgress(true)}
-                     />
-                  </View>
-               </View>
+               <ViewingRecord
+                  movie={film}
+                  record={completed}
+                  edit={() => setEditingProgress(true)}
+               />
             ) : entry?.viewing ? (
                <ViewingRecord
                   movie={film}
-                  viewing={entry.viewing}
+                  record={entry.viewing}
                   edit={() => s.open({ name: 'Diario', movie: film })}
                   send={
                      !s.autoRatings &&
@@ -1220,10 +1219,10 @@ export function Detail({
 }
 
 /**
- * Shows movie viewing history, personal notes and journal actions.
+ * Shows viewing history, personal notes and journal actions.
  * @param props Viewing information.
- * @param props.movie Movie being logged.
- * @param props.viewing Saved dates, review, rating and categories.
+ * @param props.movie Title being logged.
+ * @param props.record Saved movie or completed series.
  * @param props.edit Opens the local record editor.
  * @param props.send Optional action to publish the saved rating.
  * @param props.sending Whether the rating is being submitted.
@@ -1231,18 +1230,19 @@ export function Detail({
  */
 function ViewingRecord({
    movie,
-   viewing,
+   record,
    edit,
    send,
    sending,
 }: {
    movie: Film;
-   viewing: Viewing;
+   record: Viewing | Progress;
    edit: () => void;
    send?: () => void;
-   sending: boolean;
+   sending?: boolean;
 }) {
    const s = useSession();
+   const dates = 'rewatches' in record ? record : seriesViewings(record);
    const [calendar, setCalendar] = useState(false);
    const [saving, setSaving] = useState(false);
    const writing = useRef(false);
@@ -1254,11 +1254,27 @@ function ViewingRecord({
     */
    async function rewatch(date: string) {
       if (writing.current) return;
+      const updated = addRewatch(dates, date);
+      if (!updated) {
+         setCalendar(false);
+         return;
+      }
       writing.current = true;
       setSaving(true);
       try {
-         const rewatches = [...viewing.rewatches, date].sort();
-         if (await s.update(movie, { viewing: { ...viewing, rewatches } })) setCalendar(false);
+         const changes =
+            'rewatches' in record
+               ? { viewing: { ...record, ...updated } }
+               : {
+                    progress: recordProgress(
+                       s.library[libraryKey(movie)]?.progress,
+                       { ...record, saved: Date.now() },
+                       updated
+                    ),
+                    watching: false,
+                    pending: false,
+                 };
+         if (await s.update(movie, changes)) setCalendar(false);
       } finally {
          writing.current = false;
          setSaving(false);
@@ -1267,8 +1283,8 @@ function ViewingRecord({
 
    return (
       <View style={l.feedback}>
-         <WatchHistory record={viewing} />
-         {!!viewing.review.trim() && <T>{viewing.review}</T>}
+         <WatchHistory record={record} />
+         {'review' in record && !!record.review.trim() && <T>{record.review}</T>}
          <View style={[l.wrap, l.between]}>
             <Button
                compact
@@ -1280,8 +1296,8 @@ function ViewingRecord({
             <Button
                compact
                variant="quiet"
-               title={viewing.rating === null ? 'Calificar' : 'Editar'}
-               label={viewing.rating === null ? 'Calificar y editar registro' : 'Editar registro'}
+               title={record.rating === null ? 'Calificar' : 'Editar'}
+               label={record.rating === null ? 'Calificar y editar registro' : 'Editar registro'}
                onPress={edit}
             />
          </View>
@@ -1295,10 +1311,10 @@ function ViewingRecord({
          )}
          {calendar && (
             <Calendar
-               title="La volví a ver"
-               confirmTitle="Guardar fecha"
+               title="Últimos 30 días"
+               confirmTitle="Guardar repetición"
                initial={null}
-               minDate={viewing.date}
+               minDate={earliestRewatch(dates.date)}
                busy={saving}
                close={() => {
                   if (!writing.current) setCalendar(false);

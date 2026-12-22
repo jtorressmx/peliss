@@ -3,13 +3,12 @@ import { Keyboard, Platform, TextInput, View } from 'react-native';
 
 import { FavoriteButton, FilmSummary } from '@/src/films';
 import {
-   dateLabel,
    type Film,
    normalize,
    suggestedCategories,
    type Viewing,
    viewingCategories,
-   viewingCount,
+   type ViewingDates,
 } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
@@ -22,7 +21,6 @@ import { Button, CategoryTags, Page, T } from '@/src/ui';
 
 type Draft = Omit<Viewing, 'saved' | 'undatedRewatches'> & {
    favorite: boolean;
-   totalViews: string;
 };
 
 /**
@@ -36,7 +34,6 @@ function hasDraftChanges(draft: Draft, baseline: Draft) {
       draft.rating !== baseline.rating ||
       draft.date !== baseline.date ||
       draft.rewatches.length !== baseline.rewatches.length ||
-      draft.totalViews !== baseline.totalViews ||
       draft.favorite !== baseline.favorite ||
       draft.review.trim() !== baseline.review.trim() ||
       JSON.stringify([...draft.categories].sort()) !==
@@ -61,7 +58,6 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       rating: previous ? previous.rating : (entry?.tmdbRating ?? null),
       date: previous?.date ?? null,
       rewatches: previous?.rewatches ?? [],
-      totalViews: String(previous ? viewingCount(previous) : 1),
       categories: previous?.categories ?? [],
       favorite: entry?.favorite ?? false,
       review: previous?.review ?? '',
@@ -81,9 +77,11 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       tmdb.remote !== score;
    const sendOnSave = previous !== undefined && canSend;
    const [reviewFocused, setReviewFocused] = useState(false);
-   const [date, setDate] = useState(baseline.date);
-   const [rewatches, setRewatches] = useState(baseline.rewatches);
-   const [totalViews, setTotalViews] = useState(baseline.totalViews);
+   const [dates, setDates] = useState<ViewingDates>({
+      date: baseline.date,
+      rewatches: baseline.rewatches,
+   });
+   const { date, rewatches } = dates;
    const [categories, setCategories] = useState(baseline.categories);
    const { genres, personal } = viewingCategories(movie, categories);
    const [favorite, setFavorite] = useState(baseline.favorite);
@@ -93,35 +91,9 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const [removing, setRemoving] = useState(false);
    const writing = useRef(false);
    const busy = saving || removing || tmdb.busy;
-   const draft = { rating, date, rewatches, totalViews, categories, favorite, review };
-   const total = Number(totalViews.trim());
-   const recordedCount = 1 + rewatches.length;
-   const invalidTotal =
-      !/^\d+$/.test(totalViews.trim()) || !Number.isSafeInteger(total) || total < recordedCount;
-   const undatedRewatches = invalidTotal ? 0 : total - recordedCount;
+   const draft = { rating, date, rewatches, categories, favorite, review };
    const saveLabel = previous ? 'Guardar cambios' : 'Guardar registro';
    const dirty = hasDraftChanges(draft, baseline);
-   const firstRewatch = rewatches[0];
-
-   /**
-    * Removes one viewing from the draft and keeps the earliest remaining date first.
-    * @param target First viewing, undated repeat, or index of a dated repeat.
-    * @returns Nothing.
-    */
-   function removeView(target: 'first' | 'undated' | number) {
-      if (busy) return;
-      if (target === 'first') {
-         if (!firstRewatch && !undatedRewatches) return;
-         setDate(firstRewatch ?? null);
-         if (firstRewatch) setRewatches(rewatches.slice(1));
-      } else if (target === 'undated') {
-         if (!undatedRewatches) return;
-      } else {
-         if (!rewatches[target]) return;
-         setRewatches(rewatches.filter((_, index) => index !== target));
-      }
-      if (!invalidTotal) setTotalViews(String(total - 1));
-   }
 
    /**
     * Intercepts a back request while the form is dirty or busy. Takes no inputs.
@@ -157,7 +129,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
     * @returns A promise for the save operation.
     */
    async function save(publishScore?: number) {
-      if (writing.current || tmdb.busy || invalidTotal) return;
+      if (writing.current || tmdb.busy) return;
       writing.current = true;
       setSaving(true);
       try {
@@ -168,7 +140,6 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                rating,
                date,
                rewatches,
-               undatedRewatches: total > recordedCount ? total - recordedCount : undefined,
                categories,
                review: review.trim(),
                saved: previous?.saved ?? Date.now(),
@@ -225,7 +196,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                <Button
                   rounded
                   title={tmdb.busy ? 'Enviando a TMDB…' : saving ? 'Guardando…' : saveLabel}
-                  disabled={busy || invalidTotal}
+                  disabled={busy}
                   onPress={() => save(sendOnSave ? score : undefined)}
                />
                {!previous && canSend && (
@@ -233,7 +204,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                      rounded
                      title="Guardar y enviar a TMDB"
                      variant="soft"
-                     disabled={busy || invalidTotal}
+                     disabled={busy}
                      onPress={() => save(score)}
                   />
                )}
@@ -257,96 +228,12 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                   />
                )}
             </View>
-            <View style={l.feedback}>
-               <View style={l.between}>
-                  <T kind="item" accessibilityRole="header">
-                     Total de vistas
-                  </T>
-                  <TextInput
-                     inputMode="numeric"
-                     selectTextOnFocus
-                     value={totalViews}
-                     onChangeText={setTotalViews}
-                     accessibilityLabel="Total de vistas"
-                     style={[
-                        l.field,
-                        l.compactField,
-                        l.estimateInput,
-                        { backgroundColor: c.surface, color: c.text },
-                     ]}
-                  />
-               </View>
-               {invalidTotal && (
-                  <T kind="small" color={c.danger} accessibilityRole="alert">
-                     {recordedCount > 1
-                        ? `Ingresa al menos ${recordedCount} vistas, sin decimales.`
-                        : 'Ingresa al menos una vista, sin decimales.'}
-                  </T>
-               )}
-               {previous && (
-                  <View style={l.between}>
-                     <T kind="label">
-                        {firstRewatch || undatedRewatches ? 'Primera vista' : 'Fecha de la vista'}
-                     </T>
-                     {(!!firstRewatch || undatedRewatches > 0) && (
-                        <Button
-                           compact
-                           variant="quiet"
-                           title="Quitar"
-                           label={`Quitar primera vista, ${dateLabel(date)}`}
-                           disabled={busy}
-                           onPress={() => removeView('first')}
-                        />
-                     )}
-                  </View>
-               )}
-               <ViewingDateChoices
-                  date={date}
-                  maxDate={firstRewatch}
-                  select={setDate}
-                  openCalendar={() => setSheet('calendar')}
-               />
-               {(!!firstRewatch || (previous && undatedRewatches > 0)) && (
-                  <View style={l.feedback}>
-                     <T kind="label">Repeticiones</T>
-                     {rewatches.map((day, index) => (
-                        <View
-                           key={`${day}-${index}`}
-                           style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}
-                        >
-                           <T kind="label" style={l.fill}>
-                              {dateLabel(day)}
-                           </T>
-                           <Button
-                              compact
-                              variant="quiet"
-                              title="Quitar"
-                              label={`Quitar repetición ${index + 1}, ${dateLabel(day)}`}
-                              disabled={busy}
-                              onPress={() => removeView(index)}
-                           />
-                        </View>
-                     ))}
-                     {undatedRewatches > 0 && (
-                        <View style={[l.row, l.choiceRow, { backgroundColor: c.surface }]}>
-                           <T kind="label" style={l.fill}>
-                              {undatedRewatches === 1
-                                 ? '1 repetición sin fecha'
-                                 : `${undatedRewatches.toLocaleString('es-MX')} repeticiones sin fecha`}
-                           </T>
-                           <Button
-                              compact
-                              variant="quiet"
-                              title="Quitar una"
-                              label="Quitar una repetición sin fecha"
-                              disabled={busy}
-                              onPress={() => removeView('undated')}
-                           />
-                        </View>
-                     )}
-                  </View>
-               )}
-            </View>
+            <ViewingDateChoices
+               value={dates}
+               change={setDates}
+               busy={busy}
+               openCalendar={() => setSheet('calendar')}
+            />
             <View style={l.feedback}>
                <View style={l.between}>
                   <T kind="item" accessibilityRole="header">
@@ -399,12 +286,9 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
             )}
          </View>
          {sheet === 'exit' && (
-            <Sheet
-               title={invalidTotal ? '¿Salir sin guardar?' : '¿Guardar los cambios?'}
-               close={closeConfirmation}
-            >
+            <Sheet title="¿Guardar los cambios?" close={closeConfirmation}>
                <ExitActions
-                  save={invalidTotal ? undefined : () => save(sendOnSave ? score : undefined)}
+                  save={() => save(sendOnSave ? score : undefined)}
                   busy={busy}
                   resume={closeConfirmation}
                   discard={s.back}
@@ -438,10 +322,10 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          {sheet === 'calendar' && (
             <Calendar
                initial={date}
-               maxDate={firstRewatch}
+               maxDate={rewatches[0]}
                close={() => setSheet(null)}
                apply={(value) => {
-                  setDate(value);
+                  setDates({ date: value, rewatches });
                   setSheet(null);
                }}
             />

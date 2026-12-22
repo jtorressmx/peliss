@@ -156,6 +156,7 @@ export const interactionSchema = z.object({
 const entrySchema = interactionSchema.extend({ movie: filmSchema });
 export type Entry = z.infer<typeof entrySchema>;
 export type Viewing = NonNullable<Entry['viewing']>;
+export type ViewingDates = Pick<Viewing, 'date' | 'rewatches'>;
 export type Progress = NonNullable<Entry['progress']>;
 export const librarySchema = z
    .record(z.string().regex(/^(?:tv:)?\d+$/), entrySchema)
@@ -217,57 +218,118 @@ export function completedSeries(progress?: Progress): Progress | undefined {
 }
 
 /**
- * Gets series checkpoints in save order, keeping legacy progress undated.
- * @param progress Current series record.
- * @returns The saved checkpoints or the only known position.
+ * Removes estimated completions while preserving dated events and episode checkpoints.
+ * @param progress Series record from a saved journal.
+ * @returns The original record when its counters and dates already agree.
  */
-export function seriesHistory(progress: Progress) {
-   return progress.history?.length
-      ? progress.history
-      : [{ ...progressPoint.parse(progress), date: null }];
-}
-
-/**
- * Finds the viewing date associated with a series completion count.
- * @param progress Stored series record, if available.
- * @param watches Completed viewing number, defaulting to the current total.
- * @returns The recorded day or null for an undated viewing.
- */
-export function seriesWatchDate(progress?: Progress, watches?: number) {
-   if (!progress) return null;
-   const count = watches ?? seriesWatchCount(progress);
-   const history = progress.history ?? [];
-   for (let i = history.length - 1; i >= 0; i--) {
-      const point = history[i];
-      if (point.completed && seriesWatchCount(point) === count) return point.date;
+function cleanSeriesProgress(progress: Progress): Progress {
+   let count = 0;
+   let changed = false;
+   const history: Progress['history'] = [];
+   for (const point of progress.history ?? []) {
+      if (point.completed) {
+         if (!point.date && (count > 0 || seriesWatchCount(point) > 1)) {
+            changed = true;
+            continue;
+         }
+         count++;
+      }
+      const watches = point.completed ? count : Math.min(count, seriesWatchCount(point));
+      if (seriesWatchCount(point) === watches) history.push(point);
+      else {
+         changed = true;
+         history.push({ ...point, watches });
+      }
    }
-   return null;
+   const watches = count || (completedSeries(progress) ? 1 : 0);
+   if (!changed && watches === seriesWatchCount(progress)) return progress;
+   return { ...progress, watches, history };
 }
 
 /**
- * Adds a series completion or corrects the date for an existing total.
+ * Drops obsolete repeat estimates without modifying existing journal entries.
+ * @param library Stored, downloaded or imported titles.
+ * @returns The same library when no cleanup is necessary.
+ */
+export function cleanRewatches(library: Library): Library {
+   let result = library;
+   for (const [key, entry] of Object.entries(library)) {
+      const progress = entry.progress && cleanSeriesProgress(entry.progress);
+      if (entry.viewing?.undatedRewatches === undefined && progress === entry.progress) continue;
+      if (result === library) result = { ...library };
+      if (entry.viewing) {
+         const viewing = { ...entry.viewing };
+         delete viewing.undatedRewatches;
+         result[key] = { ...entry, viewing };
+      } else result[key] = { ...entry, progress };
+   }
+   return result;
+}
+
+/**
+ * Reads full series viewings in calendar order, including a possible undated first view.
+ * @param progress Saved series progress, if available.
+ * @returns First viewing and all dated repeats.
+ */
+export function seriesViewings(progress?: Progress): ViewingDates {
+   const completed = progress?.history?.filter((point) => point.completed) ?? [];
+   const days = completed.flatMap(({ date }) => (date ? [date] : [])).sort();
+   const date = completed[0]?.date === null ? null : (days.shift() ?? null);
+   return { date, rewatches: days };
+}
+
+/**
+ * Finds the latest recorded series completion.
+ * @param progress Stored series record, if available.
+ * @returns The most recent day or null for an undated viewing.
+ */
+export function seriesWatchDate(progress?: Progress) {
+   let latest: string | null = null;
+   for (const point of progress?.history ?? []) {
+      if (point.completed && point.date && (!latest || point.date > latest)) latest = point.date;
+   }
+   return latest;
+}
+
+/**
+ * Saves the selected viewing dates, preserving the original episode positions.
  * @param previous Last saved series record, if available.
  * @param next Updated series record.
- * @param date Selected viewing date or null for an unspecified past viewing.
- * @returns The updated progress with earlier checkpoints preserved.
+ * @param dates First viewing and dated repeats in calendar order.
+ * @returns Completed progress with consecutive viewing numbers.
  */
 export function recordProgress(
    previous: Progress | undefined,
    next: Progress,
-   date: string | null
+   dates: ViewingDates
 ): Progress {
-   const count = seriesWatchCount(next);
-   if (
-      previous?.completed &&
-      seriesWatchCount(previous) === count &&
-      date === seriesWatchDate(previous)
-   ) {
-      return { ...next, history: previous.history };
+   if (previous?.completed) {
+      const saved = seriesViewings(previous);
+      if (
+         saved.date === dates.date &&
+         saved.rewatches.length === dates.rewatches.length &&
+         saved.rewatches.every((day, i) => day === dates.rewatches[i])
+      )
+         return { ...next, watches: previous.watches, history: previous.history };
    }
-   const history = previous ? seriesHistory(previous) : [];
-   const earlier = history.filter((point) => !point.completed || seriesWatchCount(point) < count);
-   const point = { ...progressPoint.parse(next), date };
-   return { ...next, history: [...earlier, point] };
+   const history = previous?.history?.length
+      ? previous.history
+      : previous && !previous.completed
+        ? [{ ...progressPoint.parse(previous), date: null }]
+        : [];
+   const checkpoints = history.filter((point) => !point.completed);
+   const completed = history
+      .filter((point) => point.completed)
+      .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+   const days = [dates.date, ...dates.rewatches];
+   const point = progressPoint.parse(next);
+   let index = 0;
+   const views = days.map((date, i) => {
+      while (index < completed.length && (completed[index].date ?? '') < (date ?? '')) index++;
+      const original = completed[index]?.date === date ? completed[index++] : point;
+      return { ...original, watches: i + 1, date };
+   });
+   return { ...next, watches: views.length, history: [...checkpoints, ...views] };
 }
 
 /**
@@ -305,6 +367,28 @@ export function recent(offset: number) {
 }
 
 /**
+ * Limits new repeats to the past 30 local calendar days, including today.
+ * @param first Known first viewing or null for an unspecified past viewing.
+ * @returns Earliest day that can be selected.
+ */
+export function earliestRewatch(first: string | null) {
+   const start = recent(29);
+   return first && first > start ? first : start;
+}
+
+/**
+ * Adds one eligible viewing without filtering existing history.
+ * @param dates Saved first viewing and repeats.
+ * @param day Selected local calendar day.
+ * @returns Updated dates or null when the day is outside the allowed range.
+ */
+export function addRewatch(dates: ViewingDates, day: string): ViewingDates | null {
+   if (!z.iso.date().safeParse(day).success || day < earliestRewatch(dates.date) || day > dayKey())
+      return null;
+   return { date: dates.date, rewatches: [...dates.rewatches, day].sort() };
+}
+
+/**
  * Describes a viewing date.
  * @param day Exact day or an unspecified past date.
  * @returns A Spanish date label.
@@ -322,11 +406,11 @@ export function dateLabel(day: string | null) {
 
 /**
  * Counts the initial viewing and all repeats.
- * @param viewing Saved movie record.
+ * @param viewing Saved dates for a movie or series.
  * @returns The total number of viewings.
  */
-export function viewingCount(viewing: Viewing) {
-   return 1 + viewing.rewatches.length + (viewing.undatedRewatches ?? 0);
+export function viewingCount(viewing: ViewingDates) {
+   return 1 + viewing.rewatches.length;
 }
 
 /**

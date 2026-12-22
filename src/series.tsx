@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
    completedSeries,
@@ -8,8 +8,7 @@ import {
    libraryKey,
    type Progress,
    recordProgress,
-   seriesWatchCount,
-   seriesWatchDate,
+   seriesViewings,
 } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
@@ -40,8 +39,8 @@ export function ProgressEditor({
    const s = useSession();
    const c = useColors();
    const completed = completedSeries(previous);
-   const initialWatches = completed ? String(seriesWatchCount(completed)) : '1';
-   const [watchesText, setWatches] = useState(initialWatches);
+   const [initialDates] = useState(() => seriesViewings(previous));
+   const [dates, setDates] = useState(initialDates);
    const initialRating = previous
       ? previous.rating
       : (s.library[libraryKey(movie)]?.tmdbRating ?? null);
@@ -50,14 +49,10 @@ export function ProgressEditor({
    const [step, setStep] = useState<'form' | 'calendar' | 'remove' | 'exit'>('form');
    const [busy, setBusy] = useState(false);
    const writing = useRef(false);
-   const watches = Number(watchesText.trim());
-   const valid = /^\d+$/.test(watchesText.trim()) && Number.isSafeInteger(watches) && watches > 0;
-   const [chosenDate, setChosenDate] = useState<string | null>();
-   const date = chosenDate === undefined ? seriesWatchDate(previous, watches) : chosenDate;
    const dirty =
       rating !== initialRating ||
-      watchesText !== initialWatches ||
-      date !== seriesWatchDate(previous);
+      dates.date !== initialDates.date ||
+      dates.rewatches.length !== initialDates.rewatches.length;
 
    /**
     * Dismisses the editor or offers to save pending changes.
@@ -76,7 +71,7 @@ export function ProgressEditor({
     */
    async function save() {
       const removing = step === 'remove';
-      if (writing.current || (!removing && !valid)) return;
+      if (writing.current) return;
       writing.current = true;
       setBusy(true);
       try {
@@ -97,12 +92,10 @@ export function ProgressEditor({
                rating,
                ratingLocalOnly: previous?.ratingLocalOnly,
                saved: Date.now(),
-               watches,
             },
-            date
+            dates
          );
-         const finished = !completed || watches > seriesWatchCount(completed);
-         if (await s.update(movie, { progress, pending: false, watching: !finished && watching }))
+         if (await s.update(movie, { progress, pending: false, watching: !!completed && watching }))
             close();
       } finally {
          writing.current = false;
@@ -113,10 +106,11 @@ export function ProgressEditor({
    if (step === 'calendar') {
       return (
          <Calendar
-            initial={date}
+            initial={dates.date}
+            maxDate={dates.rewatches[0]}
             close={dismiss}
             apply={(day) => {
-               setChosenDate(day);
+               setDates({ ...dates, date: day });
                setStep('form');
             }}
          />
@@ -128,9 +122,7 @@ export function ProgressEditor({
       <Sheet
          title={
             step === 'exit'
-               ? valid
-                  ? '¿Guardar los cambios?'
-                  : '¿Salir sin guardar?'
+               ? '¿Guardar los cambios?'
                : step === 'remove'
                  ? '¿Eliminar registro?'
                  : title
@@ -141,19 +133,14 @@ export function ProgressEditor({
                <Button
                   rounded
                   title={busy ? 'Guardando…' : completed ? 'Guardar cambios' : 'Guardar registro'}
-                  disabled={busy || !valid}
+                  disabled={busy}
                   onPress={save}
                />
             )
          }
       >
          {step === 'exit' ? (
-            <ExitActions
-               save={valid ? save : undefined}
-               resume={dismiss}
-               busy={busy}
-               discard={close}
-            />
+            <ExitActions save={save} resume={dismiss} busy={busy} discard={close} />
          ) : step === 'remove' ? (
             <View style={l.group}>
                <T color={c.muted}>Se borrarán las vistas y la calificación de {movie.title}.</T>
@@ -165,39 +152,12 @@ export function ProgressEditor({
          ) : (
             <View style={l.group}>
                {summary}
-               <View style={l.feedback}>
-                  <View style={[l.row, l.choiceRow, { backgroundColor: c.bg }]}>
-                     <T kind="label" style={l.fill}>
-                        Vistas completas
-                     </T>
-                     <TextInput
-                        accessibilityLabel="Vistas completas"
-                        inputMode="numeric"
-                        selectTextOnFocus
-                        value={watchesText}
-                        onChangeText={setWatches}
-                        style={[
-                           l.field,
-                           l.compactField,
-                           l.estimateInput,
-                           { color: c.text, backgroundColor: c.surface },
-                        ]}
-                     />
-                  </View>
-                  {!valid && (
-                     <T kind="small" color={c.danger} accessibilityRole="alert">
-                        Ingresa al menos una vista, sin decimales.
-                     </T>
-                  )}
-               </View>
-               <View style={l.feedback}>
-                  <T kind="label">{watches > 1 ? 'Última vista' : 'Fecha de la vista'}</T>
-                  <ViewingDateChoices
-                     date={date}
-                     select={setChosenDate}
-                     openCalendar={() => setStep('calendar')}
-                  />
-               </View>
+               <ViewingDateChoices
+                  value={dates}
+                  change={setDates}
+                  busy={busy}
+                  openCalendar={() => setStep('calendar')}
+               />
                {showRating ? (
                   <RatingSlider score={rating} onChange={setRating} />
                ) : (
