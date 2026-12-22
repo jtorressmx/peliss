@@ -62,6 +62,7 @@ export const reelSize = {
    discoveryDuration: 2400,
    mosaicLimit: 12,
    blur: 7,
+   backgroundBlur: 20,
 };
 export const statStartScale = 0.74;
 export const statsBreakpoints = { months: 360, metrics: 390 };

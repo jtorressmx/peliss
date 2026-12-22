@@ -30,6 +30,10 @@ import {
 import { Button, RatingValue, Round, T } from '@/src/ui';
 
 const nativeDriver = Platform.OS !== 'web';
+const globalReelBlur =
+   Platform.OS === 'web' || (Platform.OS === 'android' && Platform.Version >= 31);
+const reelBlurStyle = globalReelBlur ? { filter: [{ blur: reelSize.backgroundBlur }] } : undefined;
+const posterBlur = globalReelBlur ? undefined : reelSize.blur;
 type Spin = NonNullable<ReturnType<typeof drawWheel>> & { position: Animated.Value };
 
 /**
@@ -84,20 +88,23 @@ function ReelBackground({
       >
          {winner ? (
             <Animated.View style={[l.fill, { opacity: reveal }]}>
-               <Poster movie={winner} hero fallback={<View />} />
+               <View style={[StyleSheet.absoluteFill, reelBlurStyle]}>
+                  <Poster movie={winner} hero blurRadius={posterBlur} fallback={<View />} />
+               </View>
                <LinearGradient colors={shade.detail} style={StyleSheet.absoluteFill} />
                <View style={[StyleSheet.absoluteFill, { backgroundColor: ink.scrim }]} />
             </Animated.View>
          ) : (
             images.length > 0 && (
-               <View style={l.reelCollage}>
+               <View style={[l.reelCollage, reelBlurStyle]}>
                   {Array.from({ length: rows }, (_, row) => (
                      <View key={row} style={l.reelStrip}>
                         {Array.from({ length: columns }, (_, col) => (
                            <View key={col} style={l.fill}>
                               <Poster
                                  movie={images[(row * columns + col) % images.length]}
-                                 blurRadius={reelSize.blur}
+                                 fill
+                                 blurRadius={posterBlur}
                               />
                            </View>
                         ))}
