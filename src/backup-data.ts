@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { type JournalData, journalSchema } from '@/src/journal';
-import { completedSeries, type Library, librarySchema } from '@/src/model';
+import { cleanRewatches, completedSeries, type Library, librarySchema } from '@/src/model';
 
 const backupSchema = z.union([
    journalSchema.extend({ version: z.literal(2) }),
@@ -121,7 +121,7 @@ export function importData(
    replace: boolean,
    ratings: boolean
 ): JournalData {
-   const incoming = applyImportedRatingPermission(backup.library, ratings);
+   const incoming = applyImportedRatingPermission(cleanRewatches(backup.library), ratings);
    const library = replace ? incoming : addToLibrary(current.library, incoming);
    if (!('savedCollections' in backup)) return { ...current, library };
    const { movieTier, seriesTier, picks, savedCollections } = backup;
