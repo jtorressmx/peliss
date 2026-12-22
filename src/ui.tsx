@@ -284,9 +284,18 @@ export function Watermark({
  * @param props Score options.
  * @param props.score The score out of ten.
  * @param props.poster Source of a score displayed over a poster.
+ * @param props.prominent Whether to emphasize the score in a journal summary.
  * @returns A compact rating label.
  */
-export function RatingValue({ score, poster }: { score: number; poster?: 'personal' | 'catalog' }) {
+export function RatingValue({
+   score,
+   poster,
+   prominent,
+}: {
+   score: number;
+   poster?: 'personal' | 'catalog';
+   prominent?: boolean;
+}) {
    const c = useColors();
    const catalog = poster === 'catalog';
    const value = catalog
@@ -307,7 +316,12 @@ export function RatingValue({ score, poster }: { score: number; poster?: 'person
       );
    }
    return (
-      <T kind="label" color={c.accent} accessibilityLabel={`${value} de 10`} numberOfLines={1}>
+      <T
+         kind={prominent ? 'item' : 'label'}
+         color={c.accent}
+         accessibilityLabel={prominent ? `Tu calificación, ${value} de 10` : `${value} de 10`}
+         numberOfLines={1}
+      >
          {value} / 10
       </T>
    );
