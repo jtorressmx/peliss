@@ -5,14 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import TmdbLogo from '@/assets/tmdb.svg';
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
-import {
-   disconnectDrive,
-   driveAvailable,
-   driveErrorMessage,
-   isDriveLinked,
-   sync,
-} from '@/src/drive';
-import { mergeLibraries } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
@@ -24,18 +16,7 @@ import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { Loading } from '@/src/loading';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
-import {
-   Button,
-   FilmEdge,
-   Icon,
-   type IconName,
-   Page,
-   Round,
-   Segments,
-   StatusIcon,
-   T,
-   Tap,
-} from '@/src/ui';
+import { Button, FilmEdge, Icon, Page, Round, Segments, StatusIcon, T, Tap } from '@/src/ui';
 
 const apiKeyLength = 32;
 const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
@@ -208,23 +189,20 @@ function CinemaIcons({ placement }: { placement: keyof typeof cinemaTiles }) {
 /**
  * Shows a setting or an account feature.
  * @param props Row options.
- * @param props.name Optional leading icon.
  * @param props.label Item title.
  * @param props.note Optional status.
  * @param props.control Optional setting control.
  * @param props.action Optional navigation action.
- * @param props.inline Whether to align the title and status horizontally without a leading icon.
+ * @param props.inline Whether to align the title and status horizontally.
  * @returns A settings row.
  */
 function Row({
-   name,
    label,
    note,
    control,
    action,
    inline,
 }: {
-   name?: IconName;
    label: string;
    note?: string;
    control?: ReactNode;
@@ -238,19 +216,9 @@ function Row({
             l.row,
             inline
                ? { minHeight: l.choiceRow.minHeight, paddingVertical: l.feedback.gap }
-               : { minHeight: name ? 68 : l.circle.height, paddingHorizontal: name ? 12 : 0 },
+               : { minHeight: l.circle.height },
          ]}
       >
-         {!inline && name && (
-            <View
-               style={[
-                  l.center,
-                  { width: 40, height: 40, backgroundColor: c.subtle, borderRadius: 14 },
-               ]}
-            >
-               <Icon name={name} color={c.muted} />
-            </View>
-         )}
          <View style={[l.fill, inline ? l.row : { gap: 3 }]}>
             <T kind="label" style={inline && l.fill}>
                {label}
@@ -390,14 +358,6 @@ export function Settings() {
                              : 'Cuenta sin vincular'
                      }
                      action={() => s.open({ name: 'TMDB' })}
-                  />
-               )}
-               {s.connected && driveAvailable && (
-                  <Row
-                     inline
-                     label="Google Drive"
-                     note={isDriveLinked() ? 'Vinculado' : 'Sin vincular'}
-                     action={() => s.open({ name: 'Drive' })}
                   />
                )}
             </SettingsGroup>
@@ -850,85 +810,6 @@ export function Connection() {
             </Sheet>
          )}
          <TmdbApproval rating={account} />
-      </Page>
-   );
-}
-
-/**
- * Links Google Drive and synchronizes the library. Takes no inputs.
- * @returns The linked account and sync controls.
- */
-export function Drive() {
-   const s = useSession();
-   const c = useColors();
-   const [linked, setLinked] = useState(isDriveLinked);
-   const [busy, setBusy] = useState(false);
-   /**
-    * Updates the linked account and its journal.
-    * @param disconnect Whether to unlink instead of syncing.
-    * @returns A promise for the account operation.
-    */
-   async function manage(disconnect = false) {
-      if (busy) return;
-      setBusy(true);
-      try {
-         if (disconnect) {
-            await disconnectDrive();
-            setLinked(false);
-            return;
-         }
-         const library = await sync(s.library);
-         if (library) {
-            await s.commit((current) => mergeLibraries(current, library));
-            setLinked(true);
-            notify('Biblioteca sincronizada');
-         }
-      } catch (error) {
-         notify(
-            disconnect
-               ? 'No pudimos desvincular tu cuenta'
-               : 'No pudimos sincronizar con Google Drive',
-            driveErrorMessage(error)
-         );
-      } finally {
-         setBusy(false);
-      }
-   }
-   return (
-      <Page
-         title="Google Drive"
-         back={s.back}
-         footer={
-            <Button
-               title={busy ? 'Un momento…' : linked ? 'Sincronizar ahora' : 'Vincular Google Drive'}
-               disabled={busy}
-               onPress={() => manage()}
-            />
-         }
-      >
-         <View style={[l.panel, { backgroundColor: c.soft, marginVertical: 34, gap: 16 }]}>
-            <View style={l.row}>
-               <Icon name="drive" color={c.accent} />
-               <T kind="small" color={c.accent}>
-                  Estado de la cuenta
-               </T>
-            </View>
-            <T kind="sheet">{linked ? 'Vinculada' : 'Sin vincular'}</T>
-         </View>
-         <T kind="section" style={{ marginBottom: 16 }}>
-            Datos que se sincronizan
-         </T>
-         <Row name="bookmark" label="Listas y favoritas" />
-         <Row name="home" label="Fechas, notas y reseñas" />
-         <Row name="library" label="Categorías personales" />
-         {linked && (
-            <Button
-               variant="quiet"
-               title="Desvincular cuenta"
-               disabled={busy}
-               onPress={() => manage(true)}
-            />
-         )}
       </Page>
    );
 }

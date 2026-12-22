@@ -52,7 +52,7 @@ import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
-import { Connection, Drive, LinkAccount, Profile, Settings } from '@/src/settings';
+import { Connection, LinkAccount, Profile, Settings } from '@/src/settings';
 import {
    load,
    saveAppearance,
@@ -142,8 +142,6 @@ function screen(route: Route) {
          return <Connection />;
       case 'Vincular':
          return <LinkAccount />;
-      case 'Drive':
-         return <Drive />;
       case 'Copias':
          return <Backup />;
    }
@@ -271,8 +269,7 @@ function Journal({
    }, [connected]);
    if (!connected) {
       if (!localTabs.includes(tab)) setTabs(visitTab(tabs, 'Biblioteca', false));
-      if (route?.name === 'TMDB' || route?.name === 'Vincular' || route?.name === 'Drive')
-         setStack(stack.slice(0, -1));
+      if (route?.name === 'TMDB' || route?.name === 'Vincular') setStack(stack.slice(0, -1));
    }
    const backGuard = useRef<(() => boolean) | null>(null);
    const exitDeadline = useRef(0);
