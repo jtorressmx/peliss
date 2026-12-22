@@ -22,45 +22,6 @@ import { Button, FilmEdge, Icon, Page, Round, Segments, StatusIcon, T, Tap } fro
 
 const apiKeyLength = 32;
 const readTokenPattern = /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43,}$/;
-const profileShapes = StyleSheet.create({
-   outline: { position: 'absolute', borderWidth: 1 },
-   leftRing: { top: '15%', left: -110, width: 208, height: 208, borderRadius: 104 },
-   leftInnerRing: {
-      top: '15%',
-      left: -86,
-      marginTop: 24,
-      width: 160,
-      height: 160,
-      borderRadius: 80,
-   },
-   upperTile: {
-      ...l.circle,
-      position: 'absolute',
-      top: '15%',
-      right: 36,
-      borderRadius: l.action.borderRadius,
-      transform: [{ rotate: '24deg' }],
-   },
-   middleDot: {
-      position: 'absolute',
-      top: '49%',
-      right: '19%',
-      width: 16,
-      height: 16,
-      borderRadius: 8,
-   },
-   lowerTile: {
-      position: 'absolute',
-      bottom: '12%',
-      left: '14%',
-      width: 68,
-      height: 48,
-      borderRadius: l.action.borderRadius,
-      transform: [{ rotate: '-22deg' }],
-   },
-   lowerRing: { bottom: -68, right: -90, width: 240, height: 240, borderRadius: 120 },
-   lowerInnerRing: { bottom: -44, right: -66, width: 192, height: 192, borderRadius: 96 },
-});
 const cinemaStyles = StyleSheet.create({
    artwork: { marginHorizontal: -l.pad.paddingHorizontal, overflow: 'hidden' },
    upper: { height: 172 },
@@ -289,33 +250,6 @@ export function Profile() {
       <Page
          title="Perfil"
          contentStyle={contentStyle}
-         background={
-            <>
-               <View
-                  style={[profileShapes.outline, profileShapes.leftRing, { borderColor: c.line }]}
-               />
-               <View
-                  style={[
-                     profileShapes.outline,
-                     profileShapes.leftInnerRing,
-                     { borderColor: c.soft },
-                  ]}
-               />
-               <View style={[profileShapes.upperTile, { backgroundColor: c.soft }]} />
-               <View style={[profileShapes.middleDot, { backgroundColor: c.subtle }]} />
-               <View style={[profileShapes.lowerTile, { backgroundColor: c.subtle }]} />
-               <View
-                  style={[profileShapes.outline, profileShapes.lowerRing, { borderColor: c.line }]}
-               />
-               <View
-                  style={[
-                     profileShapes.outline,
-                     profileShapes.lowerInnerRing,
-                     { borderColor: c.soft },
-                  ]}
-               />
-            </>
-         }
          headerAction={
             <Round
                name="settings"

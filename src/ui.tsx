@@ -956,6 +956,70 @@ function scrollPageToStart(scroll: ComponentRef<typeof ScrollView>) {
    scroll.scrollTo({ y: 0, animated: false });
 }
 
+const pageShapes = StyleSheet.create({
+   outline: { position: 'absolute', borderWidth: 1 },
+   leftRing: { top: '15%', left: -110, width: 208, height: 208, borderRadius: 104 },
+   leftInnerRing: {
+      top: '15%',
+      left: -86,
+      marginTop: 24,
+      width: 160,
+      height: 160,
+      borderRadius: 80,
+   },
+   upperTile: {
+      ...l.circle,
+      position: 'absolute',
+      top: '15%',
+      right: 36,
+      borderRadius: l.action.borderRadius,
+      transform: [{ rotate: '24deg' }],
+   },
+   middleDot: {
+      position: 'absolute',
+      top: '49%',
+      right: '19%',
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+   },
+   lowerTile: {
+      position: 'absolute',
+      bottom: '12%',
+      left: '14%',
+      width: 68,
+      height: 48,
+      borderRadius: l.action.borderRadius,
+      transform: [{ rotate: '-22deg' }],
+   },
+   lowerRing: { bottom: -68, right: -90, width: 240, height: 240, borderRadius: 120 },
+   lowerInnerRing: { bottom: -44, right: -66, width: 192, height: 192, borderRadius: 96 },
+});
+
+/**
+ * Draws the shared artwork behind screen content. Takes no inputs.
+ * @returns A decorative layer that ignores touch and accessibility focus.
+ */
+export function PageBackground() {
+   const c = useColors();
+   return (
+      <View
+         pointerEvents="none"
+         aria-hidden
+         importantForAccessibility="no-hide-descendants"
+         style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+      >
+         <View style={[pageShapes.outline, pageShapes.leftRing, { borderColor: c.line }]} />
+         <View style={[pageShapes.outline, pageShapes.leftInnerRing, { borderColor: c.soft }]} />
+         <View style={[pageShapes.upperTile, { backgroundColor: c.soft }]} />
+         <View style={[pageShapes.middleDot, { backgroundColor: c.subtle }]} />
+         <View style={[pageShapes.lowerTile, { backgroundColor: c.subtle }]} />
+         <View style={[pageShapes.outline, pageShapes.lowerRing, { borderColor: c.line }]} />
+         <View style={[pageShapes.outline, pageShapes.lowerInnerRing, { borderColor: c.soft }]} />
+      </View>
+   );
+}
+
 /**
  * Arranges a screen and its persistent actions.
  * @param props Screen settings.
@@ -964,7 +1028,6 @@ function scrollPageToStart(scroll: ComponentRef<typeof ScrollView>) {
  * @param props.inlineBack Whether the return button shares the heading row.
  * @param props.back Optional return action.
  * @param props.children Content, pinned above the list when provided.
- * @param props.background Optional decorative layer behind the scrolling content.
  * @param props.footer Fixed actions.
  * @param props.notice Optional feedback displayed above the page.
  * @param props.bleed Whether content starts edge to edge.
@@ -980,7 +1043,6 @@ export function Page({
    inlineBack,
    back,
    children,
-   background,
    footer,
    notice,
    bleed,
@@ -994,7 +1056,6 @@ export function Page({
    inlineBack?: boolean;
    back?: () => void;
    children: ReactNode;
-   background?: ReactNode;
    footer?: ReactNode;
    notice?: ReactNode;
    bleed?: boolean;
@@ -1046,16 +1107,7 @@ export function Page({
    return (
       <OrderedArtwork>
          <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
-            {background && (
-               <View
-                  pointerEvents="none"
-                  aria-hidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
-               >
-                  {background}
-               </View>
-            )}
+            {!bleed && <PageBackground />}
             {list ? (
                <>
                   <View style={inset}>{content}</View>

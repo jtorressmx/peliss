@@ -55,6 +55,7 @@ import {
    GenreMetadata,
    Icon,
    Page,
+   PageBackground,
    RatingValue,
    Round,
    ShelfHeading,
@@ -1110,6 +1111,7 @@ export function Detail({
             </View>
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
+            <PageBackground />
             {watching && (
                <T kind="label" color={c.accent}>
                   Estoy viendo

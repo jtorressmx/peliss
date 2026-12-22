@@ -27,7 +27,7 @@ import {
    shade,
    spinDuration,
 } from '@/src/theme';
-import { Button, RatingValue, Round, T } from '@/src/ui';
+import { Button, PageBackground, RatingValue, Round, T } from '@/src/ui';
 
 const nativeDriver = Platform.OS !== 'web';
 type Spin = NonNullable<ReturnType<typeof drawWheel>> & { position: Animated.Value };
@@ -338,6 +338,7 @@ export function Roulette({ catalog, movies }: { catalog: Catalog | 'Explorar'; m
       <ColorsContext.Provider value={palettes.dark}>
          <View style={l.reelScreen}>
             {ready && <ReelBackground movies={mosaic} winner={winner} intro={intro} />}
+            <PageBackground />
             <ScrollView
                showsVerticalScrollIndicator={false}
                contentContainerStyle={[

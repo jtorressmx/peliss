@@ -32,6 +32,7 @@ import {
    Button,
    Icon,
    Page,
+   PageBackground,
    RatingValue,
    Round,
    SearchField,
@@ -594,6 +595,7 @@ export function CollectionDetail({ collection }: { collection: SavedCollection }
             </View>
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
+            <PageBackground />
             {!!movies.length && (
                <ArtworkSection>
                   <View style={l.group}>
