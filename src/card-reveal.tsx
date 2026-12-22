@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Animated, Platform, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { useArtworkOrder, useSectionArtworkReveal } from '@/src/artwork-order';
 import { useSession } from '@/src/session';
 import { layout as l, loadingMotion, useColors } from '@/src/theme';
 
@@ -13,6 +14,7 @@ export type ArtworkSettled = (result: ArtworkResult) => void;
  * @param props.images Number of images that must display or reach their fallback.
  * @param props.shape Placeholder layout.
  * @param props.style Optional layout of the card container.
+ * @param props.ordered Whether the card participates in the page reveal order.
  * @param props.children Renders the card with a callback that receives the image index and result.
  * @returns An animated card with a placeholder during image loading.
  */
@@ -20,11 +22,13 @@ export function CardReveal({
    images,
    shape,
    style,
+   ordered = true,
    children,
 }: {
    images: number;
    shape: 'poster' | 'row' | 'cover' | 'people' | 'detailCover';
    style?: StyleProp<ViewStyle>;
+   ordered?: boolean;
    children: (settled: (index: number, result: ArtworkResult) => void) => ReactNode;
 }) {
    const c = useColors();
@@ -32,7 +36,11 @@ export function CardReveal({
    const [loaded, setLoaded] = useState<ReadonlyMap<number, ArtworkResult>>(() => new Map());
    const [waitingVisible, setWaitingVisible] = useState(false);
    const states = [...loaded.values()];
-   const ready = states.filter((result) => result !== 'cached-pending').length >= images;
+   const artworkReady = states.filter((result) => result !== 'cached-pending').length >= images;
+   const canReveal = useArtworkOrder(artworkReady, ordered && images > 0);
+   const ready = artworkReady && canReveal;
+   useSectionArtworkReveal(ready && shape !== 'cover' && shape !== 'detailCover');
+   const keepContentVisible = shape === 'detailCover';
    const waitingForNew = loaded.size < images;
    const animate = waitingVisible && states.includes('new');
    const [opacity] = useState(() => new Animated.Value(0));
@@ -98,10 +106,18 @@ export function CardReveal({
    return (
       <View style={[l.cardReveal, style]} accessibilityState={{ busy: !ready }}>
          <Animated.View
-            pointerEvents={ready ? 'auto' : 'none'}
-            aria-hidden={!ready}
-            importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}
-            style={{ opacity: ready ? (motionEnabled && animate ? opacity : 1) : 0 }}
+            pointerEvents={ready || keepContentVisible ? 'auto' : 'none'}
+            aria-hidden={!ready && !keepContentVisible}
+            importantForAccessibility={ready || keepContentVisible ? 'auto' : 'no-hide-descendants'}
+            style={{
+               opacity: keepContentVisible
+                  ? 1
+                  : ready
+                    ? motionEnabled && animate
+                       ? opacity
+                       : 1
+                    : 0,
+            }}
          >
             {children(settle)}
          </Animated.View>

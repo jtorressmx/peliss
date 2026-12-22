@@ -25,6 +25,7 @@ export const loadingMotion = {
    slowDelay: 2500,
    cardReveal: 260,
    previewDelay: 180,
+   orderWait: 850,
    travel: loadingTrackWidth - loadingSegmentWidth,
 };
 export const collectionPosterRatio = 0.64;
@@ -410,6 +411,7 @@ export const layout = StyleSheet.create({
    librarySeparator: { height: collectionGap },
    libraryRow: { flexDirection: 'row', alignItems: 'flex-start' },
    shelfHeading: { paddingTop: 8, minHeight: 38 },
+   hiddenArtworkHeading: { opacity: 0 },
    shelfRule: { flex: 1, height: 1 },
    watchItem: { width: 100 },
    watchTrack: { gap: collectionGap },

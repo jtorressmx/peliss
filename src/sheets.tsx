@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
+import { OrderedArtwork } from '@/src/artwork-order';
 import { dayKey, normalize } from '@/src/model';
 import { useSession } from '@/src/session';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
@@ -124,7 +125,9 @@ export function Sheet({
          navigationBarTranslucent
          onRequestClose={back ?? close}
       >
-         {androidPreviewEnabled ? <AndroidPreview overlay>{sheet}</AndroidPreview> : sheet}
+         <OrderedArtwork>
+            {androidPreviewEnabled ? <AndroidPreview overlay>{sheet}</AndroidPreview> : sheet}
+         </OrderedArtwork>
       </Modal>
    );
 }

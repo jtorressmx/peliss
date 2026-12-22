@@ -59,6 +59,7 @@ import SeriesIcon from '@/assets/icons/TvMinimalPlay.svg';
 import ProfileIcon from '@/assets/icons/UserRound.svg';
 import OfflineIcon from '@/assets/icons/WifiOff.svg';
 import CloseIcon from '@/assets/icons/X.svg';
+import { OrderedArtwork, useSectionArtworkReady } from '@/src/artwork-order';
 import { ink, layout as l, posterIconSize, type, useColors } from '@/src/theme';
 
 const illustrations: Record<
@@ -910,17 +911,39 @@ export function CategoryTags({
  * @param props Heading options.
  * @param props.title Section label.
  * @param props.action Optional action next to the heading.
+ * @param props.waitForArtwork Whether the heading follows the first card's reveal.
  * @returns A heading with a divider and optional action.
  */
-export function ShelfHeading({ title, action }: { title: string; action?: ReactNode }) {
+export function ShelfHeading({
+   title,
+   action,
+   waitForArtwork,
+}: {
+   title: string;
+   action?: ReactNode;
+   waitForArtwork?: boolean;
+}) {
    const c = useColors();
+   const ready = useSectionArtworkReady();
+   const hidden = waitForArtwork && !ready;
    return (
-      <View style={[l.row, l.shelfHeading]}>
+      <View
+         style={[
+            l.row,
+            l.shelfHeading,
+            waitForArtwork &&
+               !!action && { minHeight: l.shelfHeading.paddingTop + l.circle.height },
+            hidden && l.hiddenArtworkHeading,
+         ]}
+         aria-hidden={hidden}
+         pointerEvents={hidden ? 'none' : 'auto'}
+         importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      >
          <T kind="section" accessibilityRole="header">
             {title}
          </T>
          <View style={[l.shelfRule, { backgroundColor: c.line }]} />
-         {action}
+         {!hidden && action}
       </View>
    );
 }
@@ -1012,60 +1035,62 @@ export function Page({
       </>
    );
    return (
-      <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
-         {background && (
-            <View
-               pointerEvents="none"
-               aria-hidden
-               importantForAccessibility="no-hide-descendants"
-               style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
-            >
-               {background}
-            </View>
-         )}
-         {list ? (
-            <>
-               <View style={inset}>{content}</View>
-               {list}
-            </>
-         ) : (
-            <ScrollView
-               ref={scroll}
-               style={bleed ? l.bleedScroll : undefined}
-               bounces={bleed ? false : undefined}
-               overScrollMode={bleed ? 'never' : undefined}
-               contentInsetAdjustmentBehavior={bleed ? 'never' : undefined}
-               automaticallyAdjustContentInsets={bleed ? false : undefined}
-               scrollEnabled={scrollEnabled}
-               onLayout={() => {
-                  if (endInput && Keyboard.isVisible())
-                     scroll.current?.scrollToEnd({ animated: false });
-               }}
-               keyboardShouldPersistTaps="handled"
-               showsVerticalScrollIndicator={false}
-               contentContainerStyle={inset}
-            >
-               {content}
-            </ScrollView>
-         )}
-         {footer && (
-            <View
-               style={[
-                  l.row,
-                  l.pad,
-                  {
-                     backgroundColor: c.surface,
-                     borderTopColor: c.line,
-                     borderTopWidth: StyleSheet.hairlineWidth,
-                     paddingTop: 14,
-                     paddingBottom: safe.bottom + 10,
-                  },
-               ]}
-            >
-               {footer}
-            </View>
-         )}
-         {notice}
-      </KeyboardAvoidingView>
+      <OrderedArtwork>
+         <KeyboardAvoidingView behavior="padding" style={[l.fill, { backgroundColor: c.bg }]}>
+            {background && (
+               <View
+                  pointerEvents="none"
+                  aria-hidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+               >
+                  {background}
+               </View>
+            )}
+            {list ? (
+               <>
+                  <View style={inset}>{content}</View>
+                  {list}
+               </>
+            ) : (
+               <ScrollView
+                  ref={scroll}
+                  style={bleed ? l.bleedScroll : undefined}
+                  bounces={bleed ? false : undefined}
+                  overScrollMode={bleed ? 'never' : undefined}
+                  contentInsetAdjustmentBehavior={bleed ? 'never' : undefined}
+                  automaticallyAdjustContentInsets={bleed ? false : undefined}
+                  scrollEnabled={scrollEnabled}
+                  onLayout={() => {
+                     if (endInput && Keyboard.isVisible())
+                        scroll.current?.scrollToEnd({ animated: false });
+                  }}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={inset}
+               >
+                  {content}
+               </ScrollView>
+            )}
+            {footer && (
+               <View
+                  style={[
+                     l.row,
+                     l.pad,
+                     {
+                        backgroundColor: c.surface,
+                        borderTopColor: c.line,
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        paddingTop: 14,
+                        paddingBottom: safe.bottom + 10,
+                     },
+                  ]}
+               >
+                  {footer}
+               </View>
+            )}
+            {notice}
+         </KeyboardAvoidingView>
+      </OrderedArtwork>
    );
 }
