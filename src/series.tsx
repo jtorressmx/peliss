@@ -13,7 +13,7 @@ import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
 import { ExitActions, Sheet } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
-import { TmdbLoading } from '@/src/tmdb-feedback';
+import { Loading } from '@/src/loading';
 import { Button, Segments, T } from '@/src/ui';
 
 type Step = 'form' | 'seasons' | 'remove' | 'exit' | { number: number; from: 'seasons' | 'form' };
@@ -241,7 +241,7 @@ export function ProgressEditor({
                         Último capítulo visto
                      </T>
                      {loading ? (
-                        <TmdbLoading label="Cargando temporadas…" />
+                        <Loading label="Cargando temporadas" preview="controls" rows={2} />
                      ) : seasons.length ? (
                         <ProgressChoices
                            seasons={seasons}

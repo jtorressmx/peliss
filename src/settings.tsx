@@ -1,14 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Children, type ReactNode, useEffect, useRef, useState } from 'react';
-import {
-   ActivityIndicator,
-   Linking,
-   Platform,
-   StyleSheet,
-   Switch,
-   TextInput,
-   View,
-} from 'react-native';
+import { Linking, Platform, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import TmdbLogo from '@/assets/tmdb.svg';
@@ -29,6 +21,7 @@ import { ViewingStats } from '@/src/stats';
 import { saveAutoRatings, saveTmdbSync } from '@/src/storage';
 import { appearances, ink, layout as l, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
+import { Loading } from '@/src/loading';
 import { tmdbMessages } from '@/src/tmdb-feedback';
 import { AutomaticRatings, TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import {
@@ -746,9 +739,7 @@ export function Connection() {
             accessibilityLiveRegion="polite"
          >
             {testing ? (
-               <View style={l.statusIcon}>
-                  <ActivityIndicator color={c.muted} size="small" />
-               </View>
+               <Loading label="Comprobando conexión" />
             ) : (
                <StatusIcon
                   name={

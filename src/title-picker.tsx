@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 
+import { Loading } from '@/src/loading';
 import { type Film, libraryKey, normalize, type Person } from '@/src/model';
 import { useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -69,7 +70,6 @@ export function TitlePicker({
                   value={query}
                   onChange={setQuery}
                />
-               {status === 'loading' && <ActivityIndicator color={c.accent} />}
                {status === 'error' && (
                   <Button
                      variant="soft"
@@ -87,7 +87,9 @@ export function TitlePicker({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={l.group}
             ListEmptyComponent={
-               status === 'ready' ? (
+               status === 'loading' ? (
+                  <Loading label="Cargando filmografía" preview="list" rows={3} />
+               ) : status === 'ready' ? (
                   <T color={c.muted}>
                      {!connected ? 'Conéctate para explorar estos títulos.' : 'Sin resultados.'}
                   </T>

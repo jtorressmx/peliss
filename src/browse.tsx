@@ -7,11 +7,12 @@ import {
    useRef,
    useState,
 } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 
-import { CatalogControls, CollectionGrid, CollectionPreview, GenreChoices } from '@/src/collection';
+import { CatalogControls, CollectionGrid, GenreChoices } from '@/src/collection';
 import { Hero } from '@/src/films';
 import { indexLibrary, searchLibrary } from '@/src/library';
+import { Loading } from '@/src/loading';
 import { type Catalog, catalogs, type Film, type Library, libraryKey } from '@/src/model';
 import { recommendationsFor } from '@/src/recommendations';
 import { rankTitles, searchPhrase } from '@/src/search';
@@ -25,7 +26,7 @@ import {
    matchesCatalogFilters,
    type TmdbProblem,
 } from '@/src/tmdb';
-import { TmdbFeedback, TmdbLoading } from '@/src/tmdb-feedback';
+import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { Button, CategoryTags, Icon, Page, SearchField, ShelfHeading, T, Tap } from '@/src/ui';
 import { useCatalog } from '@/src/use-catalog';
 
@@ -252,7 +253,8 @@ function MoreResults({
                settings={problem === 'limit' ? undefined : () => s.open({ name: 'TMDB' })}
             />
          ) : loading ? (
-            <TmdbLoading
+            <Loading
+               preview="posters"
                label="Cargando más títulos…"
                slowLabel="La siguiente página está tardando más de lo habitual…"
             />
@@ -367,6 +369,7 @@ export function Explore({
    const searchLabel = catalog ? 'Buscar ' + catalog.toLowerCase() : 'Buscar películas y series';
    const summarizeGenres = selection.length > 2;
    const resetKey = JSON.stringify([term, catalog, selection]);
+   const nativeRefreshing = feed.refreshing && Platform.OS !== 'web';
    const loadingLabel = feed.refreshing
       ? 'Actualizando títulos…'
       : !term
@@ -430,28 +433,31 @@ export function Explore({
             />
          )}
          {!!covers.length && <FeaturedCarousel covers={covers} personalized={personalized} />}
-         {feed.loading ? (
-            <View style={l.shelfHeading}>
-               <TmdbLoading
-                  key={resetKey}
-                  label={loadingLabel}
-                  slowLabel="El catálogo está tardando más de lo habitual…"
-                  preview={discover && !results.length ? 'cover' : undefined}
-               />
-            </View>
-         ) : (
-            !!results.length && (
-               <ShelfHeading
-                  action={shuffle}
-                  title={
-                     feed.problem && !feed.movies.length
-                        ? 'Mi biblioteca'
-                        : term || selection.length
-                          ? 'Resultados'
-                          : 'Populares'
-                  }
-               />
-            )
+
+         {!covers.length &&
+            !term &&
+            !filtered &&
+            feed.loading &&
+            !nativeRefreshing &&
+            !results.length && <Loading label="Cargando destacados" preview="cover" />}
+         {!!results.length && (
+            <ShelfHeading
+               action={shuffle}
+               title={
+                  feed.problem && !feed.movies.length
+                     ? 'Mi biblioteca'
+                     : term || selection.length
+                       ? 'Resultados'
+                       : 'Populares'
+               }
+            />
+         )}
+         {feed.loading && !nativeRefreshing && !!results.length && (
+            <Loading
+               key={resetKey}
+               label={loadingLabel}
+               slowLabel="La actualización está tardando más de lo habitual."
+            />
          )}
       </View>
    );
@@ -464,8 +470,14 @@ export function Explore({
          load={loadMore}
       />
    ) : undefined;
-   const empty = feed.loading ? (
-      <CollectionPreview />
+   const empty = nativeRefreshing ? null : feed.loading ? (
+      <Loading
+         key={resetKey}
+         label={loadingLabel}
+         preview="posters"
+         rows={2}
+         slowLabel="El catálogo está tardando más de lo habitual."
+      />
    ) : feed.problem || footer ? null : (
       <View style={[l.center, l.emptyLibrary]}>
          <T kind="label" color={c.muted} style={l.centerText} accessibilityLiveRegion="polite">

@@ -9,7 +9,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
    AccessibilityInfo,
-   ActivityIndicator,
    Animated,
    BackHandler,
    Easing,
@@ -33,6 +32,7 @@ import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
 import { Detail } from '@/src/films';
 import { LibraryPage } from '@/src/library-page';
+import { Loading } from '@/src/loading';
 import { type Library, libraryKey } from '@/src/model';
 import { localTabs, Navigation, tabNames, useTabMotion } from '@/src/navigation';
 import { notify } from '@/src/notice';
@@ -493,10 +493,10 @@ export default function App() {
                   </View>
                ) : (
                   <View style={[l.fill, l.center, l.pad, l.feedback]}>
-                     <ActivityIndicator color={c.accent} />
-                     <T color={c.muted} accessibilityLiveRegion="polite">
-                        Abriendo tu biblioteca…
-                     </T>
+                     <Loading
+                        label="Abriendo tu biblioteca"
+                        slowLabel="La biblioteca está tardando en abrir."
+                     />
                   </View>
                )}
             </View>

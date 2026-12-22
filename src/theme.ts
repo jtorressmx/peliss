@@ -18,6 +18,15 @@ export const ink = {
 export const previewWidth = 430;
 export const previewHeight = 860;
 export const detailCoverSize = { min: 280, max: 360, width: 0.86, height: 0.44 };
+const loadingTrackWidth = 96;
+const loadingSegmentWidth = 32;
+export const loadingMotion = {
+   duration: 850,
+   slowDelay: 2500,
+   cardReveal: 260,
+   previewDelay: 180,
+   travel: loadingTrackWidth - loadingSegmentWidth,
+};
 export const selectionDuration = 180;
 export const tabMotion = { duration: 300, distance: 16, opacity: 0.6 };
 export const tabBar = { height: 68, gap: 16, tabWidth: 116, padding: 6, border: 1 };
@@ -182,6 +191,11 @@ export const layout = StyleSheet.create({
    },
    carouselSlide: { flexShrink: 0 },
    loadingPoster: { width: 58, height: 82, borderRadius: 13 },
+   cardReveal: { alignSelf: 'stretch' },
+   cardCoverPlaceholder: { borderRadius: coverFrame.borderRadius },
+   loadingStatus: { minHeight: 16 },
+   loadingTrack: { width: loadingTrackWidth, height: 3, borderRadius: 3, overflow: 'hidden' },
+   loadingSegment: { width: loadingSegmentWidth, height: 3, borderRadius: 3 },
    loadingLine: { height: 10, borderRadius: 5 },
    loadingTitle: { width: '85%' },
    loadingSubtitle: { width: '58%' },
@@ -373,6 +387,7 @@ export const layout = StyleSheet.create({
    },
    posterCatalogMark: { minHeight: 18, borderRadius: 6, paddingHorizontal: 4 },
    favoriteMark: { marginLeft: 'auto' },
+   widgetPlacement: { flexGrow: 1, flexBasis: '45%' },
    widget: {
       flexGrow: 1,
       flexBasis: '45%',

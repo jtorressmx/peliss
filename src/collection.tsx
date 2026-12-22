@@ -12,7 +12,6 @@ const columnStyle: ViewStyle = {
    width: `${100 / gridColumns}%`,
    paddingHorizontal: -l.gridRow.marginHorizontal,
 };
-const columns = Array.from({ length: gridColumns }, (_, index) => index);
 
 /**
  * Counts titles with Spanish singular and plural labels.
@@ -80,30 +79,6 @@ export const CollectionItem = memo(function CollectionItem({
       </View>
    );
 });
-
-/**
- * Reserves the first two poster rows while results are pending. Takes no inputs.
- * @returns A noninteractive preview of the collection grid.
- */
-export function CollectionPreview() {
-   const c = useColors();
-   const placeholder = { backgroundColor: c.line };
-   return (
-      <View aria-hidden importantForAccessibility="no-hide-descendants">
-         {[0, 1].map((row) => (
-            <View key={row} style={[l.libraryRow, l.gridRow]}>
-               {columns.map((column) => (
-                  <View key={column} style={[columnStyle, l.feedback, l.libraryResults]}>
-                     <View style={[l.posterTile, placeholder]} />
-                     <View style={[l.loadingLine, l.loadingTitle, placeholder]} />
-                     <View style={[l.loadingLine, l.loadingSubtitle, placeholder]} />
-                  </View>
-               ))}
-            </View>
-         ))}
-      </View>
-   );
-}
 
 /**
  * Separates consecutive library rows. Takes no inputs.
