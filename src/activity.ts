@@ -101,13 +101,12 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
             : entry === recent
               ? 'Última ' + format.toLowerCase() + ' registrada'
               : format + ' más vista';
-      const note = progress
-         ? entry === leader
+      const note =
+         progress && entry === leader
             ? `${peak} capítulos`
-            : 'Completada'
-         : views > 1
-           ? `${viewing?.undatedRewatches ? '≈' : ''}${views} vistas`
-           : movie.year;
+            : views > 1
+              ? `${viewing?.undatedRewatches ? '≈' : ''}${views} vistas`
+              : movie.year;
       cards.push({
          movie,
          label,

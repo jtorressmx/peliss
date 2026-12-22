@@ -556,11 +556,6 @@ export function FilmTile({
                         {caption}
                      </T>
                   )}
-                  {movie.media === 'tv' && completed && !watching && (
-                     <T kind="small" color={c.success}>
-                        {status}
-                     </T>
-                  )}
                </View>
             </View>
          )}
@@ -934,8 +929,8 @@ function FilmInfo({ movie, loadingDetails }: { movie: Film; loadingDetails: bool
       <>
          {(genres.length > 0 || personal.length > 0) && (
             <View style={[l.row, l.wrap]}>
-               <GenreMetadata genres={genres} />
                <CategoryTags neutral={personal} />
+               <GenreMetadata genres={genres} />
             </View>
          )}
          {!!movie.synopsis.trim() && <Synopsis key={movie.synopsis} text={movie.synopsis} />}

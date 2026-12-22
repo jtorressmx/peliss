@@ -19,6 +19,7 @@ import { LikedCollections } from '@/src/liked-collections';
 import {
    type Catalog,
    catalogs,
+   compareTags,
    completedSeries,
    type Entry,
    isCatalogTitle,
@@ -322,23 +323,23 @@ export function LibraryPage({
       <View style={l.libraryTools}>
          <CategoryTags
             compact
+            names={[...filters.tags].sort(compareTags)}
+            removeLabel="Quitar etiqueta"
+            onRemove={(tag) =>
+               setFilters((current) => ({
+                  ...current,
+                  tags: current.tags.filter((item) => normalize(item) !== normalize(tag)),
+               }))
+            }
+         />
+         <CategoryTags
+            compact
             names={genreTags}
             removeLabel="Quitar filtro"
             onRemove={(tag) =>
                setFilters((current) => ({
                   ...current,
                   genres: summarizeGenres ? [] : current.genres.filter((genre) => genre !== tag),
-               }))
-            }
-         />
-         <CategoryTags
-            compact
-            names={filters.tags}
-            removeLabel="Quitar etiqueta"
-            onRemove={(tag) =>
-               setFilters((current) => ({
-                  ...current,
-                  tags: current.tags.filter((item) => normalize(item) !== normalize(tag)),
                }))
             }
          />

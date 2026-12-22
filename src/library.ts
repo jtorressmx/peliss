@@ -2,6 +2,7 @@ import { personalRating } from '@/src/activity';
 import {
    type Catalog,
    catalogs,
+   compareTags,
    completedSeries,
    type Entry,
    type Film,
@@ -10,6 +11,7 @@ import {
    type Library,
    libraryKey,
    normalize,
+   seriesWatchDate,
    viewingCategories,
 } from '@/src/model';
 import { indexPhrase, searchPhrase, titleNames, titleScore } from '@/src/search';
@@ -138,7 +140,7 @@ export function indexLibrary(library: Library) {
       titles,
       media,
       genres: [...genres].sort((a, b) => a.localeCompare(b, 'es')),
-      tags: [...tags.values()].sort((a, b) => a.localeCompare(b, 'es')),
+      tags: [...tags.values()].sort(compareTags),
    };
 }
 
@@ -185,8 +187,8 @@ type Shelf = { title: string; movies: Film[]; pending?: Catalog; viewedFilms?: b
 function latestFirst(first: Entry, second: Entry) {
    const a = first.viewing;
    const b = second.viewing;
-   const firstDay = a?.rewatches.at(-1) ?? a?.date ?? '';
-   const secondDay = b?.rewatches.at(-1) ?? b?.date ?? '';
+   const firstDay = a?.rewatches.at(-1) ?? a?.date ?? seriesWatchDate(first.progress) ?? '';
+   const secondDay = b?.rewatches.at(-1) ?? b?.date ?? seriesWatchDate(second.progress) ?? '';
    if (firstDay !== secondDay) return firstDay > secondDay ? -1 : 1;
    return (b?.saved ?? second.progress?.saved ?? 0) - (a?.saved ?? first.progress?.saved ?? 0);
 }

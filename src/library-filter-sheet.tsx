@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { GenreChoices, titleCount } from '@/src/collection';
 import { defaultLibraryFilter, type LibraryFilter } from '@/src/library';
-import { normalize } from '@/src/model';
+import { compareTags, normalize } from '@/src/model';
 import { Sheet } from '@/src/sheets';
 import { layout as l, useColors } from '@/src/theme';
 import { Button, Chip, T } from '@/src/ui';
@@ -47,7 +47,7 @@ export function LibraryFilterSheet({
    const genreOptions = [...new Set([...genres, ...draft.genres])];
    const tagOptions = [
       ...new Map([...tags, ...draft.tags].map((tag) => [normalize(tag), tag])).values(),
-   ];
+   ].sort(compareTags);
    return (
       <Sheet
          title="Filtros"
