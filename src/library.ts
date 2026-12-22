@@ -157,21 +157,21 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       const liked: Film[] = [];
       for (const entry of entries) {
          if ((entry.movie.media === 'tv') !== series) continue;
-         if (isWatching(entry)) watching.push(entry.movie);
-         else if (completedSeries(entry.progress)) completed.push(entry);
+         if (completedSeries(entry.progress)) completed.push(entry);
          else if (entry.viewing) watched.push(entry);
+         else if (isWatching(entry)) watching.push(entry.movie);
          else if (entry.pending) pending.push(entry.movie);
          else if (entry.favorite) favorites.push(entry.movie);
          else if (entry.liked) liked.push(entry.movie);
       }
       const history = watched.sort(latestFirst).map(({ movie }) => movie);
       const finished = completed.sort(latestFirst).map(({ movie }) => movie);
-      if (watching.length) shelves.push({ title: 'Estoy viendo', movies: watching });
       if (series && media !== 'Series') {
-         const movies = [...history, ...finished, ...pending, ...favorites, ...liked];
+         const movies = [...watching, ...history, ...finished, ...pending, ...favorites, ...liked];
          if (movies.length) shelves.push({ title: catalog, movies: prioritize(movies) });
          continue;
       }
+      if (watching.length) shelves.push({ title: 'Series', movies: watching });
       if (pending.length) {
          shelves.push({
             title: catalog + ' por ver',
