@@ -174,11 +174,12 @@ export function useCatalog(term: string, filters: string[], catalog?: Catalog) {
    /**
     * Runs the current query again.
     * @param force Whether to request a new copy of the cached pages.
-    * @returns Nothing.
+    * @returns Whether a refresh was scheduled.
     */
    function repeat(force: boolean) {
-      if (loading || !connected || !credential) return;
+      if (loading || !connected || !credential) return false;
       setRequest((previous) => ({ attempt: previous.attempt + 1, query, force }));
+      return true;
    }
 
    /**

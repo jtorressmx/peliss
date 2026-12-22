@@ -12,7 +12,7 @@ import { ScrollView, View } from 'react-native';
 import { CatalogControls, CollectionGrid, CollectionPreview, GenreChoices } from '@/src/collection';
 import { Hero } from '@/src/films';
 import { indexLibrary, searchLibrary } from '@/src/library';
-import { type Catalog, catalogs, type Film, libraryKey } from '@/src/model';
+import { type Catalog, catalogs, type Film, type Library, libraryKey } from '@/src/model';
 import { recommendationsFor } from '@/src/recommendations';
 import { rankTitles, searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
@@ -32,33 +32,39 @@ import { useCatalog } from '@/src/use-catalog';
 /**
  * Loads personalized picks while the unfiltered catalog is visible.
  * @param enabled Whether to request suggestions.
+ * @param library Library snapshot from the last catalog refresh.
  * @returns Suggestions for the current account, if available.
  */
-function useRecommendations(enabled: boolean) {
-   const { credential, library, tmdbSync } = useSession();
+function useRecommendations(enabled: boolean, library: Library) {
+   const { credential, tmdbSync } = useSession();
    const syncEnabled = tmdbSync === 'active';
    const [recommended, setRecommended] = useState<{
       credential: string;
       syncEnabled: boolean;
+      library: Library;
       results: Awaited<ReturnType<typeof recommendationsFor>>;
    }>();
+   const current =
+      recommended?.credential === credential &&
+      recommended.syncEnabled === syncEnabled &&
+      recommended.library === library
+         ? recommended.results
+         : undefined;
    useEffect(() => {
-      if (!enabled) return;
+      if (!enabled || current) return;
       const controller = new AbortController();
       const { signal } = controller;
       recommendationsFor(credential, library, syncEnabled, signal).then(
          (results) => {
-            if (!signal.aborted) setRecommended({ credential, syncEnabled, results });
+            if (!signal.aborted) setRecommended({ credential, syncEnabled, library, results });
          },
          () => {
             if (!signal.aborted) setRecommended(undefined);
          }
       );
       return () => controller.abort();
-   }, [enabled, credential, library, syncEnabled]);
-   return recommended?.credential === credential && recommended.syncEnabled === syncEnabled
-      ? recommended.results
-      : undefined;
+   }, [enabled, credential, library, syncEnabled, current]);
+   return current;
 }
 
 /**
@@ -273,9 +279,19 @@ function MoreResults({
  * Presents featured titles and searches local and connected catalogs.
  * @param props Discovery options.
  * @param props.active Whether the catalog is the visible screen.
+ * @param props.popularLibrary Library snapshot from the last catalog refresh.
+ * @param props.onRefresh Receives notice of a manual catalog refresh.
  * @returns The discovery screen.
  */
-export function Explore({ active }: { active: boolean }) {
+export function Explore({
+   active,
+   popularLibrary,
+   onRefresh,
+}: {
+   active: boolean;
+   popularLibrary: Library;
+   onRefresh: () => void;
+}) {
    const c = useColors();
    const s = useSession();
    const [query, setQuery] = useState('');
@@ -286,7 +302,10 @@ export function Explore({ active }: { active: boolean }) {
    const feed = useCatalog(term, selection, catalog);
    const filtered = !!catalog || !!selection.length;
    const discover = !term && !filtered && !feed.problem;
-   const profile = useRecommendations(active && discover && !feed.loading && !!feed.movies.length);
+   const profile = useRecommendations(
+      active && discover && !feed.loading && !!feed.movies.length,
+      popularLibrary
+   );
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const local = useMemo(() => {
       if (!term && !feed.problem) return [];
@@ -304,11 +323,15 @@ export function Explore({ active }: { active: boolean }) {
    const visible = useCallback(
       (movie: Film) => {
          if (term) return true;
-         if (movie.media !== 'tv' && profile?.ratedIds.has(movie.id)) return false;
-         const entry = s.library[libraryKey(movie)];
-         return !entry?.viewing && !entry?.progress && !entry?.pending;
+         const key = libraryKey(movie);
+         const entry = s.library[key];
+         if (movie.media === 'tv') return !entry?.progress && !entry?.pending;
+         const previous = popularLibrary[key];
+         const newlyRated = entry?.viewing?.rating != null && !previous?.viewing;
+         if (newlyRated) return !previous?.pending;
+         return !profile?.ratedIds.has(movie.id) && !entry?.viewing && !entry?.pending;
       },
-      [term, s.library, profile]
+      [term, s.library, profile, popularLibrary]
    );
 
    const results = useMemo(() => {
@@ -325,9 +348,11 @@ export function Explore({ active }: { active: boolean }) {
       const featured = featureTitle(results, firstPage, s.cover, suggestion);
       if (!featured.cover) return { covers: [], personalized: false, movies: results };
       const coverKey = libraryKey(featured.cover);
+      const primary = featured.popular ?? featured.cover;
       const additional = firstPage
-         .filter((movie) => movie.backdrop && libraryKey(movie) !== coverKey)
-         .slice(0, 4);
+         .filter((movie) => movie.backdrop && libraryKey(movie) !== libraryKey(primary))
+         .slice(0, 4)
+         .map((movie) => (libraryKey(movie) === coverKey ? primary : movie));
       return { ...featured, covers: [featured.cover, ...additional] };
    }, [discover, results, profile, visible, s.cover, feed.firstPage]);
 
@@ -480,7 +505,9 @@ export function Explore({ active }: { active: boolean }) {
                footer={footer}
                resetKey={resetKey}
                onEndReached={feed.loadMore && feed.autoPaging ? loadMore : undefined}
-               onRefresh={feed.refresh}
+               onRefresh={() => {
+                  if (feed.refresh()) onRefresh();
+               }}
                refreshing={feed.refreshing}
             />
          }

@@ -128,6 +128,7 @@ function Journal({
    setAppearance: (appearance: AppearancePreference) => void;
 }) {
    const [library, setLibrary] = useState(initial.library);
+   const [popularLibrary, setPopularLibrary] = useState(initial.library);
    const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
       initial.profileHighlights
    );
@@ -355,7 +356,11 @@ function Journal({
                   <View style={[l.fill, route && { display: 'none' }]}>
                      <Animated.View style={[l.fill, tabMotion]}>
                         {tab === 'Explorar' ? (
-                           <Explore active={!route} />
+                           <Explore
+                              active={!route}
+                              popularLibrary={popularLibrary}
+                              onRefresh={() => setPopularLibrary(latestLibrary.current)}
+                           />
                         ) : tab === 'Biblioteca' ? (
                            <LibraryPage
                               recentSearches={recentSearches}
