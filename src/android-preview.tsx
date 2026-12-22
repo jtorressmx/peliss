@@ -6,6 +6,15 @@ import { previewHeight, previewWidth, useColors } from '@/src/theme';
 export const androidPreviewEnabled = __DEV__ && Platform.OS === 'web';
 
 /**
+ * Measures the app viewport relative to the current text scale. Takes no inputs.
+ * @returns The available width at the default font scale.
+ */
+export function useScaledWidth() {
+   const { width, fontScale } = useWindowDimensions();
+   return (androidPreviewEnabled ? previewWidth : width) / fontScale;
+}
+
+/**
  * Fits a fixed Android viewport inside the browser.
  * @param props Preview content and backdrop options.
  * @param props.children App content or a portaled dialog.

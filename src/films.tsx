@@ -17,11 +17,8 @@ import {
    libraryKey,
    type Person,
    progressLabel,
-   seriesWatchLabel,
    type Viewing,
-   viewingCount,
    viewingCategories,
-   viewingLabel,
 } from '@/src/model';
 import { ProgressEditor } from '@/src/series';
 import { useSession } from '@/src/session';
@@ -60,6 +57,7 @@ import {
    T,
    Tap,
 } from '@/src/ui';
+import { WatchHistory } from '@/src/watch-history';
 
 /**
  * Toggles a film's favorite status.
@@ -666,48 +664,6 @@ export function Hero({
 }
 
 /**
- * Groups the saved date or episode with the personal rating.
- * @param props Record options.
- * @param props.title Optional label for the journal section.
- * @param props.subtitle Viewing date or episode description.
- * @param props.score Personal rating, if set.
- * @returns A journal summary.
- */
-function RecordSummary({
-   title,
-   subtitle,
-   score,
-}: {
-   title?: string;
-   subtitle: string;
-   score: number | null;
-}) {
-   const c = useColors();
-   return (
-      <View style={l.feedback}>
-         {title && (
-            <T kind="small" color={c.muted} accessibilityRole="header">
-               {title}
-            </T>
-         )}
-         <View style={l.row}>
-            <T kind="item" style={l.fill}>
-               {subtitle}
-            </T>
-            {score !== null && (
-               <View style={l.row}>
-                  <View aria-hidden>
-                     <Icon name="personal" size={posterIconSize} color={c.accent} />
-                  </View>
-                  <RatingValue score={score} prominent />
-               </View>
-            )}
-         </View>
-      </View>
-   );
-}
-
-/**
  * Displays inline recommendations without repeating official collection members.
  * @param props Recommendation settings.
  * @param props.movie Source movie or series.
@@ -1083,14 +1039,8 @@ export function Detail({
          </View>
          <View style={[l.pad, l.detailContent, { backgroundColor: c.bg }]}>
             {entry?.progress ? (
-               <View style={l.group}>
-                  <RecordSummary
-                     title="Mi avance"
-                     subtitle={[progressLabel(entry.progress), seriesWatchLabel(entry.progress)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                     score={entry.progress.rating}
-                  />
+               <View style={l.feedback}>
+                  <WatchHistory record={entry.progress} />
                   <View style={l.wrap}>
                      <Button
                         compact
@@ -1195,7 +1145,7 @@ export function Detail({
 }
 
 /**
- * Shows the saved viewing and its available actions on the film page.
+ * Shows movie viewing history, personal notes and journal actions.
  * @param props Viewing information.
  * @param props.movie Movie being logged.
  * @param props.viewing Saved dates, review, rating and categories.
@@ -1219,7 +1169,6 @@ function ViewingRecord({
 }) {
    const s = useSession();
    const { personal } = viewingCategories(movie, viewing.categories);
-   const c = useColors();
    const [calendar, setCalendar] = useState(false);
    const [saving, setSaving] = useState(false);
    const writing = useRef(false);
@@ -1244,23 +1193,17 @@ function ViewingRecord({
 
    return (
       <View style={l.feedback}>
-         <RecordSummary
-            subtitle={
-               viewingCount(viewing) === 1
-                  ? `Vista · ${viewingLabel(viewing)}`
-                  : viewingLabel(viewing)
-            }
-            score={viewing.rating}
-         />
+         <WatchHistory record={viewing} />
          {!!viewing.review.trim() && <T>{viewing.review}</T>}
-         <CategoryTags names={personal} />
+         {!!personal.length && <CategoryTags names={personal} />}
          <View style={[l.wrap, l.between]}>
-            <Tap style={[l.row, l.recordLink]} onPress={() => setCalendar(true)}>
-               <Icon name="calendar" size={posterIconSize} color={c.accent} />
-               <T kind="label" color={c.accent}>
-                  La volví a ver
-               </T>
-            </Tap>
+            <Button
+               compact
+               variant="soft"
+               icon="plus"
+               title="La volví a ver"
+               onPress={() => setCalendar(true)}
+            />
             <Button
                compact
                variant="quiet"

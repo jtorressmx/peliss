@@ -112,16 +112,29 @@ const viewingSchema = z.union([
             : null,
       })),
 ]);
-const progressFields = z.object({
-   rating: ratingSchema.nullable(),
-   saved: z.number(),
-   ratingLocalOnly: z.literal(true).optional(),
-   watches: z.number().int().nonnegative().optional(),
-});
 const episodePosition = {
    season: z.number().int().positive(),
    episode: z.number().int().positive(),
 };
+const watchTotal = z.number().int().nonnegative().optional();
+const progressPoint = z.union([
+   z.object({ ...episodePosition, completed: z.literal(true).optional(), watches: watchTotal }),
+   z.object({
+      season: z.undefined().optional(),
+      episode: z.undefined().optional(),
+      completed: z.literal(true),
+      watches: watchTotal,
+   }),
+]);
+const progressEvent = progressPoint.and(z.object({ date: z.iso.date().nullable() }));
+const progressSchema = progressPoint.and(
+   z.object({
+      rating: ratingSchema.nullable(),
+      saved: z.number(),
+      ratingLocalOnly: z.literal(true).optional(),
+      history: z.array(progressEvent).optional(),
+   })
+);
 const entrySchema = z.object({
    movie: filmSchema,
    favorite: z.boolean(),
@@ -129,16 +142,7 @@ const entrySchema = z.object({
    liked: z.boolean().optional(),
    updated: z.number(),
    viewing: viewingSchema.optional(),
-   progress: z
-      .union([
-         progressFields.extend({ ...episodePosition, completed: z.literal(true).optional() }),
-         progressFields.extend({
-            season: z.undefined().optional(),
-            episode: z.undefined().optional(),
-            completed: z.literal(true),
-         }),
-      ])
-      .optional(),
+   progress: progressSchema.optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
 export type Viewing = NonNullable<Entry['viewing']>;
@@ -179,23 +183,50 @@ export const preferencesSchema = z.object({
  * @param compact Whether to shorten the season label for narrow rows.
  * @returns A compact season and episode label.
  */
-export function progressLabel(progress: Progress, compact = false) {
+export function progressLabel(progress: z.infer<typeof progressPoint>, compact = false) {
    if (progress.completed) return 'Completada';
    return `${compact ? 'T' : 'Temporada '}${progress.season} · Capítulo ${progress.episode}`;
 }
 
 /**
- * Formats the number of complete viewings of a series.
- * @param progress Saved series record.
- * @returns A localized count, if the series was completed at least once.
+ * Counts full series viewings, including records predating the counter.
+ * @param progress Saved series progress or a history entry.
+ * @returns The number of complete viewings.
  */
-export function seriesWatchLabel(progress: Progress) {
-   const count = progress.watches ?? (progress.completed ? 1 : 0);
-   return count > 1
-      ? `Vista ${count.toLocaleString('es-MX')} veces`
-      : count === 1
-        ? 'Vista 1 vez'
-        : undefined;
+export function seriesWatchCount(progress: z.infer<typeof progressPoint>) {
+   return progress.watches ?? (progress.completed ? 1 : 0);
+}
+
+/**
+ * Gets series checkpoints in save order, keeping legacy progress undated.
+ * @param progress Current series record.
+ * @returns The saved checkpoints or the only known position.
+ */
+export function seriesHistory(progress: Progress) {
+   return progress.history?.length
+      ? progress.history
+      : [{ ...progressPoint.parse(progress), date: null }];
+}
+
+/**
+ * Appends a checkpoint when the episode, completion status or watch count changes.
+ * @param previous Last saved series record, if available.
+ * @param next Updated record with its save time.
+ * @returns The updated progress with its viewing history.
+ */
+export function recordProgress(previous: Progress | undefined, next: Progress): Progress {
+   if (
+      previous &&
+      previous.completed === next.completed &&
+      previous.season === next.season &&
+      previous.episode === next.episode &&
+      seriesWatchCount(previous) === seriesWatchCount(next)
+   ) {
+      return { ...next, history: previous.history };
+   }
+   const history = previous ? seriesHistory(previous) : [];
+   const point = { ...progressPoint.parse(next), date: dayKey(new Date(next.saved)) };
+   return { ...next, history: [...history, point] };
 }
 
 /**
@@ -236,19 +267,6 @@ export function dateLabel(day: string | null) {
       month: 'short',
       year: 'numeric',
    });
-}
-
-/**
- * Summarizes the watch count and most recent date.
- * @param viewing Saved movie record.
- * @returns A compact Spanish history label.
- */
-export function viewingLabel(viewing: Viewing) {
-   const { date, rewatches, undatedRewatches } = viewing;
-   const count = viewingCount(viewing);
-   if (count === 1) return dateLabel(date);
-   const total = undatedRewatches ? `Unas ${count} veces` : `${count} veces`;
-   return `${total} · Última vez: ${dateLabel(rewatches.at(-1) ?? date)}`;
 }
 
 /**

@@ -9,7 +9,7 @@ import {
    useEpisodeNames,
 } from '@/src/episode-picker';
 import { Loading } from '@/src/loading';
-import type { Film, Progress } from '@/src/model';
+import { type Film, type Progress, recordProgress } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
 import { useSession } from '@/src/session';
 import { ExitActions, Sheet } from '@/src/sheets';
@@ -119,7 +119,7 @@ export function ProgressEditor({
    }
 
    /**
-    * Saves or removes the current progress. Takes no inputs.
+    * Saves series progress and its history or removes the record. Takes no inputs.
     * @returns A promise for the library update.
     */
    async function save() {
@@ -146,6 +146,7 @@ export function ProgressEditor({
             } else {
                progress = { ...fields, season, episode };
             }
+            progress = recordProgress(previous, progress);
          }
          if (await s.update(movie, { progress, pending: false })) close();
       } finally {
@@ -210,7 +211,7 @@ export function ProgressEditor({
          ) : removing ? (
             <View style={l.group}>
                <T color={c.muted}>
-                  Se borrarán el avance, las veces vistas y la calificación de {movie.title}.
+                  Se borrarán el avance, el historial de vistas y la calificación de {movie.title}.
                </T>
                <View style={l.row}>
                   <Button

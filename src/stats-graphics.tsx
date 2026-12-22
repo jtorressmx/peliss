@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
 import type { Stats } from '@/src/activity';
-import { androidPreviewEnabled } from '@/src/android-preview';
+import { useScaledWidth } from '@/src/android-preview';
 import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
 import { Poster } from '@/src/films';
 import { libraryKey } from '@/src/model';
@@ -12,7 +12,6 @@ import {
    ink,
    layout as l,
    palettes,
-   previewWidth,
    shade,
    statStartScale,
    statsBreakpoints,
@@ -24,15 +23,6 @@ import { Icon, Round, T, Tap, Watermark } from '@/src/ui';
 const months = Array.from({ length: 12 }, (_, index) =>
    new Date(2000, index, 1).toLocaleDateString('es-MX', { month: 'long' })
 );
-
-/**
- * Measures the profile viewport relative to the current text scale. Takes no inputs.
- * @returns The available width at the default font scale.
- */
-function useProfileWidth() {
-   const { width, fontScale } = useWindowDimensions();
-   return (androidPreviewEnabled ? previewWidth : width) / fontScale;
-}
 
 /**
  * Reveals profile data when the displayed value changes.
@@ -100,7 +90,7 @@ export function ActivityChart({
 }) {
    const [month, selectMonth] = useState<number>();
    const progress = useReveal(year, true, !onYearChange);
-   const narrow = useProfileWidth() < statsBreakpoints.months;
+   const narrow = useScaledWidth() < statsBreakpoints.months;
    const counts = year && activity.get(year);
    if (!counts) return null;
    const years = [...activity.keys()].sort();
@@ -321,7 +311,7 @@ function MetricCard({
    const { label, value, icon, note } = metric;
    const colors = useColors();
    const c = onReady ? palettes.light : colors;
-   const compact = useProfileWidth() < statsBreakpoints.metrics;
+   const compact = useScaledWidth() < statsBreakpoints.metrics;
    const small = compact || !!onReady;
    const stacked = value.length > 3;
    const symbol = (
