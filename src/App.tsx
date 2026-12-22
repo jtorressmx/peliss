@@ -34,7 +34,7 @@ import { CollectionDetail } from '@/src/liked-collections';
 import { Detail } from '@/src/films';
 import { LibraryPage, SeriesFavorites } from '@/src/library-page';
 import { Loading } from '@/src/loading';
-import { type Library, libraryKey } from '@/src/model';
+import { libraryKey } from '@/src/model';
 import { localTabs, Navigation, tabNames, useTabMotion } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
@@ -116,6 +116,64 @@ function screen(route: Route) {
 }
 
 /**
+ * Serializes writes and optionally previews pending changes.
+ * @param initial Restored snapshot.
+ * @param save Persists one snapshot.
+ * @returns The displayed snapshot, last saved snapshot and write function.
+ */
+function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
+   const [snapshot, setSnapshot] = useState(initial);
+   const [committed, setCommitted] = useState(initial);
+   const saved = useRef(initial);
+   const queue = useRef(Promise.resolve());
+   const previews = useRef(new Map<symbol, (current: T) => T>());
+
+   /**
+    * Rebuilds the displayed snapshot from the saved data and pending previews.
+    * @returns Nothing.
+    */
+   function publish() {
+      let visible = saved.current;
+      for (const preview of previews.current.values()) visible = preview(visible);
+      setSnapshot(visible);
+   }
+
+   /**
+    * Saves an update in order and removes its preview after success or failure.
+    * @param update Pure function computing the next snapshot.
+    * @param optimistic Whether to show this update before storage completes.
+    * @returns A promise that rejects if persistence fails.
+    */
+   function commit(update: (current: T) => T, optimistic = false) {
+      const token = Symbol();
+      if (optimistic) {
+         previews.current.set(token, update);
+         publish();
+      }
+      const write = queue.current.then(async () => {
+         try {
+            const next = update(saved.current);
+            if (next !== saved.current) {
+               await save(next);
+               saved.current = next;
+               setCommitted(next);
+            }
+         } finally {
+            previews.current.delete(token);
+            publish();
+         }
+      });
+      queue.current = write.then(
+         () => undefined,
+         () => undefined
+      );
+      return write;
+   }
+
+   return { snapshot, committed, commit };
+}
+
+/**
  * Hosts the journal and navigation stack.
  * @param props Startup options.
  * @param props.initial Restored journal and cover index.
@@ -138,16 +196,19 @@ function Journal({
    appearance: AppearancePreference;
    setAppearance: (appearance: AppearancePreference) => void;
 }) {
-   const [library, setLibrary] = useState(initial.library);
-   const [savedCollections, setSavedCollections] = useState(initial.savedCollections);
-   const latestCollections = useRef(initial.savedCollections);
-   const pendingCollectionWrite = useRef(Promise.resolve());
+   const {
+      snapshot: library,
+      committed: savedLibrary,
+      commit,
+   } = useSavedSnapshot(initial.library, saveLibrary);
+   const { snapshot: savedCollections, commit: commitCollections } = useSavedSnapshot(
+      initial.savedCollections,
+      saveCollections
+   );
    const [popularLibrary, setPopularLibrary] = useState(initial.library);
    const [profileHighlights, setProfileHighlights] = useState<ProfileHighlights>(
       initial.profileHighlights
    );
-   const latestLibrary = useRef(initial.library);
-   const pendingWrite = useRef(Promise.resolve());
    const [recentSearches, setRecentSearches] = useState(initial.recentSearches);
    const latestSearches = useRef(initial.recentSearches);
    const pendingSearchWrite = useRef(Promise.resolve());
@@ -161,7 +222,7 @@ function Journal({
    const safe = useSafeAreaInsets();
    const net = useNetInfo();
    const connected = net.isConnected !== false && net.isInternetReachable !== false;
-   useRatingSync(library, credential, tmdbSync === 'active' && autoRatings, connected);
+   useRatingSync(savedLibrary, credential, tmdbSync === 'active' && autoRatings, connected);
    const rootTab = connected ? 'Explorar' : 'Biblioteca';
    useEffect(() => {
       if (Platform.OS !== 'web' || connected) void preloadIcons();
@@ -246,24 +307,6 @@ function Journal({
       };
    }, []);
    /**
-    * Replaces the active journal after a successful write.
-    * @param update Computes the next library from the last committed state.
-    * @returns A promise for the journal update.
-    */
-   function commit(update: (current: Library) => Library) {
-      const write = pendingWrite.current.then(async () => {
-         const updated = update(latestLibrary.current);
-         await saveLibrary(updated);
-         latestLibrary.current = updated;
-         setLibrary(updated);
-      });
-      pendingWrite.current = write.then(
-         () => undefined,
-         () => undefined
-      );
-      return write;
-   }
-   /**
     * Persists and publishes a change to the library search history.
     * @param update Computes the next history from the last saved terms.
     * @returns Nothing.
@@ -301,22 +344,16 @@ function Journal({
       setAppearance,
       library,
       savedCollections,
-      setCollectionLiked: (collection, liked) => {
-         const write = pendingCollectionWrite.current.then(async () => {
-            const current = latestCollections.current;
-            const others = current.filter(({ id }) => id !== collection.id);
-            if (liked === (others.length !== current.length)) return;
-            const next = liked ? [collection, ...others] : others;
-            try {
-               await saveCollections(next);
-               latestCollections.current = next;
-               setSavedCollections(next);
-            } catch {
-               notify('No se pudo guardar la colección', 'Vuelve a intentarlo.');
-            }
-         });
-         pendingCollectionWrite.current = write;
-         return write;
+      setCollectionLiked: async (collection, liked) => {
+         try {
+            await commitCollections((current) => {
+               const others = current.filter(({ id }) => id !== collection.id);
+               if (liked === (others.length !== current.length)) return current;
+               return liked ? [collection, ...others] : others;
+            }, true);
+         } catch {
+            notify('No se pudo guardar la colección', 'Vuelve a intentarlo.');
+         }
       },
       profileHighlights,
       setProfileHighlights,
@@ -342,16 +379,23 @@ function Journal({
       registerBackGuard,
       update: async (movie, change) => {
          const key = libraryKey(movie);
+         const optimistic = Object.keys(change).every(
+            (field) => field === 'favorite' || field === 'liked' || field === 'watching'
+         );
+         const updated = Date.now();
          try {
-            await commit((current) => ({
-               ...current,
-               [key]: {
-                  ...(current[key] ?? { favorite: false, pending: false }),
-                  ...change,
-                  movie,
-                  updated: Date.now(),
-               },
-            }));
+            await commit(
+               (current) => ({
+                  ...current,
+                  [key]: {
+                     ...(current[key] ?? { favorite: false, pending: false }),
+                     ...change,
+                     movie: optimistic ? (current[key]?.movie ?? movie) : movie,
+                     updated,
+                  },
+               }),
+               optimistic
+            );
             return true;
          } catch {
             notify('No se pudieron guardar los cambios', 'Vuelve a intentarlo.');
@@ -391,7 +435,7 @@ function Journal({
                            <Explore
                               active={!route}
                               popularLibrary={popularLibrary}
-                              onRefresh={() => setPopularLibrary(latestLibrary.current)}
+                              onRefresh={() => setPopularLibrary(savedLibrary)}
                            />
                         ) : tab === 'Biblioteca' ? (
                            <LibraryPage
