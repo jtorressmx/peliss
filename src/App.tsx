@@ -49,7 +49,7 @@ import { notify } from '@/src/notice';
 import { Opening } from '@/src/opening';
 import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
-import { Connection, Profile, Settings } from '@/src/settings';
+import { AboutPeliss, Connection, Profile, Settings } from '@/src/settings';
 import { load, saveAppearance, saveReplica, saveRecentLibrarySearches } from '@/src/storage';
 import { backTab, type TabHistory, visitTab } from '@/src/tab-history';
 import { type RegisterTabScroll, TabScrollContext } from '@/src/tab-scroll';
@@ -136,6 +136,8 @@ function screen(route: Route) {
          return <Roulette catalog={route.catalog} movies={route.movies} />;
       case 'Ajustes':
          return <Settings />;
+      case 'Acerca de':
+         return <AboutPeliss />;
       case 'Ficha':
          return (
             <Detail movie={route.movie} random={route.random} editProgress={route.editProgress} />

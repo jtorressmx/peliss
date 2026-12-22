@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import appConfig from '@/app.json';
 import TmdbLogo from '@/assets/tmdb.svg';
 import { summarize } from '@/src/activity';
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
@@ -399,7 +400,7 @@ export function Profile() {
 }
 
 /**
- * Shows grouped appearance, data and sync options. Takes no inputs.
+ * Shows appearance, data, synchronization and project information. Takes no inputs.
  * @returns The settings page.
  */
 export function Settings() {
@@ -441,6 +442,47 @@ export function Settings() {
                   action={() => s.open({ name: 'TMDB' })}
                />
             </SettingsGroup>
+            <SettingsGroup title="Información">
+               <SettingsRow
+                  label="Acerca de Peliss"
+                  inline
+                  action={() => s.open({ name: 'Acerca de' })}
+               />
+            </SettingsGroup>
+         </View>
+      </Page>
+   );
+}
+
+/**
+ * Presents the project description and published credits. Takes no inputs.
+ * @returns The Peliss information page.
+ */
+export function AboutPeliss() {
+   const { back } = useSession();
+   const c = useColors();
+   return (
+      <Page title="Acerca de Peliss" back={back}>
+         <View style={l.settingsContent}>
+            <T color={c.muted}>
+               Tu diario de películas y series. Registra lo que ves, guarda tus favoritas y lleva
+               una lista de lo que quieres ver.
+            </T>
+            <SettingsGroup title="Proyecto">
+               <SettingsRow inline label="Creado por" note="jtorressmx" />
+               <SettingsRow inline label="Versión" note={appConfig.expo.version} />
+               <SettingsRow inline label="Licencia" note="MIT" />
+               <SettingsRow
+                  inline
+                  label="Ver proyecto en GitHub"
+                  action={() => {
+                     void Linking.openURL('https://github.com/jtorressmx/peliss').catch(() =>
+                        notify('No pudimos abrir GitHub. Inténtalo más tarde.')
+                     );
+                  }}
+               />
+            </SettingsGroup>
+            <TmdbAttribution />
          </View>
       </Page>
    );

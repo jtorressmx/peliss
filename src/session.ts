@@ -11,7 +11,14 @@ export type Tab = 'Explorar' | 'Biblioteca' | 'Perfil';
 export type TmdbSync = 'unlinked' | 'active' | 'paused';
 export type Route =
    | {
-        name: 'Cuenta' | 'Ajustes' | 'TMDB' | 'Copias' | 'Favoritos' | 'Series favoritas';
+        name:
+           | 'Cuenta'
+           | 'Ajustes'
+           | 'Acerca de'
+           | 'TMDB'
+           | 'Copias'
+           | 'Favoritos'
+           | 'Series favoritas';
      }
    | { name: 'Ruleta'; catalog: Catalog | 'Explorar'; movies: Film[] }
    | { name: 'Colección'; collection: SavedCollection }
