@@ -8,7 +8,7 @@ Diario personal de películas y series para Android.
 
 Con Node.js 24 y npm, instala las dependencias con `npm ci` y abre la vista web con `npm run web`. Para ejecutar la app en Android, configura Android Studio y el SDK, y usa `npm run android`.
 
-La app solicita tu clave de [TMDB](https://www.themoviedb.org/settings/api) al abrirla. Para usar Google Drive en una compilación propia, registra la huella SHA-1 de su firma para el identificador de la app en Google Cloud.
+La app solicita tu clave de [TMDB](https://www.themoviedb.org/settings/api) al abrirla.
 
 ## Licencia
 
