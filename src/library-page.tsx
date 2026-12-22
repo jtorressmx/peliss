@@ -219,8 +219,6 @@ export function LibraryPage({
       index.titles.some(
          ({ entry }) => entry.movie.media === 'tv' && (entry.favorite || entry.liked)
       );
-   const hasSeriesShelf =
-      showShelves && matches.some(({ progress }) => progress && !progress.completed);
    const summarizeGenres = filters.genres.length > 2;
    const genreTags = summarizeGenres ? [`${filters.genres.length} géneros`] : filters.genres;
    const hasFilters = !!genreTags.length || !!filters.tags.length;
@@ -338,7 +336,7 @@ export function LibraryPage({
          />
          {isLibraryHome && <FavoritesLink />}
          {showCollections && matchingCollections.length > 0 && <ShelfHeading title="Colecciones" />}
-         {!showCollections && showSeriesFavorites && !hasSeriesShelf && (
+         {!showCollections && showSeriesFavorites && (
             <ShelfHeading title="Series" action={<SeriesFavoritesButton />} />
          )}
       </View>

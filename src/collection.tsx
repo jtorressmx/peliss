@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 
 import { type CollectionSection, FilmTile } from '@/src/films';
-import { type Catalog, type Film, gridColumns, libraryKey } from '@/src/model';
+import { type Catalog, completedSeries, type Film, gridColumns, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { layout as l, selectionDuration, useColors } from '@/src/theme';
@@ -67,7 +67,7 @@ export const CollectionItem = memo(function CollectionItem({
    const id = libraryKey(movie);
    const entry = s.library[id];
    const viewing = entry?.viewing;
-   const progress = entry?.progress;
+   const progress = completedSeries(entry?.progress);
    return (
       <View style={watchWidth !== undefined ? { width: watchWidth } : posterColumn}>
          <Tap

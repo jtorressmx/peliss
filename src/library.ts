@@ -2,10 +2,12 @@ import { personalRating } from '@/src/activity';
 import {
    type Catalog,
    catalogs,
+   completedSeries,
    type Entry,
    type Film,
    gridColumns,
    hasTitlePreview,
+   isWatching,
    type Library,
    libraryKey,
    normalize,
@@ -35,7 +37,15 @@ export function indexLibrary(library: Library) {
    const media = new Set<Catalog>();
    for (const entry of Object.values(library)) {
       const { movie, viewing, progress, favorite, liked, pending } = entry;
-      if (!viewing && !progress && !favorite && !liked && !pending) continue;
+      if (
+         !viewing &&
+         !completedSeries(progress) &&
+         !isWatching(entry) &&
+         !favorite &&
+         !liked &&
+         !pending
+      )
+         continue;
       if (!hasTitlePreview(movie)) continue;
       media.add(movie.media === 'tv' ? 'Series' : 'Películas');
       const names = movie.genres ?? [movie.genre];
@@ -82,7 +92,7 @@ export function searchLibrary(
       const { entry } = item;
       const { movie, viewing, progress, favorite, liked, pending, updated } = entry;
       if (catalog && (catalog === 'Series') !== (movie.media === 'tv')) continue;
-      if (list === 'Vistas' && !viewing && !progress) continue;
+      if (list === 'Vistas' && !viewing && !completedSeries(progress)) continue;
       if (list === 'Favoritas' && !favorite) continue;
       if (list === 'Me gusta' && !liked) continue;
       if (list === 'Por ver' && !pending) continue;
@@ -142,18 +152,21 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       const pending: Film[] = [];
       const watched: Entry[] = [];
       const completed: Entry[] = [];
+      const watching: Film[] = [];
       const favorites: Film[] = [];
       const liked: Film[] = [];
       for (const entry of entries) {
          if ((entry.movie.media === 'tv') !== series) continue;
-         if (entry.progress?.completed) completed.push(entry);
-         else if (entry.viewing || entry.progress) watched.push(entry);
+         if (isWatching(entry)) watching.push(entry.movie);
+         else if (completedSeries(entry.progress)) completed.push(entry);
+         else if (entry.viewing) watched.push(entry);
          else if (entry.pending) pending.push(entry.movie);
          else if (entry.favorite) favorites.push(entry.movie);
          else if (entry.liked) liked.push(entry.movie);
       }
       const history = watched.sort(latestFirst).map(({ movie }) => movie);
       const finished = completed.sort(latestFirst).map(({ movie }) => movie);
+      if (watching.length) shelves.push({ title: 'Estoy viendo', movies: watching });
       if (series && media !== 'Series') {
          const movies = [...history, ...finished, ...pending, ...favorites, ...liked];
          if (movies.length) shelves.push({ title: catalog, movies: prioritize(movies) });
@@ -168,7 +181,7 @@ export function libraryShelves(entries: Entry[], media?: Catalog) {
       }
       if (history.length) {
          shelves.push({
-            title: series ? 'Series' : 'Películas vistas',
+            title: 'Películas vistas',
             movies: series ? prioritize(history) : history,
             viewedFilms: !series,
          });

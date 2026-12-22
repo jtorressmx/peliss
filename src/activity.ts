@@ -1,4 +1,5 @@
 import {
+   completedSeries,
    durationLabel,
    type Entry,
    type Film,
@@ -6,7 +7,6 @@ import {
    type Library,
    libraryKey,
    type Progress,
-   progressLabel,
    viewingCount,
 } from '@/src/model';
 
@@ -47,7 +47,7 @@ function episodeCount(movie: Film, progress: Progress) {
  * @returns The saved rating or undefined.
  */
 export function personalRating(entry: Entry) {
-   return entry.viewing?.rating ?? entry.progress?.rating ?? undefined;
+   return entry.viewing?.rating ?? completedSeries(entry.progress)?.rating ?? undefined;
 }
 
 /**
@@ -75,14 +75,14 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
    const leader =
       peak > 1 &&
       peak !== counts.get(second) &&
-      ranked.every((entry) => !entry.progress || counts.has(entry))
+      ranked.every((entry) => !completedSeries(entry.progress) || counts.has(entry))
          ? first
          : undefined;
    let recent: Entry | undefined;
    if (!favorite && !leader) {
       let latest = -Infinity;
       for (const entry of ranked) {
-         const saved = entry.viewing?.saved ?? entry.progress?.saved;
+         const saved = entry.viewing?.saved ?? completedSeries(entry.progress)?.saved;
          if (saved === undefined || saved <= latest) continue;
          recent = entry;
          latest = saved;
@@ -91,7 +91,8 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
    const cards: Highlight[] = [];
    for (const entry of new Set([favorite, leader, recent])) {
       if (!entry) continue;
-      const { movie, viewing, progress } = entry;
+      const { movie, viewing } = entry;
+      const progress = completedSeries(entry.progress);
       const views = viewing ? viewingCount(viewing) : 0;
       const format = movie.media === 'tv' ? 'Serie' : 'Película';
       const label =
@@ -103,7 +104,7 @@ function highlights(entries: Entry[], counts: ReadonlyMap<Entry, number>, pinned
       const note = progress
          ? entry === leader
             ? `${peak} capítulos`
-            : progressLabel(progress, true)
+            : 'Completada'
          : views > 1
            ? `${viewing?.undatedRewatches ? '≈' : ''}${views} vistas`
            : movie.year;
@@ -182,7 +183,8 @@ export function summarize(
    let rated = 0;
    let score = 0;
    for (const entry of Object.values(library)) {
-      const { movie, viewing, progress } = entry;
+      const { movie, viewing } = entry;
+      const progress = completedSeries(entry.progress);
       if (movie.media === 'tv') {
          shows.push(entry);
          if (entry.favorite) favoriteShows++;
