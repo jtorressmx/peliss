@@ -8,7 +8,7 @@
          "bundler": "metro",
          "favicon": "./assets/icon.png"
       },
-      "version": "4.1.1",
+      "version": "4.1.2",
       "icon": "./assets/icon.png",
       "ios": {
          "bundleIdentifier": "io.github.jtorressmx.peliss",
@@ -16,7 +16,7 @@
       },
       "android": {
          "package": "io.github.jtorressmx.peliss",
-         "versionCode": 40101,
+         "versionCode": 40102,
          "adaptiveIcon": {
             "foregroundImage": "./assets/adaptive-mark.png",
             "backgroundColor": "#244AD6"
