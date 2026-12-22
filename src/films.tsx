@@ -586,7 +586,8 @@ export function Hero({
       <CardReveal
          key={JSON.stringify([movie.id, movie.poster, movie.backdrop, detail])}
          images={Number(hasArtwork || !detail) + Number(detail && !!movie.poster)}
-         shape="cover"
+         shape={detail ? 'detailCover' : 'cover'}
+         style={detail ? l.detailCoverSurface : undefined}
       >
          {(settle) => (
             <View
@@ -596,7 +597,7 @@ export function Hero({
                           l.detailCover,
                           l.pad,
                           {
-                             minHeight: hasArtwork ? minHeight : undefined,
+                             minHeight,
                              paddingTop: safe.top + l.circle.height + l.group.gap * 2,
                           },
                        ]
@@ -606,13 +607,11 @@ export function Hero({
                {(hasArtwork || !detail) && (
                   <Poster movie={movie} hero onSettled={(result) => settle(0, result)} />
                )}
-               {!detail && (
-                  <LinearGradient
-                     style={StyleSheet.absoluteFill}
-                     colors={shade.cover}
-                     locations={[0, 0.28, 0.65, 1]}
-                  />
-               )}
+               <LinearGradient
+                  style={StyleSheet.absoluteFill}
+                  colors={detail ? shade.detail : shade.cover}
+                  locations={detail ? [0, 0.24, 0.72, 1] : [0, 0.28, 0.65, 1]}
+               />
                {!detail && (catalogScore || series) && (
                   <View style={l.featuredScore}>
                      <View style={l.row}>
@@ -622,13 +621,6 @@ export function Hero({
                   </View>
                )}
                <View style={l.coverCaption}>
-                  {detail && (
-                     <LinearGradient
-                        style={l.detailShade}
-                        colors={shade.detail}
-                        locations={[0, 0.24, 0.72, 1]}
-                     />
-                  )}
                   {detail && !!movie.poster && (
                      <View>
                         <Poster
@@ -636,13 +628,9 @@ export function Hero({
                            {...l.detailPoster}
                            onSettled={(result) => settle(1, result)}
                         />
-                        {catalogScore && <View style={[l.row, l.posterMarks]}>{catalogScore}</View>}
                      </View>
                   )}
                   <View style={[l.fill, detail ? l.feedback : l.coverTitle]}>
-                     {detail && !movie.poster && catalogScore && (
-                        <View style={l.row}>{catalogScore}</View>
-                     )}
                      {(detail ? random : personalized) && (
                         <T kind="micro" color={ink.warm}>
                            {detail ? 'HALLAZGO AL AZAR' : 'PARA TI'}
@@ -663,6 +651,7 @@ export function Hero({
                            {subtitle}
                         </T>
                      )}
+                     {detail && catalogScore && <View style={l.row}>{catalogScore}</View>}
                   </View>
                   {!detail && (
                      <View style={[l.circle, l.featuredLink]}>

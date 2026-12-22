@@ -23,7 +23,7 @@ export function CardReveal({
    children,
 }: {
    images: number;
-   shape: 'poster' | 'row' | 'cover' | 'people';
+   shape: 'poster' | 'row' | 'cover' | 'people' | 'detailCover';
    style?: StyleProp<ViewStyle>;
    children: (settled: (index: number, result: ArtworkResult) => void) => ReactNode;
 }) {
@@ -61,7 +61,8 @@ export function CardReveal({
    }, [ready]);
 
    useEffect(() => {
-      if (ready || !waitingVisible || !waitingForNew || !motionEnabled) return;
+      if (shape === 'detailCover' || ready || !waitingVisible || !waitingForNew || !motionEnabled)
+         return;
       const waiting = Animated.loop(
          Animated.sequence(
             [0.55, 1].map((toValue) =>
@@ -76,7 +77,7 @@ export function CardReveal({
       );
       waiting.start();
       return () => waiting.stop();
-   }, [ready, waitingVisible, waitingForNew, motionEnabled, pulse]);
+   }, [shape, ready, waitingVisible, waitingForNew, motionEnabled, pulse]);
 
    /**
     * Marks one image as finished once its artwork or fallback is on screen.
@@ -104,7 +105,7 @@ export function CardReveal({
          >
             {children(settle)}
          </Animated.View>
-         {!ready && waitingVisible && (
+         {!ready && waitingVisible && shape !== 'detailCover' && (
             <Animated.View
                pointerEvents="none"
                aria-hidden
