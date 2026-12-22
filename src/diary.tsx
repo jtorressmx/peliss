@@ -127,14 +127,14 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    }
 
    /**
-    * Edits the total, using an unknown date for a new count without an explicit date.
+    * Updates the default date for a new viewing until a date is chosen explicitly.
     * @param value Entered lifetime viewing count.
     * @returns Nothing.
     */
    function changeTotal(value: string) {
       setTotalViews(value);
-      if (!previous && !dateChosen.current && /^\d+$/.test(value.trim()) && Number(value) > 1)
-         setDate(null);
+      if (!previous && !dateChosen.current && /^\d+$/.test(value.trim()) && Number(value) > 0)
+         setDate(Number(value) === 1 ? baseline.date : null);
    }
 
    /**

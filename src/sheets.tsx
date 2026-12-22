@@ -18,7 +18,7 @@ import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
 
 /**
- * Displays a dismissible bottom sheet.
+ * Displays a dismissible bottom sheet named after its heading.
  * @param props Sheet properties.
  * @param props.title Heading.
  * @param props.close Dismiss action.
@@ -119,6 +119,7 @@ export function Sheet({
 
    return (
       <Modal
+         accessibilityLabel={title}
          transparent
          animationType={motionEnabled ? 'fade' : 'none'}
          statusBarTranslucent
@@ -183,7 +184,7 @@ export function ExitActions({
 }
 
 /**
- * Selects a past or current date.
+ * Confirms a past or current date selected in the displayed month.
  * @param props Calendar options.
  * @param props.initial Previously selected date.
  * @param props.minDate Earliest allowed day, if known.
@@ -229,6 +230,7 @@ export function Calendar({
    const count = new Date(year, index + 1, 0).getDate();
    const label = month.toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
    const monthKey = dayKey(month).slice(0, 7);
+   const selectedDay = date.startsWith(monthKey) && (!minDate || date >= minDate) && date <= last;
    const jumpYear = Number(yearInput);
    const validYear =
       jumpYear >= Number(firstMonth.slice(0, 4)) && jumpYear <= Number(last.slice(0, 4));
@@ -242,7 +244,7 @@ export function Calendar({
                   rounded
                   title={busy ? 'Guardando…' : confirmTitle}
                   icon="check"
-                  disabled={busy || (!!minDate && date < minDate)}
+                  disabled={busy || !selectedDay}
                   onPress={() => apply(date)}
                />
             )
@@ -295,18 +297,21 @@ export function Calendar({
                      const candidate = new Date(validYear ? jumpYear : year, index, 1);
                      const key = dayKey(candidate).slice(0, 7);
                      const name = candidate.toLocaleDateString('es-MX', { month: 'short' });
+                     const selected = validYear && jumpYear === year && index === month.getMonth();
                      return (
                         <Tap
                            key={index}
                            disabled={!validYear || key < firstMonth || key > lastMonth}
-                           selected={validYear && jumpYear === year && index === month.getMonth()}
-                           style={[l.chip, { backgroundColor: c.soft }]}
+                           selected={selected}
+                           style={[l.chip, { backgroundColor: selected ? c.soft : c.bg }]}
                            onPress={() => {
                               setMonth(candidate);
                               setJump(false);
                            }}
                         >
-                           <T kind="small">{name}</T>
+                           <T kind="small" color={selected ? c.accent : c.text}>
+                              {name}
+                           </T>
                         </Tap>
                      );
                   })}

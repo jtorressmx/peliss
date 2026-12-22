@@ -17,7 +17,7 @@ import { layout as l, useColors } from '@/src/theme';
 import { Button, T } from '@/src/ui';
 
 /**
- * Records completed series viewings and a personal rating.
+ * Records completed series viewings and confirms unsaved edits before dismissal.
  * @param props Editor options.
  * @param props.movie Series being registered.
  * @param props.summary Header identifying the current series.
@@ -102,7 +102,9 @@ export function ProgressEditor({
       <Sheet
          title={
             step === 'exit'
-               ? '¿Guardar los cambios?'
+               ? valid
+                  ? '¿Guardar los cambios?'
+                  : '¿Salir sin guardar?'
                : step === 'remove'
                  ? '¿Eliminar registro?'
                  : title
@@ -112,7 +114,7 @@ export function ProgressEditor({
             step === 'form' && (
                <Button
                   rounded
-                  title={busy ? 'Guardando…' : 'Guardar registro'}
+                  title={busy ? 'Guardando…' : completed ? 'Guardar cambios' : 'Guardar registro'}
                   disabled={busy || !valid}
                   onPress={save}
                />
