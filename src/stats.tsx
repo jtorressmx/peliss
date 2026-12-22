@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { type Stats, summarize } from '@/src/activity';
+import { savedTitleGroup } from '@/src/catalog-cache';
 import { ImageShare } from '@/src/image-share';
 import { type Film, type Library, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
@@ -20,12 +21,20 @@ export function ViewingStats({ library }: { library: Library }) {
    const c = useColors();
    const s = useSession();
    const { connected, credential, profileHighlights } = s;
-   const [details, setDetails] = useState(() => new Map<string, Film>());
+   const [details, setDetails] = useState(() => {
+      const restored = new Map<string, Film>();
+      for (const id of Object.keys(library)) {
+         const [movie] = savedTitleGroup('detail', id) ?? [];
+         if (movie) restored.set(id, movie);
+      }
+      return restored;
+   });
    const [selection, setSelection] = useState<string>();
    const [snapshot, setSnapshot] = useState<{ stats: Stats; year?: string }>();
    useEffect(() => {
       if (!connected || !credential) return;
-      let active = true;
+      const controller = new AbortController();
+      const { signal } = controller;
       const missing = Object.values(library).filter(
          ({ movie, viewing, progress }) =>
             (viewing && movie.minutes <= 0) ||
@@ -37,19 +46,18 @@ export function ViewingStats({ library }: { library: Library }) {
        * @returns A promise for the profile updates.
        */
       async function loadDetails() {
+         const batch = new Map<string, Film>();
          for (const { movie } of missing) {
-            if (!active) return;
-            const detail = await complete(credential, movie).catch(() => undefined);
-            if (active && detail) {
-               setDetails((previous) => new Map(previous).set(libraryKey(movie), detail));
-            }
+            if (signal.aborted) return;
+            const detail = await complete(credential, movie, false, signal).catch(() => undefined);
+            if (detail) batch.set(libraryKey(movie), detail);
          }
+         if (!signal.aborted && batch.size)
+            setDetails((previous) => new Map([...previous, ...batch]));
       }
 
       void loadDetails();
-      return () => {
-         active = false;
-      };
+      return () => controller.abort();
    }, [connected, credential, library]);
    const stats = useMemo(
       () => summarize(library, profileHighlights, details),

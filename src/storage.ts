@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
 
 import type { ProfileHighlights } from '@/src/activity';
+import { restoreCatalogPages } from '@/src/catalog-cache';
 import { keyName, readCredential, sessionKey } from '@/src/credentials';
 import {
    type Library,
@@ -153,6 +154,7 @@ export async function load() {
       AsyncStorage.getItem(movieTierKey),
       AsyncStorage.getItem(seriesTierKey),
       loadSavedCollections(),
+      restoreCatalogPages(),
    ]);
    const library: Library = saved ? librarySchema.parse(JSON.parse(saved)) : {};
    const { cover } = options ? preferencesSchema.parse(JSON.parse(options)) : { cover: 0 };

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { SectionList, View } from 'react-native';
 
+import { savedTitleGroup } from '@/src/catalog-cache';
 import { Loading } from '@/src/loading';
 import { type Film, libraryKey, normalize, type Person } from '@/src/model';
 import { useSession } from '@/src/session';
@@ -55,7 +56,7 @@ export function TitlePicker({
       return () => controller.abort();
    }, [connected, credential, person.id, attempt]);
    const term = normalize(query);
-   const catalog = current?.items ?? [];
+   const catalog = current?.items ?? savedTitleGroup('person', person.id) ?? [];
    const creditKeys = new Set(catalog.map(libraryKey));
    const favorites = Object.values(library)
       .filter(

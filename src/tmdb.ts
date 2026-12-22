@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { restoreCatalogPages, saveCatalogPage, savedCatalogPage } from '@/src/catalog-cache';
+import {
+   readTitleGroup,
+   restoreCatalogPages,
+   saveCatalogPage,
+   savedCatalogPage,
+} from '@/src/catalog-cache';
 import { readCredential, sessionKey, writeCredential } from '@/src/credentials';
 import {
    type Catalog,
@@ -253,7 +258,11 @@ function cachedRequest(
    const previous = cache.get(id);
    if (previous?.pending && !previous.pending.controller.signal.aborted)
       return readPending(previous.pending, signal);
-   if (!refresh && previous && previous.expires > Date.now()) return Promise.resolve(previous.data);
+   if (!refresh && previous && previous.expires > Date.now()) {
+      cache.delete(id);
+      cache.set(id, previous);
+      return Promise.resolve(previous.data);
+   }
    const remaining = deadline === undefined ? undefined : deadline - Date.now();
    if (remaining !== undefined && remaining <= 0)
       return Promise.reject(new TmdbError(undefined, undefined, 'timeout'));
@@ -695,7 +704,7 @@ export async function findMovies(
    let broadening = false;
 
    /**
-    * Merges incoming titles with other finished pages.
+    * Merges titles in source order without reshuffling the visible grid between requests.
     * @param index Position of the feed in the original request.
     * @param titles Matching titles from that feed.
     * @returns Nothing.
@@ -706,7 +715,6 @@ export async function findMovies(
       matched = true;
       const direct = combinedMovies(pages, filters);
       movies = query ? rankTitles(query, direct, candidates) : direct;
-      onProgress?.(movies, 'searching');
    }
 
    const responses = await Promise.allSettled(
@@ -746,7 +754,10 @@ export async function findMovies(
          (result): result is PromiseRejectedResult =>
             result.status === 'rejected' && tmdbProblem(result.reason, true) === 'limit'
       ) ?? responses.find((result) => result.status === 'rejected');
-   if (failed && (!matched || onProgress)) throw failed.reason;
+   if (failed && (!matched || onProgress)) {
+      if (matched) onProgress?.(movies, 'searching');
+      throw failed.reason;
+   }
    return movies;
 }
 
@@ -903,18 +914,25 @@ function availableSeasons(info: z.infer<typeof seriesDetails>) {
 }
 
 /**
- * Adds credits and running time or season lengths to a title.
+ * Downloads credits and running time or season lengths for a title.
  * @param key Catalog credential.
  * @param movie Search result.
  * @param refresh Whether to request fresh movie details.
+ * @param signal Cancels the details request.
  * @returns A promise for the complete title.
  */
-export async function complete(key: string, movie: Film, refresh = false): Promise<Film> {
+async function downloadDetails(
+   key: string,
+   movie: Film,
+   refresh: boolean,
+   signal?: AbortSignal
+): Promise<Film> {
    const data = await cachedRequest(
       key,
       (movie.media ?? 'movie') + '/' + movie.id + '?append_to_response=credits',
       detailLifetime,
-      refresh
+      refresh,
+      { signal }
    );
    const info = movie.media === 'tv' ? seriesDetails.parse(data) : details.parse(data);
    const runtimes =
@@ -954,6 +972,24 @@ export async function complete(key: string, movie: Film, refresh = false): Promi
          .map((p) => p.name)
          .join(' · '),
    };
+}
+
+/**
+ * Loads a title with cached credits, runtime and season details.
+ * @param key Catalog credential.
+ * @param movie Base title to enrich.
+ * @param refresh Whether to request fresh movie details.
+ * @param signal Cancels the details request.
+ * @returns The complete title.
+ */
+export async function complete(key: string, movie: Film, refresh = false, signal?: AbortSignal) {
+   const [detail] = await readTitleGroup(
+      'detail',
+      libraryKey(movie),
+      async () => [await downloadDetails(key, movie, refresh, signal)],
+      refresh
+   );
+   return detail ?? movie;
 }
 /**
  * Reads localized episode names for one season.
@@ -1140,7 +1176,7 @@ export async function publish(
  * @param signal Cancels the collection request.
  * @returns A promise for ordered movies.
  */
-export async function collectionMovies(key: string, id: number, signal: AbortSignal) {
+async function downloadCollection(key: string, id: number, signal: AbortSignal) {
    const data = await cachedRequest(key, 'collection/' + id + '?', detailLifetime, false, {
       signal,
    });
@@ -1157,13 +1193,24 @@ export async function collectionMovies(key: string, id: number, signal: AbortSig
 }
 
 /**
+ * Reads cached or fresh collection entries in release order.
+ * @param key Catalog credential.
+ * @param id Collection identifier.
+ * @param signal Cancels the collection request.
+ * @returns Ordered collection entries.
+ */
+export function collectionMovies(key: string, id: number, signal: AbortSignal) {
+   return readTitleGroup('collection', id, () => downloadCollection(key, id, signal));
+}
+
+/**
  * Reads movie and series credits for a person.
  * @param key Catalog credential.
  * @param personId Person identifier.
  * @param signal Cancellation signal.
  * @returns A promise for distinct titles.
  */
-export async function personTitles(key: string, personId: number, signal: AbortSignal) {
+async function downloadPersonTitles(key: string, personId: number, signal: AbortSignal) {
    const data = await cachedRequest(
       key,
       'person/' + personId + '/combined_credits?',
@@ -1190,6 +1237,17 @@ export async function personTitles(key: string, personId: number, signal: AbortS
    return [...new Map(titles.map((item) => [libraryKey(item), item])).values()].sort((a, b) =>
       b.year.localeCompare(a.year)
    );
+}
+
+/**
+ * Reads cached or fresh movie and series credits for a person.
+ * @param key Catalog credential.
+ * @param personId Person identifier.
+ * @param signal Cancels the credit request.
+ * @returns Distinct filmography titles.
+ */
+export function personTitles(key: string, personId: number, signal: AbortSignal) {
+   return readTitleGroup('person', personId, () => downloadPersonTitles(key, personId, signal));
 }
 
 const seriesConnections = new Map<number, number[]>([
@@ -1279,7 +1337,7 @@ function seriesMovieRoutes(movie: Film) {
  * @param signal Cancellation signal.
  * @returns A promise for unique movie suggestions.
  */
-export async function recommendedMovies(key: string, movie: Film, signal: AbortSignal) {
+async function downloadRecommendations(key: string, movie: Film, signal: AbortSignal) {
    const ids = movie.media
       ? (seriesConnections.get(movie.id) ?? [])
       : [
@@ -1315,16 +1373,31 @@ export async function recommendedMovies(key: string, movie: Film, signal: AbortS
 }
 
 /**
+ * Reads cached or fresh movie suggestions for a title.
+ * @param key Catalog credential.
+ * @param movie Source title.
+ * @param signal Cancels the suggestion requests.
+ * @returns Unique movie suggestions in display order.
+ */
+export function recommendedMovies(key: string, movie: Film, signal: AbortSignal) {
+   return readTitleGroup('recommended', libraryKey(movie), () =>
+      downloadRecommendations(key, movie, signal)
+   );
+}
+
+/**
  * Finds similar series.
  * @param key Catalog credential.
  * @param id Series identifier.
  * @param signal Cancellation signal.
  * @returns A promise for similar series.
  */
-export async function similarSeries(key: string, id: number, signal: AbortSignal) {
-   return catalogMovies(
-      await cachedRequest(key, 'tv/' + id + '/similar?', detailLifetime, false, { signal }),
-      (item) => item.id !== id,
-      'Series'
+export function similarSeries(key: string, id: number, signal: AbortSignal) {
+   return readTitleGroup('similar-series', id, async () =>
+      catalogMovies(
+         await cachedRequest(key, 'tv/' + id + '/similar?', detailLifetime, false, { signal }),
+         (item) => item.id !== id,
+         'Series'
+      )
    );
 }
