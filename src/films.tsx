@@ -414,13 +414,20 @@ export function FilmSummary({
 }
 
 /**
- * Marks a series on an exploration poster. Takes no inputs.
+ * Marks a series or its watching status on the poster.
+ * @param props Badge settings.
+ * @param props.watching Whether the series is in the watching list.
  * @returns An accessible television indicator.
  */
-function SeriesBadge() {
+function SeriesBadge({ watching }: { watching?: boolean }) {
+   const c = useColors();
    return (
-      <View style={[l.center, l.posterMark]} accessible accessibilityLabel="Serie">
-         <Icon name="series" size={posterIconSize} color={ink.white} />
+      <View
+         style={[l.center, l.posterMark, watching && { backgroundColor: c.soft }]}
+         accessible
+         accessibilityLabel={watching ? 'Estoy viendo' : 'Serie'}
+      >
+         <Icon name="series" size={posterIconSize} color={watching ? c.accent : ink.white} />
       </View>
    );
 }
@@ -453,15 +460,13 @@ export function FilmTile({
    const completed = !!completedSeries(entry?.progress);
    const watching = isWatching(entry);
    const viewed = Boolean(entry?.viewing || completed);
-   const status = watching
-      ? 'Estoy viendo'
-      : completed
-        ? 'Completada'
-        : viewed
-          ? 'Vista'
-          : entry?.pending
-            ? 'Por ver'
-            : undefined;
+   const status = completed
+      ? 'Completada'
+      : viewed
+        ? 'Vista'
+        : entry?.pending
+          ? 'Por ver'
+          : undefined;
    const score =
       library && entry
          ? personalRating(entry)
@@ -485,19 +490,28 @@ export function FilmTile({
                      collectionPosition={collectionPosition}
                      onSettled={(result) => settle(0, result)}
                   />
-                  {exploring && movie.media === 'tv' && (
-                     <View style={l.posterLeadingStatus}>
-                        <SeriesBadge />
+                  {movie.media === 'tv' && (exploring || watching) && (
+                     <View style={watching ? l.posterStatus : l.posterLeadingStatus}>
+                        <SeriesBadge watching={watching} />
                      </View>
                   )}
-                  {(exploring || watching) && status && (
+                  {library && entry?.liked && (
+                     <View
+                        style={[l.posterLeadingStatus, l.center, l.posterMark]}
+                        accessible
+                        accessibilityLabel="Me gusta"
+                     >
+                        <Icon name="like" size={posterIconSize} color={ink.white} />
+                     </View>
+                  )}
+                  {exploring && !watching && status && (
                      <View
                         style={[l.center, l.favoritePick, l.posterStatus]}
                         accessible
                         accessibilityLabel={status}
                      >
                         <Icon
-                           name={watching ? 'series' : viewed ? 'check' : 'bookmark'}
+                           name={viewed ? 'check' : 'bookmark'}
                            size={posterIconSize}
                            color={ink.white}
                         />
@@ -529,14 +543,9 @@ export function FilmTile({
                         {caption}
                      </T>
                   )}
-                  {movie.media === 'tv' && (watching || completed) && (
-                     <T kind="small" color={watching ? c.accent : c.success}>
+                  {movie.media === 'tv' && completed && !watching && (
+                     <T kind="small" color={c.success}>
                         {status}
-                     </T>
-                  )}
-                  {library && entry?.liked && (
-                     <T kind="small" color={c.accent}>
-                        Me gusta
                      </T>
                   )}
                </View>
