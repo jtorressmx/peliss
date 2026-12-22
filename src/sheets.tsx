@@ -26,6 +26,7 @@ import { Button, CategoryTags, Chip, Round, T, Tap } from '@/src/ui';
  * @param props.children Scrollable controls.
  * @param props.scrollKey Identifies the results that should start at the top.
  * @param props.selfScrolling Whether the content manages its own scrolling.
+ * @param props.compact Whether the panel opens at the standard reduced height.
  * @param props.footer Optional actions pinned below the scroll area.
  * @returns A modal sheet.
  */
@@ -37,6 +38,7 @@ export function Sheet({
    children,
    scrollKey,
    selfScrolling,
+   compact,
    footer,
 }: {
    title: string;
@@ -46,6 +48,7 @@ export function Sheet({
    children: ReactNode;
    scrollKey?: string;
    selfScrolling?: boolean;
+   compact?: boolean;
    footer?: ReactNode;
 }) {
    const c = useColors();
@@ -63,7 +66,7 @@ export function Sheet({
          <View
             style={[
                l.pad,
-               !!controls && l.fill,
+               compact ? l.compactSheet : !!controls && l.fill,
                Platform.OS === 'web' && {
                   alignSelf: 'center',
                   width: '100%',
@@ -100,6 +103,7 @@ export function Sheet({
                children
             ) : (
                <ScrollView
+                  style={compact ? l.fill : undefined}
                   key={scrollKey ?? title}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}

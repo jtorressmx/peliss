@@ -940,6 +940,7 @@ function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: bool
          {picker && (
             <TitlePicker
                person={picker}
+               currentTitle={libraryKey(movie)}
                summary={(item) => <FilmSummary movie={item} />}
                close={() => setPicker(undefined)}
                choose={(item) => {

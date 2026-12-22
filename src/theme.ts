@@ -218,6 +218,7 @@ export const layout = StyleSheet.create({
       inset: 0,
       ...Platform.select({ web: { backdropFilter: 'blur(5px)' } }),
    },
+   compactSheet: { height: '55%' },
    carouselSlide: { flexShrink: 0 },
    loadingPoster: { width: 58, height: 82, borderRadius: 13 },
    cardReveal: { alignSelf: 'stretch' },

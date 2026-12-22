@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { FlatList, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 
 import { Loading } from '@/src/loading';
 import { type Film, libraryKey, normalize, type Person } from '@/src/model';
@@ -13,6 +13,7 @@ import { Button, SearchField, T, Tap } from '@/src/ui';
  * Filters a person's filmography by title or year.
  * @param props Picker options.
  * @param props.person Credit to explore.
+ * @param props.currentTitle Library key of the title that opened the picker.
  * @param props.summary Renders a result for the supplied title.
  * @param props.choose Receives the selected title.
  * @param props.close Dismisses the picker without selection.
@@ -20,16 +21,18 @@ import { Button, SearchField, T, Tap } from '@/src/ui';
  */
 export function TitlePicker({
    person,
+   currentTitle,
    summary,
    choose,
    close,
 }: {
    person: Person;
+   currentTitle: string;
    summary: (movie: Film) => ReactNode;
    choose: (movie: Film) => void;
    close: () => void;
 }) {
-   const { connected, credential } = useSession();
+   const { connected, credential, library } = useSession();
    const c = useColors();
    const [query, setQuery] = useState('');
    const [attempt, retry] = useState(0);
@@ -52,14 +55,41 @@ export function TitlePicker({
       return () => controller.abort();
    }, [connected, credential, person.id, attempt]);
    const term = normalize(query);
-   const matches =
-      current?.items?.filter((item) =>
-         normalize([item.title, item.originalTitle, item.year].join(' ')).includes(term)
-      ) ?? [];
+   const catalog = current?.items ?? [];
+   const creditKeys = new Set(catalog.map(libraryKey));
+   const favorites = Object.values(library)
+      .filter(
+         ({ movie, favorite, liked }) =>
+            (favorite || liked) &&
+            (creditKeys.has(libraryKey(movie)) ||
+               [movie.directors, movie.writers, movie.actors].some((people) =>
+                  people?.some(({ id }) => id === person.id)
+               ))
+      )
+      .map(({ movie }) => movie)
+      .sort((a, b) => b.year.localeCompare(a.year));
+   const favoriteKeys = new Set(favorites.map(libraryKey));
+   const sections = [
+      { title: 'Me gustan en mi biblioteca', data: favorites },
+      {
+         title: 'Filmografía',
+         data: catalog.filter((movie) => !favoriteKeys.has(libraryKey(movie))),
+      },
+   ]
+      .map(({ title, data }) => ({
+         title,
+         data: data.filter(
+            (item) =>
+               libraryKey(item) !== currentTitle &&
+               normalize([item.title, item.originalTitle, item.year].join(' ')).includes(term)
+         ),
+      }))
+      .filter(({ data }) => data.length > 0);
    return (
       <Sheet
          title={person.name}
          close={close}
+         compact
          selfScrolling
          controls={
             <View style={l.favoriteTools}>
@@ -80,12 +110,23 @@ export function TitlePicker({
             </View>
          }
       >
-         <FlatList
+         <SectionList
             key={query}
-            data={matches}
+            style={l.fill}
+            sections={sections}
             keyExtractor={libraryKey}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={l.group}
+            stickySectionHeadersEnabled={false}
+            showsVerticalScrollIndicator={false}
+            ItemSeparatorComponent={() => <View style={l.librarySeparator} />}
+            renderSectionHeader={({ section }) => (
+               <View style={l.favoriteTools}>
+                  <T kind="label" accessibilityRole="header">
+                     {section.title}
+                  </T>
+               </View>
+            )}
+            SectionSeparatorComponent={() => <View style={l.librarySeparator} />}
             ListEmptyComponent={
                status === 'loading' ? (
                   <Loading label="Cargando filmografía" preview="list" rows={3} />
