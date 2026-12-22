@@ -123,6 +123,7 @@ export function useColors() {
 
 const heavy = 'Manrope_800ExtraBold';
 const collectionGap = 10;
+const posterRadius = 13;
 const coverFrame = { minHeight: 178, borderRadius: 20 };
 const pageInset = 24;
 const detailInset = 48;
@@ -374,6 +375,18 @@ export const layout = StyleSheet.create({
    favoriteOptions: { columnGap: 0, rowGap: 14 },
    favoriteOption: { paddingHorizontal: collectionGap / 2, gap: 6 },
    favoritePick: { minWidth: 28, height: 28, borderRadius: 14, backgroundColor: ink.posterScrim },
+   favoriteStar: { backgroundColor: ink.gold },
+   favoriteSummary: {
+      minHeight: type.label.lineHeight * 2 + type.small.lineHeight,
+      justifyContent: 'center',
+   },
+   favoriteOptionTitle: { minHeight: type.small.lineHeight * 2 },
+   favoriteSelection: {
+      ...StyleSheet.absoluteFill,
+      borderWidth: 3,
+      borderColor: ink.gold,
+      borderRadius: posterRadius,
+   },
    favoriteScore: { position: 'absolute', bottom: 6, right: 6 },
    librarySeparator: { height: collectionGap },
    libraryRow: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -426,7 +439,7 @@ export const layout = StyleSheet.create({
    credit: { width: '50%', paddingVertical: 6, paddingRight: 8 },
    creditPhoto: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden' },
    similarRow: { flexDirection: 'row', alignItems: 'flex-start', gap: collectionGap },
-   posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: 13 },
+   posterTile: { width: '100%', aspectRatio: 2 / 3, borderRadius: posterRadius },
    posterMarks: { position: 'absolute', top: 6, left: 6, right: 6, gap: 4, flexWrap: 'wrap' },
    posterLeadingStatus: { position: 'absolute', left: 6, bottom: 6 },
    posterStatus: { position: 'absolute', bottom: 6, right: 6 },

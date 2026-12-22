@@ -4,12 +4,19 @@ import { useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { personalRating, type ProfileHighlights } from '@/src/activity';
-import { OrderList } from '@/src/favorite-order';
 import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
+import { OrderList } from '@/src/favorite-order';
 import { Poster } from '@/src/films';
 import { ImageShare } from '@/src/image-share';
 import { favoriteGroups, indexLibrary, searchLibrary, shelfPageSize } from '@/src/library';
-import { type Catalog, catalogs, type Entry, gridColumns, libraryKey } from '@/src/model';
+import {
+   type Catalog,
+   catalogs,
+   type Entry,
+   type Film,
+   gridColumns,
+   libraryKey,
+} from '@/src/model';
 import { notify } from '@/src/notice';
 import { searchPhrase } from '@/src/search';
 import { useSession } from '@/src/session';
@@ -59,47 +66,53 @@ const shareCatalogs = ['Ambas', ...catalogs] as const;
 const shareSizes = [limit, podium.length, 1];
 
 /**
- * Presents a library poster with its position in the draft.
+ * Presents a selectable poster for a ranking or a collection favorite.
  * @param props Selection options.
- * @param props.entry Library title to display.
- * @param props.position One-based rank or zero for an unselected title.
- * @param props.replacing Whether this poster is a replacement target.
+ * @param props.entry Library record for a ranking option.
+ * @param props.position One-based rank or zero for an unranked option.
+ * @param props.replacing Whether this ranking option is a replacement target.
+ * @param props.movie Collection installment for a single choice.
+ * @param props.selected Whether the installment is the draft favorite.
+ * @param props.columns Number of poster columns for collection choices.
  * @param props.busy Whether saving prevents changes.
- * @param props.choose Receives the key of the tapped library title.
+ * @param props.choose Receives the key of the chosen title.
  * @returns An accessible poster selection control.
  */
-function PickPoster({
-   entry,
-   position,
-   replacing,
-   busy,
-   choose,
-}: {
-   entry: Entry;
-   position: number;
-   replacing: boolean;
-   busy: boolean;
-   choose: (id: string) => void;
-}) {
+export function PickPoster(
+   props: {
+      busy: boolean;
+      choose: (id: string) => void;
+   } & (
+      | { entry: Entry; position: number; replacing: boolean }
+      | { movie: Film; selected: boolean; columns: number }
+   )
+) {
    const c = useColors();
-   const { movie, favorite } = entry;
-   const score = personalRating(entry);
+   const { library } = useSession();
+   const collection = 'movie' in props;
+   const columns = collection ? props.columns : gridColumns;
+   const movie = collection ? props.movie : props.entry.movie;
+   const entry = collection ? library[libraryKey(movie)] : props.entry;
+   const score = entry && personalRating(entry);
+   const replacing = !collection && props.replacing;
+   const selected = collection ? props.selected : props.position > 0;
    const label = [
       movie.title,
       movie.year,
-      favorite && 'Favorita',
+      !collection && entry?.favorite && 'Favorita',
       score !== undefined && `Tu calificación, ${score} de 10`,
-      position > 0 && `Puesto ${position}`,
+      !collection && selected && `Puesto ${props.position}`,
    ]
       .filter(Boolean)
       .join(', ');
    return (
       <Tap
          label={replacing ? 'Sustituir ' + label : label}
-         checked={replacing ? undefined : position > 0}
-         disabled={busy}
-         style={[l.favoriteOption, { width: `${100 / gridColumns}%` }]}
-         onPress={() => choose(libraryKey(movie))}
+         checked={replacing || collection ? undefined : selected}
+         selected={collection ? selected : undefined}
+         disabled={props.busy}
+         style={[l.favoriteOption, { width: `${100 / columns}%` }]}
+         onPress={() => props.choose(libraryKey(movie))}
       >
          <CardReveal key={JSON.stringify([movie.poster, movie.backdrop])} images={1} shape="poster">
             {(settle) => (
@@ -120,37 +133,53 @@ function PickPoster({
                            </T>
                         }
                      />
-                     <View style={[l.row, l.posterMarks]}>
-                        <View
-                           style={[
-                              l.center,
-                              l.favoritePick,
-                              position > 0 && { backgroundColor: c.primary },
-                           ]}
-                        >
-                           {position > 0 ? (
-                              <T kind="label" color={ink.white}>
-                                 {position}
-                              </T>
-                           ) : (
-                              <Icon name="plus" color={ink.white} size={posterIconSize} />
+                     {collection && selected && <View style={l.favoriteSelection} />}
+                     {collection ? (
+                        selected && (
+                           <View style={[l.row, l.posterMarks]}>
+                              <View style={[l.center, l.favoritePick, l.favoriteStar]}>
+                                 <Icon name="personal" size={posterIconSize} color={ink.black} />
+                              </View>
+                           </View>
+                        )
+                     ) : (
+                        <View style={[l.row, l.posterMarks]}>
+                           <View
+                              style={[
+                                 l.center,
+                                 l.favoritePick,
+                                 selected && { backgroundColor: c.primary },
+                              ]}
+                           >
+                              {selected ? (
+                                 <T kind="label" color={ink.white}>
+                                    {props.position}
+                                 </T>
+                              ) : (
+                                 <Icon name="plus" color={ink.white} size={posterIconSize} />
+                              )}
+                           </View>
+                           {entry.favorite && (
+                              <View style={[l.center, l.posterMark, l.favoriteMark]}>
+                                 <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+                              </View>
                            )}
                         </View>
-                        {favorite && (
-                           <View style={[l.center, l.posterMark, l.favoriteMark]}>
-                              <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
-                           </View>
-                        )}
-                     </View>
+                     )}
                      {score !== undefined && (
                         <View style={l.favoriteScore}>
                            <RatingValue score={score} poster="personal" />
                         </View>
                      )}
                   </View>
-                  <T kind="small" numberOfLines={2}>
+                  <T kind="small" numberOfLines={2} style={collection && l.favoriteOptionTitle}>
                      {movie.title}
                   </T>
+                  {collection && (
+                     <T kind="small" color={c.muted}>
+                        {movie.year}
+                     </T>
+                  )}
                </View>
             )}
          </CardReveal>
