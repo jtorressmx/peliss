@@ -1031,6 +1031,11 @@ export function Page({
          ) : (
             <ScrollView
                ref={scroll}
+               style={bleed ? l.bleedScroll : undefined}
+               bounces={bleed ? false : undefined}
+               overScrollMode={bleed ? 'never' : undefined}
+               contentInsetAdjustmentBehavior={bleed ? 'never' : undefined}
+               automaticallyAdjustContentInsets={bleed ? false : undefined}
                scrollEnabled={scrollEnabled}
                onLayout={() => {
                   if (endInput && Keyboard.isVisible())

@@ -175,6 +175,7 @@ export const layout = StyleSheet.create({
       paddingBottom: detailInset,
    },
    detailCoverSurface: { backgroundColor: ink.black },
+   bleedScroll: { flexGrow: 1, ...Platform.select({ web: { overscrollBehaviorY: 'none' } }) },
    collectionMosaic: { overflow: 'hidden', backgroundColor: ink.black, gap: 2 },
    collectionMosaicRow: { flex: 1, flexDirection: 'row', gap: 2 },
    collectionProgress: {
