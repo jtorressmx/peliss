@@ -1,4 +1,4 @@
-import { type ReactElement, useMemo, useState } from 'react';
+import { type ReactElement, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, View } from 'react-native';
 
 import { ArtworkSection } from '@/src/artwork-order';
@@ -7,6 +7,7 @@ import { libraryShelves, shelfRows } from '@/src/library';
 import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
+import { useTabListScroll } from '@/src/tab-scroll';
 import { layout as l } from '@/src/theme';
 import { Button, Round, ShelfHeading } from '@/src/ui';
 
@@ -114,8 +115,13 @@ export function LibraryShelves({
    const contentStyle = useTabContentStyle();
    const shelves = useMemo(() => libraryShelves(entries, media), [entries, media]);
    const rows = useMemo(() => shelfRows(shelves, limits), [shelves, limits]);
+   const list = useRef<FlatList<(typeof rows)[number]>>(null);
+   const trackScroll = useTabListScroll(list);
    return (
       <FlatList
+         ref={list}
+         onScroll={trackScroll}
+         scrollEventThrottle={16}
          data={rows}
          ListHeaderComponent={controls}
          contentContainerStyle={[l.pad, contentStyle]}

@@ -60,6 +60,7 @@ import ProfileIcon from '@/assets/icons/UserRound.svg';
 import OfflineIcon from '@/assets/icons/WifiOff.svg';
 import CloseIcon from '@/assets/icons/X.svg';
 import { OrderedArtwork, useSectionArtworkReady } from '@/src/artwork-order';
+import { useTabScroll } from '@/src/tab-scroll';
 import { ink, layout as l, posterIconSize, type, useColors } from '@/src/theme';
 
 const illustrations: Record<
@@ -949,6 +950,15 @@ export function ShelfHeading({
 }
 
 /**
+ * Scrolls a page to its starting position.
+ * @param scroll Page scroller.
+ * @returns Nothing.
+ */
+function scrollPageToStart(scroll: ComponentRef<typeof ScrollView>) {
+   scroll.scrollTo({ y: 0, animated: false });
+}
+
+/**
  * Arranges a screen and its persistent actions.
  * @param props Screen settings.
  * @param props.title Page heading.
@@ -998,6 +1008,7 @@ export function Page({
    const c = useColors();
    const safe = useSafeAreaInsets();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+   const trackScroll = useTabScroll(scroll, scrollPageToStart, !list);
    const inset = [
       !bleed && l.pad,
       {
@@ -1055,6 +1066,8 @@ export function Page({
             ) : (
                <ScrollView
                   ref={scroll}
+                  onScroll={trackScroll}
+                  scrollEventThrottle={16}
                   style={bleed ? l.bleedScroll : undefined}
                   bounces={bleed ? false : undefined}
                   overScrollMode={bleed ? 'never' : undefined}
