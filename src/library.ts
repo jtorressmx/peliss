@@ -5,6 +5,7 @@ import {
    type Entry,
    type Film,
    gridColumns,
+   hasTitlePreview,
    type Library,
    normalize,
    viewingCategories,
@@ -34,6 +35,7 @@ export function indexLibrary(library: Library) {
    for (const entry of Object.values(library)) {
       const { movie, viewing, progress, favorite, liked, pending } = entry;
       if (!viewing && !progress && !favorite && !liked && !pending) continue;
+      if (!hasTitlePreview(movie)) continue;
       media.add(movie.media === 'tv' ? 'Series' : 'Películas');
       const names = movie.genres ?? [movie.genre];
       for (const genre of names) {

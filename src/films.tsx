@@ -13,6 +13,7 @@ import {
    type Entry,
    type Film,
    gridColumns,
+   hasTitlePreview,
    libraryKey,
    type Person,
    progressLabel,
@@ -1021,7 +1022,7 @@ export function Detail({
    const rating = useTmdbRating(tv ? null : movie.id);
    const localScore = tmdbScore(entry?.viewing?.rating ?? null);
    const remoteScore = rating.remote;
-   const source = entry?.movie ?? movie;
+   const source = entry?.movie && hasTitlePreview(entry.movie) ? entry.movie : movie;
    const [loaded, setLoaded] = useState<Film>();
    const film = loaded ?? source;
    const [attempt, setAttempt] = useState(0);

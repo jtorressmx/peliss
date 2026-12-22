@@ -61,9 +61,9 @@ const summary = z.object({
    title: z.string(),
    original_title: z.string().optional(),
    original_language: z.string().optional(),
-   release_date: z.string().optional(),
-   genre_ids: z.array(z.number()),
-   vote_average: z.number(),
+   release_date: z.string().nullish(),
+   genre_ids: z.array(z.number()).default([]),
+   vote_average: z.number().default(0),
    poster_path: z.string().nullish(),
    backdrop_path: z.string().nullish(),
    overview: z.string().nullish(),
@@ -450,7 +450,6 @@ function catalogMovies(
       const film = catalogFilm(summaryResult.data, catalog);
       return film.success ? [film.data] : [];
    });
-   if (titles.length && !movies.length) throw new TmdbError(undefined, undefined, 'response');
    return movies.filter((movie) => isCatalogTitle(movie) && eligible(movie));
 }
 
@@ -1146,23 +1145,16 @@ export async function collectionMovies(key: string, id: number, signal: AbortSig
       signal,
    });
    const raw = z.object({ parts: z.array(z.unknown()) }).parse(data);
-   const parts = z
-      .array(
-         summary.extend({
-            release_date: z
-               .string()
-               .nullish()
-               .transform((value) => value ?? ''),
-         })
-      )
-      .parse(raw.parts.filter((item) => matchesMedia(item, 'Películas')));
+   const releasedPart = summary.extend({ release_date: z.iso.date() });
+   const parts = raw.parts.flatMap((item) => {
+      if (!matchesMedia(item, 'Películas')) return [];
+      const part = releasedPart.safeParse(item);
+      return part.success ? [part.data] : [];
+   });
    const today = dayKey();
    return catalogMovies({
       results: parts
-         .filter(
-            (movie) =>
-               z.iso.date().safeParse(movie.release_date).success && movie.release_date <= today
-         )
+         .filter((movie) => movie.release_date <= today)
          .sort((a, b) => a.release_date.localeCompare(b.release_date)),
    });
 }
