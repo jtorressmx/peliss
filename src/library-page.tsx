@@ -3,6 +3,7 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { personalRating, summarize } from '@/src/activity';
+import { CardReveal } from '@/src/card-reveal';
 import { CatalogControls, CollectionGrid } from '@/src/collection';
 import { Poster } from '@/src/films';
 import {
@@ -65,35 +66,45 @@ function FavoritesLink() {
          ?.movie;
    }, [library, profileHighlights]);
    return (
-      <Tap
-         label="Favoritos"
-         onPress={() => s.open({ name: 'Favoritos' })}
-         style={[l.row, l.favoritesLink]}
+      <CardReveal
+         key={JSON.stringify([favorite?.id, favorite?.poster, favorite?.backdrop])}
+         images={favorite ? 1 : 0}
+         shape="cover"
       >
-         {favorite && <Poster movie={favorite} hero />}
-         <LinearGradient
-            colors={shade.favorites}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-         />
-         <T kind="sheet" color={ink.white} style={l.fill}>
-            Favoritos
-         </T>
-         <LinearGradient
-            colors={shade.favoriteHeart}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0.7, y: 1 }}
-            style={[l.circle, l.favoriteLens]}
-            pointerEvents="none"
-            aria-hidden
-         >
-            <View style={[StyleSheet.absoluteFill, l.center, l.favoriteHalo]}>
-               <Icon name="heartFilled" size={l.favoriteHeart.width} color={ink.ice} />
-            </View>
-            <Icon name="heart" size={l.favoriteHeart.width} color={ink.white} />
-         </LinearGradient>
-      </Tap>
+         {(settle) => (
+            <Tap
+               label="Favoritos"
+               onPress={() => s.open({ name: 'Favoritos' })}
+               style={[l.row, l.favoritesLink]}
+            >
+               {favorite && (
+                  <Poster movie={favorite} hero onSettled={(result) => settle(0, result)} />
+               )}
+               <LinearGradient
+                  colors={shade.favorites}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
+               />
+               <T kind="sheet" color={ink.white} style={l.fill}>
+                  Favoritos
+               </T>
+               <LinearGradient
+                  colors={shade.favoriteHeart}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0.7, y: 1 }}
+                  style={[l.circle, l.favoriteLens]}
+                  pointerEvents="none"
+                  aria-hidden
+               >
+                  <View style={[StyleSheet.absoluteFill, l.center, l.favoriteHalo]}>
+                     <Icon name="heartFilled" size={l.favoriteHeart.width} color={ink.ice} />
+                  </View>
+                  <Icon name="heart" size={l.favoriteHeart.width} color={ink.white} />
+               </LinearGradient>
+            </Tap>
+         )}
+      </CardReveal>
    );
 }
 

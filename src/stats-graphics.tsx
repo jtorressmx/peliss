@@ -4,6 +4,7 @@ import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } fro
 
 import type { Stats } from '@/src/activity';
 import { androidPreviewEnabled } from '@/src/android-preview';
+import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
 import { Poster } from '@/src/films';
 import { libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
@@ -443,10 +444,10 @@ export function StatsGrid({ stats, onReady }: { stats: Stats; onReady?: (key: st
                   )}
                </>
             );
-            const body = (
+            const body = (onSettled?: ArtworkSettled) => (
                <>
                   {movie.backdrop || movie.poster ? (
-                     <Poster movie={movie} hero onReady={ready} />
+                     <Poster movie={movie} hero onReady={ready} onSettled={onSettled} />
                   ) : (
                      <Watermark
                         name={movie.media === 'tv' ? 'series' : 'film'}
@@ -463,12 +464,21 @@ export function StatsGrid({ stats, onReady }: { stats: Stats; onReady?: (key: st
             );
             return onReady ? (
                <View key={id} style={style}>
-                  {body}
+                  {body()}
                </View>
             ) : (
-               <Tap key={id} onPress={() => session.open({ name: 'Ficha', movie })} style={style}>
-                  {body}
-               </Tap>
+               <CardReveal
+                  key={JSON.stringify([id, movie.poster, movie.backdrop])}
+                  images={movie.backdrop || movie.poster ? 1 : 0}
+                  shape="cover"
+                  style={[l.widgetPlacement, wide && l.widgetWide]}
+               >
+                  {(settle) => (
+                     <Tap onPress={() => session.open({ name: 'Ficha', movie })} style={style}>
+                        {body((result) => settle(0, result))}
+                     </Tap>
+                  )}
+               </CardReveal>
             );
          })}
          <GenreFavorites genres={stats.genres} onReady={onReady} />

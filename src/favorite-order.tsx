@@ -1,6 +1,7 @@
 import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
 import { Animated, Platform, ScrollView, type ScrollViewProps, View } from 'react-native';
 
+import { CardReveal } from '@/src/card-reveal';
 import { Poster } from '@/src/films';
 import { useSession } from '@/src/session';
 import { layout as l, selectionDuration, useColors } from '@/src/theme';
@@ -175,15 +176,23 @@ const OrderTitle = memo(function OrderTitle({ id, position }: { id: string; posi
    const { movie } = library[id];
    const c = useColors();
    return (
-      <View pointerEvents="none" style={[l.row, { height: l.favoriteRow.height }]}>
-         <T kind="item" color={position === 1 ? c.accent : c.muted} style={l.favoriteNumber}>
-            {position}
-         </T>
-         <Poster movie={movie} {...l.favoriteCover} />
-         <T kind="label" style={l.fill} numberOfLines={2}>
-            {movie.title}
-         </T>
-      </View>
+      <CardReveal key={JSON.stringify([movie.poster, movie.backdrop])} images={1} shape="row">
+         {(settle) => (
+            <View pointerEvents="none" style={[l.row, { height: l.favoriteRow.height }]}>
+               <T kind="item" color={position === 1 ? c.accent : c.muted} style={l.favoriteNumber}>
+                  {position}
+               </T>
+               <Poster
+                  movie={movie}
+                  {...l.favoriteCover}
+                  onSettled={(result) => settle(0, result)}
+               />
+               <T kind="label" style={l.fill} numberOfLines={2}>
+                  {movie.title}
+               </T>
+            </View>
+         )}
+      </CardReveal>
    );
 });
 

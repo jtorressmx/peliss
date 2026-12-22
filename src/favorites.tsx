@@ -5,6 +5,7 @@ import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { personalRating, type ProfileHighlights } from '@/src/activity';
 import { OrderList } from '@/src/favorite-order';
+import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
 import { Poster } from '@/src/films';
 import { ImageShare } from '@/src/image-share';
 import { favoriteGroups, indexLibrary, searchLibrary, shelfPageSize } from '@/src/library';
@@ -100,43 +101,59 @@ function PickPoster({
          style={[l.favoriteOption, { width: `${100 / gridColumns}%` }]}
          onPress={() => choose(libraryKey(movie))}
       >
-         <View>
-            <Poster
-               movie={movie}
-               tile
-               fallback={
-                  <T kind="small" color={ink.white} style={l.favoriteFallback} numberOfLines={3}>
-                     {movie.year || movie.title}
-                  </T>
-               }
-            />
-            <View style={[l.row, l.posterMarks]}>
-               <View
-                  style={[l.center, l.favoritePick, position > 0 && { backgroundColor: c.primary }]}
-               >
-                  {position > 0 ? (
-                     <T kind="label" color={ink.white}>
-                        {position}
-                     </T>
-                  ) : (
-                     <Icon name="plus" color={ink.white} size={posterIconSize} />
-                  )}
-               </View>
-               {favorite && (
-                  <View style={[l.center, l.posterMark, l.favoriteMark]}>
-                     <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+         <CardReveal key={JSON.stringify([movie.poster, movie.backdrop])} images={1} shape="poster">
+            {(settle) => (
+               <View style={l.filmStatus}>
+                  <View>
+                     <Poster
+                        movie={movie}
+                        tile
+                        onSettled={(result) => settle(0, result)}
+                        fallback={
+                           <T
+                              kind="small"
+                              color={ink.white}
+                              style={l.favoriteFallback}
+                              numberOfLines={3}
+                           >
+                              {movie.year || movie.title}
+                           </T>
+                        }
+                     />
+                     <View style={[l.row, l.posterMarks]}>
+                        <View
+                           style={[
+                              l.center,
+                              l.favoritePick,
+                              position > 0 && { backgroundColor: c.primary },
+                           ]}
+                        >
+                           {position > 0 ? (
+                              <T kind="label" color={ink.white}>
+                                 {position}
+                              </T>
+                           ) : (
+                              <Icon name="plus" color={ink.white} size={posterIconSize} />
+                           )}
+                        </View>
+                        {favorite && (
+                           <View style={[l.center, l.posterMark, l.favoriteMark]}>
+                              <Icon name="heartFilled" color={ink.white} size={posterIconSize} />
+                           </View>
+                        )}
+                     </View>
+                     {score !== undefined && (
+                        <View style={l.favoriteScore}>
+                           <RatingValue score={score} poster="personal" />
+                        </View>
+                     )}
                   </View>
-               )}
-            </View>
-            {score !== undefined && (
-               <View style={l.favoriteScore}>
-                  <RatingValue score={score} poster="personal" />
+                  <T kind="small" numberOfLines={2}>
+                     {movie.title}
+                  </T>
                </View>
             )}
-         </View>
-         <T kind="small" numberOfLines={2}>
-            {movie.title}
-         </T>
+         </CardReveal>
       </Tap>
    );
 }
@@ -372,71 +389,83 @@ function RankedTitle({
            solo && l.storySolo,
         ]
       : [l.row, l.fill];
-   const content = medal ? (
-      <>
-         <View
-            style={[
-               l.favoritePrint,
-               position === 2 && l.favoriteLeft,
-               position === 3 && l.favoriteRight,
-            ]}
-         >
-            <Poster
-               movie={movie}
-               tile
-               onReady={ready}
-               fallback={
-                  <T kind="small" color={ink.white} numberOfLines={4} style={l.favoriteFallback}>
+   const content = (onSettled?: ArtworkSettled) =>
+      medal ? (
+         <>
+            <View
+               style={[
+                  l.favoritePrint,
+                  position === 2 && l.favoriteLeft,
+                  position === 3 && l.favoriteRight,
+               ]}
+            >
+               <Poster
+                  movie={movie}
+                  tile
+                  onReady={ready}
+                  onSettled={onSettled}
+                  fallback={
+                     <T kind="small" color={ink.white} numberOfLines={4} style={l.favoriteFallback}>
+                        {movie.title}
+                     </T>
+                  }
+               />
+            </View>
+            <View style={[l.favoriteCaption, onReady && l.storyCaption]}>
+               <View style={l.center}>
+                  <View style={[StyleSheet.absoluteFill, l.center]} aria-hidden>
+                     <Icon
+                        name="laurels"
+                        color={medal}
+                        size={first ? 60 : 48}
+                        onReady={onReady && (() => onReady('medal:' + id))}
+                     />
+                  </View>
+                  <T kind={first ? 'sheet' : 'section'} color={medal}>
+                     {position}
+                  </T>
+               </View>
+               <View style={!onReady && l.favoriteTitle}>
+                  <T
+                     kind={first ? 'label' : 'small'}
+                     numberOfLines={onReady ? undefined : 2}
+                     style={l.centerText}
+                  >
                      {movie.title}
                   </T>
-               }
-            />
-         </View>
-         <View style={[l.favoriteCaption, onReady && l.storyCaption]}>
-            <View style={l.center}>
-               <View style={[StyleSheet.absoluteFill, l.center]} aria-hidden>
-                  <Icon
-                     name="laurels"
-                     color={medal}
-                     size={first ? 60 : 48}
-                     onReady={onReady && (() => onReady('medal:' + id))}
-                  />
                </View>
-               <T kind={first ? 'sheet' : 'section'} color={medal}>
-                  {position}
-               </T>
             </View>
-            <View style={!onReady && l.favoriteTitle}>
-               <T
-                  kind={first ? 'label' : 'small'}
-                  numberOfLines={onReady ? undefined : 2}
-                  style={l.centerText}
-               >
-                  {movie.title}
-               </T>
-            </View>
-         </View>
-      </>
-   ) : (
-      <>
-         <T kind="item" color={c.muted}>
-            {position}
-         </T>
-         <Poster movie={movie} {...l.favoriteThumbnail} onReady={ready} />
-         <T kind="small" numberOfLines={onReady ? undefined : 2} style={l.fill}>
-            {movie.title}
-         </T>
-      </>
-   );
+         </>
+      ) : (
+         <>
+            <T kind="item" color={c.muted}>
+               {position}
+            </T>
+            <Poster movie={movie} {...l.favoriteThumbnail} onReady={ready} onSettled={onSettled} />
+            <T kind="small" numberOfLines={onReady ? undefined : 2} style={l.fill}>
+               {movie.title}
+            </T>
+         </>
+      );
    return onReady ? (
-      <View style={style}>{content}</View>
+      <View style={style}>{content()}</View>
    ) : (
       <Tap
          label={`Puesto ${position}, ${movie.title}`}
          onPress={() => open({ name: 'Ficha', movie })}
-         style={style}
+         style={medal ? style : l.fill}
       >
-         {content}
+         <CardReveal
+            key={JSON.stringify([movie.poster, movie.backdrop])}
+            images={1}
+            shape={medal ? 'poster' : 'row'}
+         >
+            {(settle) => (
+               <View style={medal ? [l.center, l.group] : l.row}>
+                  {content((result) => settle(0, result))}
+               </View>
+            )}
+         </CardReveal>
       </Tap>
    );
 }
