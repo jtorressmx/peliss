@@ -6,7 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { personalRating } from '@/src/activity';
 import { androidPreviewEnabled } from '@/src/android-preview';
+import { ArtworkSection } from '@/src/artwork-order';
 import { type ArtworkResult, type ArtworkSettled, CardReveal } from '@/src/card-reveal';
+import { savedTitleGroup } from '@/src/catalog-cache';
 import { Loading } from '@/src/loading';
 import {
    completedSeries,
@@ -702,87 +704,98 @@ export function Hero({
 }
 
 /**
- * Displays inline recommendations without repeating official collection members.
- * @param props Recommendation settings.
- * @param props.movie Source movie or series.
- * @param props.series Whether to request similar series.
- * @param props.exclude Official collection members to omit.
- * @returns Related titles and loading controls.
+ * Loads one related catalog group and retains its last results.
+ * @param movie Source title.
+ * @param series Whether to retrieve similar series instead of movies.
+ * @param enabled Whether catalog requests are available.
+ * @returns Available titles, loading and recovery state.
  */
-function RelatedTitles({
-   movie,
-   series = false,
-   exclude,
-}: {
-   movie: Film;
-   series?: boolean;
-   exclude?: Film[];
-}) {
-   const s = useSession();
+function useRelatedTitles(movie: Film, series: boolean, enabled: boolean) {
+   const { credential } = useSession();
    const [attempt, retry] = useState(0);
-   const [result, setResult] = useState<{ attempt: number; items?: Film[] }>();
-   const [limit, setLimit] = useState(gridColumns * 2);
+   const [result, setResult] = useState<{ id: string; attempt: number; items?: Film[] }>();
+   const id = libraryKey(movie);
+   const current = result?.id === id && result.attempt === attempt ? result : undefined;
+   const cached = series
+      ? savedTitleGroup('similar-series', movie.id)
+      : savedTitleGroup('recommended', id);
+   const items = current?.items ?? cached;
    useEffect(() => {
+      if (!enabled) return;
       const controller = new AbortController();
       const { signal } = controller;
       const request = series
-         ? similarSeries(s.credential, movie.id, signal)
-         : recommendedMovies(s.credential, movie, signal);
+         ? similarSeries(credential, movie.id, signal)
+         : recommendedMovies(credential, movie, signal);
       request.then(
          (items) => {
-            if (!signal.aborted) setResult({ attempt, items });
+            if (!signal.aborted) setResult({ id, attempt, items });
          },
          () => {
-            if (!signal.aborted) setResult({ attempt });
+            if (!signal.aborted) setResult({ id, attempt });
          }
       );
       return () => controller.abort();
-   }, [s.credential, movie, series, attempt]);
-   const items = result?.items?.filter((item) => !exclude?.some((other) => other.id === item.id));
-   if (items && !items.length) return null;
+   }, [credential, enabled, id, movie, series, attempt]);
+   return {
+      items,
+      pending: enabled && !items && !current,
+      failed: enabled && !items && !!current,
+      retry: () => retry((n) => n + 1),
+   };
+}
+
+/**
+ * Displays related titles once they are available.
+ * @param props Section options.
+ * @param props.title Section heading.
+ * @param props.state Results and recovery action.
+ * @param props.exclude Collection members to omit.
+ * @returns A catalog grid, loading placeholder or retry action.
+ */
+function RelatedTitles({
+   title,
+   state,
+   exclude,
+}: {
+   title: string;
+   state: ReturnType<typeof useRelatedTitles>;
+   exclude?: Film[];
+}) {
+   const s = useSession();
+   const [limit, setLimit] = useState(gridColumns * 2);
+   if (state.pending) return <Loading label="Cargando recomendaciones" preview="posters" />;
+   if (state.failed)
+      return (
+         <Button variant="soft" title="Volver a cargar recomendaciones" onPress={state.retry} />
+      );
+   const items = state.items?.filter((item) => !exclude?.some((other) => other.id === item.id));
+   if (!items?.length) return null;
    return (
-      <View style={l.group}>
-         <ShelfHeading
-            title={
-               series
-                  ? 'Series similares'
-                  : movie.media
-                    ? 'Películas recomendadas'
-                    : 'Películas similares'
-            }
-         />
-         {result?.attempt !== attempt ? (
-            <Loading label="Cargando recomendaciones" preview="posters" />
-         ) : !items ? (
-            <Button
-               variant="soft"
-               title="Volver a cargar recomendaciones"
-               onPress={() => retry((n) => n + 1)}
-            />
-         ) : (
-            <>
-               <TitleRows
-                  movies={items.slice(0, limit)}
-                  render={(item) => (
-                     <Tap onPress={() => s.open({ name: 'Ficha', movie: item })}>
-                        <FilmTile
-                           movie={item}
-                           section="Explorar"
-                           entry={s.library[libraryKey(item)]}
-                        />
-                     </Tap>
-                  )}
-               />
-               {items.length > limit && (
-                  <Button
-                     variant="quiet"
-                     title="Ver más"
-                     onPress={() => setLimit(limit + gridColumns * 2)}
-                  />
+      <ArtworkSection>
+         <View style={l.group}>
+            <ShelfHeading title={title} waitForArtwork />
+            <TitleRows
+               movies={items.slice(0, limit)}
+               render={(item) => (
+                  <Tap onPress={() => s.open({ name: 'Ficha', movie: item })}>
+                     <FilmTile
+                        movie={item}
+                        section="Explorar"
+                        entry={s.library[libraryKey(item)]}
+                     />
+                  </Tap>
                )}
-            </>
-         )}
-      </View>
+            />
+            {items.length > limit && (
+               <Button
+                  variant="quiet"
+                  title="Ver más"
+                  onPress={() => setLimit(limit + gridColumns * 2)}
+               />
+            )}
+         </View>
+      </ArtworkSection>
    );
 }
 
@@ -889,15 +902,21 @@ function Synopsis({ text }: { text: string }) {
  * Displays a title's synopsis, collections, credits and similar releases.
  * @param props Credit options.
  * @param props.movie Current film or series.
- * @param props.loadingCredits Whether updated credits are pending.
+ * @param props.loadingDetails Whether remote metadata is pending.
  * @returns The available catalog sections.
  */
-function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: boolean }) {
+function FilmInfo({ movie, loadingDetails }: { movie: Film; loadingDetails: boolean }) {
    const s = useSession();
    const collection = useCollection(movie.collection?.id);
    const [castExpanded, setCastExpanded] = useState(false);
    const [picker, setPicker] = useState<Person>();
    const online = s.connected && !!s.credential;
+   const readyForRelated = online && !loadingDetails;
+   const recommendations = useRelatedTitles(movie, false, readyForRelated);
+   const similar = useRelatedTitles(movie, true, readyForRelated && movie.media === 'tv');
+   const collectionPending =
+      !!movie.collection && online && !collection.items && !collection.failed;
+   const showLowerSections = !loadingDetails && !collectionPending;
    const { genres, personal } = viewingCategories(
       movie,
       s.library[libraryKey(movie)]?.viewing?.categories
@@ -920,55 +939,69 @@ function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: bool
             </View>
          )}
          {!!movie.synopsis.trim() && <Synopsis key={movie.synopsis} text={movie.synopsis} />}
-         <MovieCollection
-            movie={movie}
-            state={collection}
-            tile={(item, position) => (
-               <FilmTile
-                  movie={item}
-                  section="Explorar"
-                  entry={s.library[libraryKey(item)]}
-                  collectionPosition={position}
-               />
-            )}
-         />
-         {credits.map(({ label, people, text }) =>
-            text ? (
-               <View key={label} style={l.feedback}>
-                  <ShelfHeading title={label} />
-                  {online && people?.length ? (
-                     <>
-                        <CreditGrid
-                           people={people === movie.actors ? people.slice(0, 4) : people}
-                           choose={setPicker}
-                        />
-                        {people === movie.actors && people.length > 4 && (
-                           <>
-                              {castExpanded && (
-                                 <CreditGrid people={people.slice(4)} choose={setPicker} />
-                              )}
-                              <Tap
-                                 expanded={castExpanded}
-                                 style={[l.row, l.recordLink]}
-                                 onPress={() => setCastExpanded(!castExpanded)}
-                              >
-                                 <T kind="label" color={c.accent}>
-                                    {castExpanded ? 'Mostrar menos' : 'Ver más reparto'}
-                                 </T>
-                              </Tap>
-                           </>
-                        )}
-                     </>
-                  ) : loadingCredits ? (
-                     <Loading label={'Cargando ' + label.toLowerCase()} preview="controls" />
-                  ) : (
-                     <T color={c.muted}>{text}</T>
-                  )}
-               </View>
-            ) : null
+         {(!loadingDetails || !!collection.items) && (
+            <MovieCollection
+               movie={movie}
+               state={collection}
+               tile={(item, position) => (
+                  <FilmTile
+                     movie={item}
+                     section="Explorar"
+                     entry={s.library[libraryKey(item)]}
+                     collectionPosition={position}
+                  />
+               )}
+            />
          )}
-         {online && <RelatedTitles movie={movie} exclude={collection.items} />}
-         {online && movie.media && <RelatedTitles movie={movie} series />}
+         {loadingDetails && !collection.items && (
+            <Loading label="Cargando información de la ficha" preview="controls" />
+         )}
+         {showLowerSections &&
+            credits.map(({ label, people, text }) =>
+               text.trim() || people?.length ? (
+                  <ArtworkSection key={label}>
+                     <View style={l.feedback}>
+                        <ShelfHeading title={label} waitForArtwork={!!people?.length} />
+                        {people?.length ? (
+                           <>
+                              <CreditGrid
+                                 people={people === movie.actors ? people.slice(0, 4) : people}
+                                 choose={setPicker}
+                              />
+                              {people === movie.actors && people.length > 4 && (
+                                 <>
+                                    {castExpanded && (
+                                       <CreditGrid people={people.slice(4)} choose={setPicker} />
+                                    )}
+                                    <Tap
+                                       expanded={castExpanded}
+                                       style={[l.row, l.recordLink]}
+                                       onPress={() => setCastExpanded(!castExpanded)}
+                                    >
+                                       <T kind="label" color={c.accent}>
+                                          {castExpanded ? 'Mostrar menos' : 'Ver más reparto'}
+                                       </T>
+                                    </Tap>
+                                 </>
+                              )}
+                           </>
+                        ) : (
+                           <T color={c.muted}>{text}</T>
+                        )}
+                     </View>
+                  </ArtworkSection>
+               ) : null
+            )}
+         {showLowerSections && (
+            <RelatedTitles
+               title={movie.media ? 'Películas recomendadas' : 'Películas similares'}
+               state={recommendations}
+               exclude={collection.items}
+            />
+         )}
+         {showLowerSections && movie.media && !recommendations.pending && (
+            <RelatedTitles title="Series similares" state={similar} />
+         )}
          {picker && (
             <TitlePicker
                person={picker}
@@ -1016,26 +1049,26 @@ export function Detail({
    const remoteScore = rating.remote;
    const source = entry?.movie && hasTitlePreview(entry.movie) ? entry.movie : movie;
    const [loaded, setLoaded] = useState<Film>();
-   const film = loaded ?? source;
+   const cached = savedTitleGroup('detail', libraryKey(movie))?.[0];
+   const film = loaded ?? cached ?? source;
    const [attempt, setAttempt] = useState(0);
    const [failure, setFailure] = useState<{ attempt: number; problem: TmdbProblem }>();
    useEffect(() => {
       if (!s.credential || !s.connected) return;
-      let active = true;
-      complete(s.credential, source, attempt > 0).then(
+      const controller = new AbortController();
+      const { signal } = controller;
+      complete(s.credential, source, attempt > 0, signal).then(
          (result) => {
-            if (active) {
+            if (!signal.aborted) {
                setLoaded(result);
                setFailure(undefined);
             }
          },
          (error: unknown) => {
-            if (active) setFailure({ attempt, problem: tmdbProblem(error, true) });
+            if (!signal.aborted) setFailure({ attempt, problem: tmdbProblem(error, true) });
          }
       );
-      return () => {
-         active = false;
-      };
+      return () => controller.abort();
    }, [source, s.credential, s.connected, attempt]);
    const problem = s.connected
       ? failure?.attempt === attempt
@@ -1150,8 +1183,12 @@ export function Detail({
             )}
             <FilmInfo
                movie={film}
-               loadingCredits={
-                  s.connected && !!s.credential && !loaded && failure?.attempt !== attempt
+               loadingDetails={
+                  s.connected &&
+                  !!s.credential &&
+                  !loaded &&
+                  !cached &&
+                  failure?.attempt !== attempt
                }
             />
             {problem && (

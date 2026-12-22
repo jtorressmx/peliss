@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 
+import { ArtworkSection } from '@/src/artwork-order';
+import { savedTitleGroup } from '@/src/catalog-cache';
 import { Loading } from '@/src/loading';
 import { dayKey, type Film, gridColumns, isUpcomingRelease, libraryKey } from '@/src/model';
 import { useSession } from '@/src/session';
@@ -124,7 +126,10 @@ export function useCollection(id?: number) {
    }, [id, attempt, connected, credential]);
    const current = result?.id === id && result?.attempt === attempt ? result : undefined;
    return {
-      items: current?.items ?? savedCollections.find((collection) => collection.id === id)?.movies,
+      items:
+         current?.items ??
+         (id === undefined ? undefined : savedTitleGroup('collection', id)) ??
+         savedCollections.find((collection) => collection.id === id)?.movies,
       failed: !!current && !current.items,
       retry: () => setAttempt((value) => value + 1),
    };
@@ -160,12 +165,19 @@ export function MovieCollection({
    const liked = s.savedCollections.some(({ id }) => id === collection?.id);
    if (!collection || items?.length === 0 || (!items && (!s.connected || !s.credential)))
       return null;
+   if (!items)
+      return failed ? (
+         <Button variant="soft" title="Reintentar carga de la colección" onPress={retry} />
+      ) : (
+         <Loading label="Cargando colección" preview="posters" />
+      );
    return (
-      <View style={l.feedback}>
-         <ShelfHeading
-            title="Colección"
-            action={
-               items?.length ? (
+      <ArtworkSection key={collection.id}>
+         <View style={l.feedback}>
+            <ShelfHeading
+               title="Colección"
+               waitForArtwork={!!released?.length}
+               action={
                   <Button
                      compact
                      variant={liked ? 'soft' : 'quiet'}
@@ -175,37 +187,27 @@ export function MovieCollection({
                      selected={liked}
                      onPress={() => s.setCollectionLiked({ ...collection, movies: items }, !liked)}
                   />
-               ) : undefined
-            }
-         />
-         {items ? (
-            <>
-               {!!released?.length && (
-                  <Sequence key={collection.id} items={released} current={current} tile={tile} />
-               )}
-               {upcomingCount > 0 && (
-                  <T kind="small">
-                     {upcomingCount === 1
-                        ? '1 próximo estreno'
-                        : `${upcomingCount} próximos estrenos`}
-                  </T>
-               )}
-               <View style={l.moreTitles}>
-                  <Button
-                     title="Ver colección"
-                     compact
-                     variant="soft"
-                     onPress={() =>
-                        s.open({ name: 'Colección', collection: { ...collection, movies: items } })
-                     }
-                  />
-               </View>
-            </>
-         ) : failed ? (
-            <Button variant="soft" title="Reintentar carga de la colección" onPress={retry} />
-         ) : (
-            <Loading label="Cargando colección" preview="posters" />
-         )}
-      </View>
+               }
+            />
+            {!!released?.length && (
+               <Sequence key={collection.id} items={released} current={current} tile={tile} />
+            )}
+            {upcomingCount > 0 && (
+               <T kind="small">
+                  {upcomingCount === 1 ? '1 próximo estreno' : `${upcomingCount} próximos estrenos`}
+               </T>
+            )}
+            <View style={l.moreTitles}>
+               <Button
+                  title="Ver colección"
+                  compact
+                  variant="soft"
+                  onPress={() =>
+                     s.open({ name: 'Colección', collection: { ...collection, movies: items } })
+                  }
+               />
+            </View>
+         </View>
+      </ArtworkSection>
    );
 }
