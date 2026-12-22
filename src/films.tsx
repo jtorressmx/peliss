@@ -274,6 +274,7 @@ function Artwork({
  * @param props.hero Whether to use a full-bleed still.
  * @param props.fill Whether to crop the poster to the parent bounds.
  * @param props.tile Whether to fill a portrait grid cell.
+ * @param props.collectionPosition Optional one-based position in a collection.
  * @param props.fallback Content to display when no artwork is available.
  * @param props.blurRadius Optional blur applied to background artwork.
  * @param props.onReady Reports when the artwork or fallback is ready for capture.
@@ -288,6 +289,7 @@ export function Poster({
    hero = false,
    fill,
    tile,
+   collectionPosition,
    fallback,
    blurRadius,
    onReady,
@@ -300,6 +302,7 @@ export function Poster({
    hero?: boolean;
    fill?: boolean;
    tile?: boolean;
+   collectionPosition?: number;
    fallback?: ReactNode;
    blurRadius?: number;
    onReady?: () => void;
@@ -338,6 +341,17 @@ export function Poster({
             onSettled={onSettled}
             blurRadius={blurRadius}
          />
+         {collectionPosition !== undefined && (
+            <View style={[l.posterLeadingStatus, l.center, l.favoritePick]}>
+               <T
+                  kind="label"
+                  color={ink.white}
+                  accessibilityLabel={'Película ' + collectionPosition + ' de la colección'}
+               >
+                  {collectionPosition}
+               </T>
+            </View>
+         )}
       </View>
    );
 }
@@ -460,20 +474,12 @@ export function FilmTile({
          {(settle) => (
             <View style={l.filmStatus}>
                <View>
-                  <Poster movie={movie} tile onSettled={(result) => settle(0, result)} />
-                  {collectionPosition !== undefined && (
-                     <View style={[l.posterLeadingStatus, l.center, l.favoritePick]}>
-                        <T
-                           kind="label"
-                           color={ink.white}
-                           accessibilityLabel={
-                              'Película ' + collectionPosition + ' de la colección'
-                           }
-                        >
-                           {collectionPosition}
-                        </T>
-                     </View>
-                  )}
+                  <Poster
+                     movie={movie}
+                     tile
+                     collectionPosition={collectionPosition}
+                     onSettled={(result) => settle(0, result)}
+                  />
                   {exploring && movie.media === 'tv' && (
                      <View style={l.posterLeadingStatus}>
                         <SeriesBadge />
@@ -538,6 +544,28 @@ export function FilmTile({
 }
 
 /**
+ * Sizes detail covers for the current viewport and safe area. Takes no inputs.
+ * @returns The shared layout for film and collection covers.
+ */
+export function useDetailCoverStyle() {
+   const { width, height } = useWindowDimensions();
+   const pageWidth = Platform.OS === 'web' ? Math.min(width, previewWidth) : width;
+   const contentWidth = androidPreviewEnabled ? previewWidth : pageWidth;
+   const pageHeight = androidPreviewEnabled ? previewHeight : height;
+   const safe = useSafeAreaInsets();
+   const { min, max, width: widthRatio, height: heightRatio } = detailCoverSize;
+   const minHeight = Math.max(
+      min,
+      Math.min(max, contentWidth * widthRatio, pageHeight * heightRatio)
+   );
+   return [
+      l.detailCover,
+      l.pad,
+      { minHeight, paddingTop: safe.top + l.circle.height + l.group.gap * 2 },
+   ];
+}
+
+/**
  * Places a readable title over a film still.
  * @param props Title options.
  * @param props.movie Featured movie.
@@ -557,11 +585,7 @@ export function Hero({
    random?: boolean;
    personalized?: boolean;
 }) {
-   const { width, height } = useWindowDimensions();
-   const pageWidth = Platform.OS === 'web' ? Math.min(width, previewWidth) : width;
-   const contentWidth = androidPreviewEnabled ? previewWidth : pageWidth;
-   const pageHeight = androidPreviewEnabled ? previewHeight : height;
-   const safe = useSafeAreaInsets();
+   const coverStyle = useDetailCoverStyle();
    const series = movie.media === 'tv';
    const { medium, genre } = filmMetadata(movie);
    const count = movie.seasons?.length;
@@ -575,11 +599,6 @@ export function Hero({
       : [movie.year, genre].filter(Boolean).join('  ·  ');
    const hasArtwork = !!movie.poster || !!movie.backdrop;
    const catalogScore = movie.score > 0 && <RatingValue score={movie.score} poster="catalog" />;
-   const { min, max, width: widthRatio, height: heightRatio } = detailCoverSize;
-   const minHeight = Math.max(
-      min,
-      Math.min(max, contentWidth * widthRatio, pageHeight * heightRatio)
-   );
    return (
       <CardReveal
          key={JSON.stringify([movie.id, movie.poster, movie.backdrop, detail])}
@@ -588,20 +607,7 @@ export function Hero({
          style={detail ? l.detailCoverSurface : undefined}
       >
          {(settle) => (
-            <View
-               style={
-                  detail
-                     ? [
-                          l.detailCover,
-                          l.pad,
-                          {
-                             minHeight,
-                             paddingTop: safe.top + l.circle.height + l.group.gap * 2,
-                          },
-                       ]
-                     : l.featuredCover
-               }
-            >
+            <View style={detail ? coverStyle : l.featuredCover}>
                {(hasArtwork || !detail) && (
                   <Poster movie={movie} hero onSettled={(result) => settle(0, result)} />
                )}
@@ -940,7 +946,7 @@ function FilmInfo({ movie, loadingCredits }: { movie: Film; loadingCredits: bool
 }
 
 /**
- * Displays a movie or series and its journal actions.
+ * Displays a movie or series with its viewing history and journal actions.
  * @param props Screen parameters.
  * @param props.movie Current movie.
  * @param props.random Whether the movie is a random pick.
