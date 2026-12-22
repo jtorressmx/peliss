@@ -365,12 +365,11 @@ export function Profile() {
  */
 export function Settings() {
    const s = useSession();
-   const [themeOpen, setThemeOpen] = useState(false);
    return (
       <Page title="Ajustes" back={s.back}>
          <View style={{ gap: l.pad.paddingHorizontal, paddingTop: l.group.gap }}>
-            <SettingsGroup title="Apariencia">
-               <Row inline label="Tema" note={s.appearance} action={() => setThemeOpen(true)} />
+            <SettingsGroup title="Tema">
+               <Segments options={appearances} value={s.appearance} onChange={s.setAppearance} />
             </SettingsGroup>
             <SettingsGroup title={s.connected ? 'Datos y sincronización' : 'Datos'}>
                <Row
@@ -403,18 +402,6 @@ export function Settings() {
                )}
             </SettingsGroup>
          </View>
-         {themeOpen && (
-            <Sheet title="Tema" close={() => setThemeOpen(false)}>
-               <Segments
-                  options={appearances}
-                  value={s.appearance}
-                  onChange={(appearance) => {
-                     s.setAppearance(appearance);
-                     setThemeOpen(false);
-                  }}
-               />
-            </Sheet>
-         )}
       </Page>
    );
 }
