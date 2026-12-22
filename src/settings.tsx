@@ -1,11 +1,21 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Children, type ReactNode, useState } from 'react';
-import { Linking, Platform, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Children, type ReactNode, useMemo, useState } from 'react';
+import {
+   ActivityIndicator,
+   Linking,
+   Platform,
+   StyleSheet,
+   Switch,
+   TextInput,
+   View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import TmdbLogo from '@/assets/tmdb.svg';
+import { summarize } from '@/src/activity';
 import { keyName, sessionKey, writeCredential } from '@/src/credentials';
+import { Poster } from '@/src/films';
 import { useTabContentStyle } from '@/src/navigation';
 import { notify } from '@/src/notice';
 import { useSession } from '@/src/session';
@@ -14,7 +24,7 @@ import { ViewingStats } from '@/src/stats';
 import { type Account, saveAutoRatings, saveTmdbSync, scoped } from '@/src/storage';
 import { configured } from '@/src/supabase';
 import { useCloud } from '@/src/sync';
-import { appearances, ink, layout as l, useColors } from '@/src/theme';
+import { appearances, avatarArtworkBlur, ink, layout as l, shade, useColors } from '@/src/theme';
 import { type TmdbProblem, tmdbProblem, verify } from '@/src/tmdb';
 import { catalogRequirement, tmdbMessages } from '@/src/tmdb-feedback';
 import {
@@ -247,35 +257,80 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
  * @param props Identity options.
  * @param props.account Signed-in Peliss account and email fallback.
  * @param props.onOpen Opens account settings from the profile widget, when supplied.
- * @returns The account identity with a placeholder for unavailable photos.
+ * @returns The account identity with initials when the photo is unavailable.
  */
 export function AccountIdentity({ account, onOpen }: { account: Account; onOpen?: () => void }) {
    const c = useColors();
-   const { profile } = useCloud();
+   const { profile, profileLoading } = useCloud();
+   const { library, data } = useSession();
    const [failed, setFailed] = useState<string>();
+   const [displayed, setDisplayed] = useState<string>();
    const photoUrl = profile?.photoUrl;
+   const photoKey =
+      photoUrl &&
+      `${profile?.photoVersion ?? ''}:${photoUrl.startsWith('data:') ? 'cached' : photoUrl}`;
+   const showPhoto = !!photoKey && photoKey !== failed;
+   const loadingPhoto = showPhoto ? displayed !== photoKey : profileLoading;
+   const favorite = useMemo(() => {
+      if (showPhoto || loadingPhoto) return undefined;
+      const { banners } = summarize(library, data, new Map());
+      return banners.find(({ favorite, movie }) => favorite && movie.media !== 'tv')?.movie;
+   }, [data, library, showPhoto, loadingPhoto]);
+   const favoriteArtwork = favorite?.backdrop ? { ...favorite, poster: undefined } : undefined;
    const username = profile?.username?.replace(/^@+/, '');
    const handle = username ? `@${username}` : undefined;
+   const initials = (username || account.email.split('@')[0])
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.slice(0, 2)
+      .map((word) => Array.from(word)[0])
+      .join('')
+      .toLocaleUpperCase('es-MX');
    const identity = (
       <>
          <View
             style={[
                onOpen ? l.profileAvatar : l.creditPhoto,
                l.center,
-               { backgroundColor: c.soft },
+               { backgroundColor: ink.navy },
             ]}
             aria-hidden
          >
-            <Icon name="profile" color={c.accent} />
-            {photoUrl && photoUrl !== failed && (
+            {showPhoto ? (
                <Image
+                  key={photoKey}
                   style={StyleSheet.absoluteFill}
                   source={photoUrl}
                   contentFit="cover"
-                  cachePolicy="memory"
-                  onError={() => setFailed(photoUrl)}
+                  cachePolicy="none"
+                  onLoad={() => setDisplayed(photoKey)}
+                  onError={() => setFailed(photoKey)}
                />
-            )}
+            ) : !loadingPhoto ? (
+               <>
+                  {favoriteArtwork && (
+                     <Poster
+                        movie={favoriteArtwork}
+                        hero
+                        priority={false}
+                        blurRadius={avatarArtworkBlur}
+                        fallback={
+                           <LinearGradient colors={shade.story} style={StyleSheet.absoluteFill} />
+                        }
+                     />
+                  )}
+                  <LinearGradient
+                     colors={favoriteArtwork ? shade.avatarArtwork : shade.story}
+                     start={{ x: 0, y: 0 }}
+                     end={{ x: 1, y: 1 }}
+                     style={[StyleSheet.absoluteFill, l.center]}
+                  >
+                     <T kind={onOpen ? 'section' : 'label'} color={ink.white} numberOfLines={1}>
+                        {initials || 'P'}
+                     </T>
+                  </LinearGradient>
+               </>
+            ) : null}
+            {loadingPhoto && <ActivityIndicator size="small" color={ink.white} />}
          </View>
          <View style={[l.fill, l.coverTitle]}>
             <T kind={onOpen ? 'section' : 'label'} numberOfLines={2}>

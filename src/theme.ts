@@ -36,6 +36,7 @@ export const ratingFace = {
 };
 export const tabBar = { height: 68, gap: 16, tabWidth: 116, padding: 6, border: 1 };
 export const posterIconSize = 16;
+export const avatarArtworkBlur = 5;
 export const statsDuration = 450;
 export const spinDuration = 3200;
 export const reelSize = {
@@ -58,6 +59,7 @@ export const shade = {
    chart: ['#284fd9', '#1a3496', ink.navy],
    bar: [ink.white, '#a2ceff', '#6696ff'],
    story: [ink.cobalt, '#192e85', '#0c1435'],
+   avatarArtwork: [ink.scrim, ink.posterScrim],
    cover: ['#11101314', '#11101338', '#111013af', '#111013f5'],
    detail: ['#11101300', '#111013a8', '#111013ca', '#111013fa'],
 } as const;
