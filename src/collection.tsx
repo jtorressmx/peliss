@@ -1,11 +1,29 @@
-import { memo, type ReactElement, type ReactNode, useLayoutEffect, useRef } from 'react';
-import { FlatList, Keyboard, Platform, RefreshControl, View, type ViewStyle } from 'react-native';
+import {
+   type ComponentRef,
+   memo,
+   type ReactElement,
+   type ReactNode,
+   useLayoutEffect,
+   useRef,
+   useState,
+} from 'react';
+import {
+   Animated,
+   Easing,
+   FlatList,
+   Keyboard,
+   Platform,
+   RefreshControl,
+   useWindowDimensions,
+   View,
+   type ViewStyle,
+} from 'react-native';
 
 import { type CollectionSection, FilmTile } from '@/src/films';
 import { type Catalog, type Film, gridColumns, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
-import { layout as l, useColors } from '@/src/theme';
+import { layout as l, selectionDuration, useColors } from '@/src/theme';
 import { Chip, Icon, T, Tap } from '@/src/ui';
 
 const columnStyle: ViewStyle = {
@@ -88,6 +106,66 @@ export function ShelfSeparator() {
    return <View style={l.librarySeparator} />;
 }
 
+type FilterItem = { id: string; active: boolean; content: ReactNode };
+type FilterGroup = ComponentRef<typeof View>;
+
+/**
+ * Slides a filter from its previous location when the group is reordered.
+ * @param props Animation options.
+ * @param props.group Parent used to measure the filter position.
+ * @param props.order Current order of filter identifiers.
+ * @param props.children Filter control to display.
+ * @returns The same filter control with a layout transition.
+ */
+function MovingFilter({
+   group,
+   order,
+   children,
+}: {
+   group: React.RefObject<FilterGroup | null>;
+   order: string;
+   children: ReactNode;
+}) {
+   const { motionEnabled } = useSession();
+   const { width } = useWindowDimensions();
+   const item = useRef<FilterGroup>(null);
+   const previous = useRef<{ x: number; y: number }>(null);
+   const [offset] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
+   useLayoutEffect(() => {
+      let active = true;
+      const frame = requestAnimationFrame(() => {
+         if (!group.current || !item.current) return;
+         item.current.measureLayout(group.current, (x, y) => {
+            if (!active) return;
+            const from = previous.current;
+            previous.current = { x, y };
+            if (!from || !motionEnabled || (from.x === x && from.y === y)) return;
+            offset.setValue({ x: from.x - x, y: from.y - y });
+            Animated.timing(offset, {
+               toValue: { x: 0, y: 0 },
+               duration: selectionDuration,
+               easing: Easing.out(Easing.cubic),
+               useNativeDriver: Platform.OS !== 'web',
+               isInteraction: false,
+            }).start();
+         });
+      });
+      return () => {
+         cancelAnimationFrame(frame);
+         active = false;
+         offset.stopAnimation();
+         offset.setValue({ x: 0, y: 0 });
+      };
+   }, [group, order, offset, motionEnabled, width]);
+   return (
+      <View ref={item} collapsable={false}>
+         <Animated.View style={{ transform: offset.getTranslateTransform() }}>
+            {children}
+         </Animated.View>
+      </View>
+   );
+}
+
 /**
  * Provides media selection and access to the filter sheet.
  * @param props Filter controls.
@@ -96,7 +174,7 @@ export function ShelfSeparator() {
  * @param props.onChange Receives the requested media type or clears the restriction.
  * @param props.openFilters Opens the filter sheet.
  * @param props.showMediaIcons Whether media chips include their icons.
- * @param props.children Additional active filters.
+ * @param props.extra Additional filters with stable identifiers and their selection state.
  * @returns Media chips and a filter action.
  */
 export function CatalogControls({
@@ -105,30 +183,46 @@ export function CatalogControls({
    onChange,
    openFilters,
    showMediaIcons = true,
-   children,
+   extra = [],
 }: {
    options: readonly Catalog[];
    media?: Catalog;
    onChange: (media?: Catalog) => void;
    openFilters: () => void;
    showMediaIcons?: boolean;
-   children?: ReactNode;
+   extra?: FilterItem[];
 }) {
    const c = useColors();
+   const group = useRef<FilterGroup>(null);
+   const items: FilterItem[] = [
+      ...options.map((item) => ({
+         id: item,
+         active: media === item,
+         content: (
+            <Chip
+               title={item}
+               icon={showMediaIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
+               active={media === item}
+               onPress={() => onChange(media === item ? undefined : item)}
+               compact
+            />
+         ),
+      })),
+      ...extra,
+   ];
+   const ordered = [
+      ...items.filter((item) => item.active),
+      ...items.filter((item) => !item.active),
+   ];
+   const order = JSON.stringify(ordered.map((item) => item.id));
    return (
       <View style={l.libraryFilters}>
-         <View style={[l.fill, l.wrap]}>
-            {options.map((item) => (
-               <Chip
-                  key={item}
-                  title={item}
-                  icon={showMediaIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
-                  active={media === item}
-                  onPress={() => onChange(media === item ? undefined : item)}
-                  compact
-               />
+         <View ref={group} collapsable={false} style={[l.fill, l.wrap]}>
+            {ordered.map((item) => (
+               <MovingFilter key={item.id} group={group} order={order}>
+                  {item.content}
+               </MovingFilter>
             ))}
-            {children}
          </View>
          <Tap
             style={[l.row, l.filterLink]}

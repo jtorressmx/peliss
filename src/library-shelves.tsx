@@ -7,7 +7,7 @@ import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
 import { useSession } from '@/src/session';
 import { layout as l } from '@/src/theme';
-import { Button, Round, ShelfHeading, T } from '@/src/ui';
+import { Button, Round, ShelfHeading } from '@/src/ui';
 
 /**
  * Presents a scrollable watchlist and a draw from its full set of titles.
@@ -36,19 +36,19 @@ function Watchlist({
 
    return (
       <View style={l.feedback}>
-         <View style={l.between}>
-            <T kind="section" accessibilityRole="header" style={l.fill}>
-               {title}
-            </T>
-            {movies.length > 1 && (
-               <Round
-                  name="shuffle"
-                  appearance="plain"
-                  label={catalog === 'Series' ? 'Ruleta de series' : 'Ruleta de películas'}
-                  onPress={() => s.open({ name: 'Ruleta', catalog, movies })}
-               />
-            )}
-         </View>
+         <ShelfHeading
+            title={title}
+            action={
+               movies.length > 1 ? (
+                  <Round
+                     name="shuffle"
+                     appearance="plain"
+                     label={catalog === 'Series' ? 'Ruleta de series' : 'Ruleta de películas'}
+                     onPress={() => s.open({ name: 'Ruleta', catalog, movies })}
+                  />
+               ) : undefined
+            }
+         />
          <FlatList
             horizontal
             data={movies}

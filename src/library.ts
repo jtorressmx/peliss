@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 import { personalRating } from '@/src/activity';
 import {
    type Catalog,
@@ -8,24 +6,14 @@ import {
    type Film,
    gridColumns,
    type Library,
+   normalize,
+   viewingCategories,
 } from '@/src/model';
 import { indexPhrase, searchPhrase, titleNames, titleScore } from '@/src/search';
-import { type List, lists } from '@/src/session';
+import type { List } from '@/src/session';
 
-export const libraryRatings = ['Todas', 'Calificadas', 'Sin calificar'] as const;
-const libraryFilterSchema = z.object({
-   list: z.enum(lists),
-   media: z.enum(catalogs).optional(),
-   genres: z.array(z.string()),
-   rating: z.enum(libraryRatings),
-});
-export type LibraryFilter = z.infer<typeof libraryFilterSchema>;
-export const defaultLibraryFilter: LibraryFilter = { list: 'Todo', genres: [], rating: 'Todas' };
-export const filterNameLimit = 40;
-export const savedLibraryFiltersSchema = z.array(
-   z.object({ name: z.string().trim().min(1).max(filterNameLimit), filter: libraryFilterSchema })
-);
-export type SavedLibraryFilter = z.infer<typeof savedLibraryFiltersSchema>[number];
+export type LibraryFilter = { genres: string[]; tags: string[] };
+export const defaultLibraryFilter: LibraryFilter = { genres: [], tags: [] };
 
 type IndexedTitle = {
    entry: Entry;
@@ -36,11 +24,12 @@ type IndexedTitle = {
 /**
  * Prepares saved titles and their available filters for repeated searches.
  * @param library Local journal including removed entries.
- * @returns Searchable titles and the media and genres present in the library.
+ * @returns Searchable titles, media types, genres and personal tags present in the library.
  */
 export function indexLibrary(library: Library) {
    const titles: IndexedTitle[] = [];
    const genres = new Set<string>();
+   const tags = new Map<string, string>();
    const media = new Set<Catalog>();
    for (const entry of Object.values(library)) {
       const { movie, viewing, progress, favorite, liked, pending } = entry;
@@ -50,6 +39,11 @@ export function indexLibrary(library: Library) {
       for (const genre of names) {
          if (genre && genre !== 'Cine' && genre !== 'Serie') genres.add(genre);
       }
+      const personal = viewingCategories(movie, viewing?.categories).personal;
+      for (const tag of personal) {
+         const key = normalize(tag);
+         if (key && !tags.has(key)) tags.set(key, tag.trim());
+      }
       const details = [movie.director, movie.cast, ...names, ...(viewing?.categories ?? [])];
       titles.push({
          entry,
@@ -57,7 +51,12 @@ export function indexLibrary(library: Library) {
          details: searchPhrase(details.join(' ')).split(' '),
       });
    }
-   return { titles, media, genres: [...genres].sort((a, b) => a.localeCompare(b, 'es')) };
+   return {
+      titles,
+      media,
+      genres: [...genres].sort((a, b) => a.localeCompare(b, 'es')),
+      tags: [...tags.values()].sort((a, b) => a.localeCompare(b, 'es')),
+   };
 }
 
 /**

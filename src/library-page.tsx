@@ -2,7 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
-import { personalRating, summarize } from '@/src/activity';
+import { summarize } from '@/src/activity';
 import { CardReveal } from '@/src/card-reveal';
 import { CatalogControls, CollectionGrid } from '@/src/collection';
 import { Poster } from '@/src/films';
@@ -14,7 +14,7 @@ import {
 } from '@/src/library';
 import { LibraryFilterSheet } from '@/src/library-filter-sheet';
 import { LibraryShelves } from '@/src/library-shelves';
-import { catalogs, type Entry } from '@/src/model';
+import { type Catalog, catalogs, type Entry, normalize, viewingCategories } from '@/src/model';
 import { searchPhrase } from '@/src/search';
 import { type List, useSession } from '@/src/session';
 import { Sheet } from '@/src/sheets';
@@ -23,11 +23,6 @@ import { matchesCatalogFilters } from '@/src/tmdb';
 import { Button, CategoryTags, Chip, Icon, Page, Round, SearchField, T, Tap } from '@/src/ui';
 
 const recentSearchLimit = 5;
-type Filters = Pick<LibraryFilter, 'genres' | 'rating'>;
-const defaults: Filters = {
-   genres: defaultLibraryFilter.genres,
-   rating: defaultLibraryFilter.rating,
-};
 const emptyLists = {
    Todo: 'Aún no has guardado películas ni series.',
    Vistas: 'Todavía no hay registros aquí.',
@@ -37,19 +32,22 @@ const emptyLists = {
 };
 
 /**
- * Applies the genre and personal rating filters.
+ * Applies catalog genres and personal tags.
  * @param entries Search results in relevance order.
  * @param filters Active choices.
  * @param filters.genres Accepted genres.
- * @param filters.rating Personal rating status.
+ * @param filters.tags Personal tags to match.
  * @returns The matching journal entries.
  */
-function filterTitles(entries: Entry[], filters: Filters) {
+function filterTitles(entries: Entry[], filters: LibraryFilter) {
+   const tags = new Set(filters.tags.map(normalize));
    return entries.filter(
       (entry) =>
          matchesCatalogFilters(entry.movie, filters.genres) &&
-         (filters.rating === 'Todas' ||
-            (filters.rating === 'Calificadas') === (personalRating(entry) !== undefined))
+         (!tags.size ||
+            viewingCategories(entry.movie, entry.viewing?.categories).personal.some((tag) =>
+               tags.has(normalize(tag))
+            ))
    );
 }
 
@@ -125,8 +123,8 @@ export function LibraryPage({
    const s = useSession();
    const c = useColors();
    const [query, setQuery] = useState('');
-   const [catalog, setCatalog] = useState<LibraryFilter['media']>();
-   const [filters, setFilters] = useState(defaults);
+   const [catalog, setCatalog] = useState<Catalog>();
+   const [filters, setFilters] = useState(defaultLibraryFilter);
    const [sheet, setSheet] = useState<'filters' | 'recent'>();
    const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const deferred = useDeferredValue(query);
@@ -146,8 +144,8 @@ export function LibraryPage({
    const matches = useMemo(() => filterTitles(entries, filters), [entries, filters]);
    const summarizeGenres = filters.genres.length > 2;
    const genreTags = summarizeGenres ? [`${filters.genres.length} géneros`] : filters.genres;
-   const tags = filters.rating === 'Todas' ? genreTags : [filters.rating, ...genreTags];
-   const filtered = !!tags.length || !!catalog || s.list !== 'Todo';
+   const hasFilters = !!genreTags.length || !!filters.tags.length;
+   const filtered = hasFilters || !!catalog || s.list !== 'Todo';
 
    /**
     * Records an intentional search in recency order.
@@ -181,50 +179,33 @@ export function LibraryPage({
    function resetFilters() {
       s.selectList('Todo');
       setCatalog(undefined);
-      setFilters(defaults);
+      setFilters(defaultLibraryFilter);
    }
 
    const movies = useMemo(() => matches.map(({ movie }) => movie), [matches]);
 
    const controls = (
       <View style={l.libraryTools}>
-         <CatalogControls
-            options={catalogs}
-            media={catalog}
-            onChange={setCatalog}
-            openFilters={() => setSheet('filters')}
-            showMediaIcons={false}
-         >
-            <Chip
-               compact
-               title="Favoritas"
-               active={favoritesOnly}
-               onPress={() => s.selectList(favoritesOnly ? 'Todo' : 'Favoritas')}
-            />
-            {s.list !== 'Todo' && !favoritesOnly && (
-               <CategoryTags
-                  compact
-                  names={[s.list]}
-                  removeLabel="Quitar filtro"
-                  onRemove={() => s.selectList('Todo')}
-               />
-            )}
-         </CatalogControls>
          <CategoryTags
             compact
-            names={tags}
+            names={genreTags}
             removeLabel="Quitar filtro"
             onRemove={(tag) =>
-               setFilters(
-                  tag === filters.rating
-                     ? { ...filters, rating: 'Todas' }
-                     : {
-                          ...filters,
-                          genres: summarizeGenres
-                             ? []
-                             : filters.genres.filter((genre) => genre !== tag),
-                       }
-               )
+               setFilters((current) => ({
+                  ...current,
+                  genres: summarizeGenres ? [] : current.genres.filter((genre) => genre !== tag),
+               }))
+            }
+         />
+         <CategoryTags
+            compact
+            names={filters.tags}
+            removeLabel="Quitar etiqueta"
+            onRemove={(tag) =>
+               setFilters((current) => ({
+                  ...current,
+                  tags: current.tags.filter((item) => normalize(item) !== normalize(tag)),
+               }))
             }
          />
          {!term && !favoritesOnly && <FavoritesLink />}
@@ -235,7 +216,7 @@ export function LibraryPage({
          <T kind="label" style={l.centerText} color={c.muted} accessibilityLiveRegion="polite">
             {term
                ? 'No encontramos coincidencias.'
-               : media || tags.length
+               : media || hasFilters
                  ? 'No hay títulos con estos filtros.'
                  : emptyLists[s.list]}
          </T>
@@ -291,22 +272,54 @@ export function LibraryPage({
                   : undefined
             }
          />
+         <View style={l.libraryFilterHeader}>
+            <CatalogControls
+               options={catalogs}
+               media={catalog}
+               onChange={setCatalog}
+               openFilters={() => setSheet('filters')}
+               showMediaIcons={false}
+               extra={[
+                  {
+                     id: 'favorites',
+                     active: favoritesOnly,
+                     content: (
+                        <Chip
+                           compact
+                           title="Favoritas"
+                           active={favoritesOnly}
+                           onPress={() => s.selectList(favoritesOnly ? 'Todo' : 'Favoritas')}
+                        />
+                     ),
+                  },
+                  ...(s.list !== 'Todo' && !favoritesOnly
+                     ? [
+                          {
+                             id: 'list',
+                             active: true,
+                             content: (
+                                <CategoryTags
+                                   compact
+                                   names={[s.list]}
+                                   removeLabel="Quitar filtro"
+                                   onRemove={() => s.selectList('Todo')}
+                                />
+                             ),
+                          },
+                       ]
+                     : []),
+               ]}
+            />
+         </View>
          {sheet === 'filters' && (
             <LibraryFilterSheet
                genres={index.genres}
-               media={catalogs}
-               initial={{ ...filters, list: s.list, media: catalog }}
-               countFor={(selection) =>
-                  filterTitles(
-                     searchLibrary(index.titles, term, selection.list, selection.media),
-                     selection
-                  ).length
-               }
+               tags={index.tags}
+               initial={filters}
+               countFor={(selection) => filterTitles(entries, selection).length}
                close={() => setSheet(undefined)}
-               apply={({ genres, rating, list, media }) => {
-                  setFilters({ genres, rating });
-                  setCatalog(media);
-                  s.selectList(list);
+               apply={(selection) => {
+                  setFilters(selection);
                   setSheet(undefined);
                }}
             />

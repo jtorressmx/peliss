@@ -143,6 +143,7 @@ export const layout = StyleSheet.create({
    fill: { flex: 1 },
    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
    filmStatus: { gap: 5 },
+   libraryFilterHeader: { paddingTop: 12 },
    feedback: { gap: 8 },
    offlineNotice: { paddingVertical: 8 },
    loadingCover: coverFrame,
