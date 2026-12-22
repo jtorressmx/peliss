@@ -1123,7 +1123,7 @@ export function Page({
             >
                {inlineBack && returnButton}
                <T
-                  kind={inlineBack || (list && back) ? 'sheet' : 'page'}
+                  kind={inlineBack || (list && back) ? 'screenTitle' : 'page'}
                   accessibilityRole="header"
                   style={l.fill}
                >

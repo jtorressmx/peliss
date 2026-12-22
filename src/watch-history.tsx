@@ -90,18 +90,22 @@ export function WatchHistory({ record }: { record: RecordData }) {
                <T kind="small" color={c.muted} style={l.centerText}>
                   {movie ? 'Vistas' : 'Vistas completas'}
                </T>
-               <T kind="item" style={l.centerText}>
-                  {viewingCount(dates).toLocaleString('es-MX')}
-               </T>
+               <View style={!compact && l.historyMetricValue}>
+                  <T kind="item" style={l.centerText}>
+                     {viewingCount(dates).toLocaleString('es-MX')}
+                  </T>
+               </View>
             </View>
             {divider}
             <View style={metric}>
                <T kind="small" color={c.muted} style={l.centerText}>
                   Última vista
                </T>
-               <T kind="item" style={l.centerText}>
-                  {dateLabel(last)}
-               </T>
+               <View style={!compact && l.historyMetricValue}>
+                  <T kind="item" style={l.centerText}>
+                     {dateLabel(last)}
+                  </T>
+               </View>
             </View>
             {record.rating !== null && (
                <>

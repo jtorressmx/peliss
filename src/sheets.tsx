@@ -227,7 +227,8 @@ export function ViewingDateChoices({
       { day: recent(1), label: 'Ayer' },
       { day: recent(7), label: 'La semana pasada' },
       { day: dayKey(lastMonth), label: 'El mes pasado' },
-   ].filter(({ day }) => !maxDate || day <= maxDate);
+      { day: null, label: 'Hace mucho' },
+   ].filter(({ day }) => day === null || !maxDate || day <= maxDate);
    const exactDate = date && !choices.some(({ day }) => day === date) ? dateLabel(date) : undefined;
    const history = date || rewatches.length ? [date, ...rewatches] : [];
    return (
@@ -238,7 +239,7 @@ export function ViewingDateChoices({
                <View style={[l.libraryFilters, l.dateChoices]}>
                   {choices.map(({ day, label }) => (
                      <Chip
-                        key={day}
+                        key={label}
                         title={label}
                         active={date === day}
                         disabled={busy}
@@ -260,7 +261,7 @@ export function ViewingDateChoices({
             </Tap>
          </View>
          {history.length > 0 && (
-            <View>
+            <View style={l.viewingTimeline}>
                {history.map((day, index) => (
                   <View key={`${day}-${index}`} style={l.historyEvent}>
                      <View style={l.historyRail} aria-hidden>

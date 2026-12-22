@@ -160,6 +160,7 @@ export const type = StyleSheet.create({
    page: { fontFamily: heavy, fontSize: 36, lineHeight: 48, letterSpacing: -1.8 },
    hero: { fontFamily: heavy, fontSize: 36, lineHeight: 38, letterSpacing: -1.4 },
    sheet: { fontFamily: heavy, fontSize: 29, lineHeight: 36, letterSpacing: -1 },
+   screenTitle: { fontFamily: heavy, fontSize: 29, lineHeight: 42, letterSpacing: -1 },
    section: { fontFamily: heavy, fontSize: 22, lineHeight: 28, letterSpacing: -0.65 },
    item: { fontFamily: heavy, fontSize: 16, lineHeight: 22, letterSpacing: -0.15 },
    huge: { fontFamily: heavy, fontSize: 59, lineHeight: 65, letterSpacing: -3 },
@@ -231,6 +232,7 @@ export const layout = StyleSheet.create({
    historyMetrics: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 8 },
    historyStack: { paddingVertical: 12, gap: 8 },
    historyMetric: { flex: 1, alignItems: 'center', gap: 4 },
+   historyMetricValue: { minHeight: ratingFace.summary, justifyContent: 'center' },
    historyDivider: { height: 32, width: StyleSheet.hairlineWidth },
    historyAction: { minHeight: 46, gap: 8 },
    historyEvent: { flexDirection: 'row', gap: 14 },
@@ -238,6 +240,7 @@ export const layout = StyleSheet.create({
    historyDot: { width: 10, height: 10, borderRadius: 5, marginTop: 6 },
    historyLine: { width: 2, flex: 1, marginTop: 4, marginBottom: -2 },
    historySpacing: { paddingBottom: 20 },
+   viewingTimeline: { paddingTop: 12 },
    calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
    sheetBackdrop: {
       position: 'absolute',
