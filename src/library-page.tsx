@@ -338,6 +338,22 @@ export function LibraryPage({
                onChange={setCatalog}
                openFilters={() => setSheet('filters')}
                showMediaIcons={false}
+               mediaActions={
+                  s.savedCollections.length
+                     ? {
+                          Series: (
+                             <Chip
+                                compact
+                                active={false}
+                                title="Colecciones"
+                                label="Colecciones favoritas"
+                                icon="library"
+                                onPress={() => s.open({ name: 'Colecciones favoritas' })}
+                             />
+                          ),
+                       }
+                     : undefined
+               }
                extra={[
                   {
                      id: 'favorites',

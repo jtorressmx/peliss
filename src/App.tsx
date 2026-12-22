@@ -30,6 +30,7 @@ import { Backup } from '@/src/backup';
 import { Explore } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
+import { CollectionDetail, LikedCollections } from '@/src/liked-collections';
 import { Detail } from '@/src/films';
 import { LibraryPage, SeriesFavorites } from '@/src/library-page';
 import { Loading } from '@/src/loading';
@@ -91,6 +92,10 @@ function screen(route: Route) {
          return <Favorites />;
       case 'Series favoritas':
          return <SeriesFavorites />;
+      case 'Colecciones favoritas':
+         return <LikedCollections />;
+      case 'Colección':
+         return <CollectionDetail collection={route.collection} />;
       case 'Ruleta':
          return <Roulette catalog={route.catalog} movies={route.movies} />;
       case 'Ajustes':

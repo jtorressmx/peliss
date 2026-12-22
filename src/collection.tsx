@@ -174,6 +174,7 @@ function MovingFilter({
  * @param props.onChange Receives the requested media type or clears the restriction.
  * @param props.openFilters Opens the filter sheet.
  * @param props.showMediaIcons Whether media chips include their icons.
+ * @param props.mediaActions Optional shortcuts displayed next to their media chip.
  * @param props.extra Additional filters with stable identifiers and their selection state.
  * @returns Media chips and a filter action.
  */
@@ -183,6 +184,7 @@ export function CatalogControls({
    onChange,
    openFilters,
    showMediaIcons = true,
+   mediaActions,
    extra = [],
 }: {
    options: readonly Catalog[];
@@ -190,6 +192,7 @@ export function CatalogControls({
    onChange: (media?: Catalog) => void;
    openFilters: () => void;
    showMediaIcons?: boolean;
+   mediaActions?: Partial<Record<Catalog, ReactNode>>;
    extra?: FilterItem[];
 }) {
    const c = useColors();
@@ -199,13 +202,16 @@ export function CatalogControls({
          id: item,
          active: media === item,
          content: (
-            <Chip
-               title={item}
-               icon={showMediaIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
-               active={media === item}
-               onPress={() => onChange(media === item ? undefined : item)}
-               compact
-            />
+            <View style={l.wrap}>
+               <Chip
+                  title={item}
+                  icon={showMediaIcons ? (item === 'Series' ? 'series' : 'film') : undefined}
+                  active={media === item}
+                  onPress={() => onChange(media === item ? undefined : item)}
+                  compact
+               />
+               {mediaActions?.[item]}
+            </View>
          ),
       })),
       ...extra,

@@ -14,6 +14,8 @@ export type Route =
            'Ajustes' | 'TMDB' | 'Vincular' | 'Drive' | 'Copias' | 'Favoritos' | 'Series favoritas';
      }
    | { name: 'Ruleta'; catalog: Catalog | 'Explorar'; movies: Film[] }
+   | { name: 'Colecciones favoritas' }
+   | { name: 'Colección'; collection: SavedCollection }
    | { name: 'Ficha'; movie: Film; random?: boolean; editProgress?: boolean }
    | { name: 'Diario'; movie: Film; initialRating?: number };
 export interface Session {
