@@ -28,6 +28,13 @@ import { useSession } from '@/src/session';
 import { compactSearchWidth, layout as l, selectionDuration, useColors } from '@/src/theme';
 import { Chip, FilterScroll, T, Tap } from '@/src/ui';
 
+export const posterListProps = {
+   initialNumToRender: 4,
+   maxToRenderPerBatch: 3,
+   updateCellsBatchingPeriod: 32,
+   windowSize: 7,
+};
+
 export const posterColumn: ViewStyle = {
    width: `${100 / gridColumns}%`,
    paddingHorizontal: -l.gridRow.marginHorizontal,
@@ -293,6 +300,7 @@ export function CollectionGrid({
    return (
       <ArtworkSection key={resetKey}>
          <FlatList
+            {...posterListProps}
             ref={results}
             data={movies}
             numColumns={gridColumns}

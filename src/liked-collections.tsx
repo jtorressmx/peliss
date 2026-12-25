@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtworkSection } from '@/src/artwork-order';
 import { type ArtworkSettled, CardReveal } from '@/src/card-reveal';
-import { posterColumn, ShelfSeparator } from '@/src/collection';
+import { posterColumn, posterListProps, ShelfSeparator } from '@/src/collection';
 import { PickPoster } from '@/src/favorites';
 import { Poster, useDetailCoverStyle } from '@/src/films';
 import {
@@ -245,6 +245,7 @@ export function LikedCollections({
    return (
       <ArtworkSection key={resetKey}>
          <FlatList
+            {...posterListProps}
             ref={list}
             data={collections}
             numColumns={gridColumns}

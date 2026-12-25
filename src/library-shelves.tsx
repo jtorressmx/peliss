@@ -2,7 +2,7 @@ import { type ReactElement, useMemo, useState } from 'react';
 import { FlatList, Platform, View } from 'react-native';
 
 import { ArtworkSection } from '@/src/artwork-order';
-import { CollectionItem, ShelfSeparator } from '@/src/collection';
+import { CollectionItem, posterListProps, ShelfSeparator } from '@/src/collection';
 import { libraryShelves, shelfRows } from '@/src/library';
 import { type Catalog, type Entry, type Film, libraryKey } from '@/src/model';
 import { useTabContentStyle } from '@/src/navigation';
@@ -53,9 +53,15 @@ function Watchlist({
                }
             />
             <FlatList
+               {...posterListProps}
                horizontal
                data={movies}
                keyExtractor={libraryKey}
+               getItemLayout={(_, index) => ({
+                  length: itemWidth,
+                  offset: index * (itemWidth + gap),
+                  index,
+               })}
                showsHorizontalScrollIndicator={false}
                contentContainerStyle={l.watchTrack}
                pagingEnabled={Platform.OS === 'web'}
@@ -116,6 +122,7 @@ export function LibraryShelves({
    const rows = useMemo(() => shelfRows(shelves, limits), [shelves, limits]);
    return (
       <FlatList
+         {...posterListProps}
          data={rows}
          ListHeaderComponent={controls}
          contentContainerStyle={[l.pad, contentStyle]}
