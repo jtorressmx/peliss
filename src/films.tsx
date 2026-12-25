@@ -1,6 +1,6 @@
 import { Image, type ImageLoadEventData, useImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -475,7 +475,7 @@ export type CollectionSection = 'Explorar' | 'Biblioteca';
  * @param props.collectionPosition Optional one-based position in the collection.
  * @returns A film summary in a poster tile.
  */
-export function FilmTile({
+export const FilmTile = memo(function FilmTile({
    movie,
    entry,
    section,
@@ -580,7 +580,7 @@ export function FilmTile({
          )}
       </CardReveal>
    );
-}
+});
 
 /**
  * Sizes detail covers for the current viewport and safe area. Takes no inputs.
@@ -614,7 +614,7 @@ export function useDetailCoverStyle() {
  * @param props.primary Whether this cover takes priority over the rest of the page.
  * @returns The illustrated heading.
  */
-export function Hero({
+export const Hero = memo(function Hero({
    movie,
    detail = false,
    random,
@@ -715,7 +715,7 @@ export function Hero({
          )}
       </CardReveal>
    );
-}
+});
 
 /**
  * Loads one related catalog group and retains its last results.

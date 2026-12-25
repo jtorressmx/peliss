@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import {
    type ComponentRef,
+   memo,
    useCallback,
    useEffect,
    useLayoutEffect,
@@ -128,7 +129,13 @@ function featureTitle(results: Film[], firstPage: Film[], index: number) {
  * @param props.suggestion Key of the personalized suggestion, if available.
  * @returns Featured cards with swipe and button navigation.
  */
-function FeaturedCarousel({ covers, suggestion }: { covers: Film[]; suggestion?: string }) {
+const FeaturedCarousel = memo(function FeaturedCarousel({
+   covers,
+   suggestion,
+}: {
+   covers: Film[];
+   suggestion?: string;
+}) {
    const s = useSession();
    const c = useColors();
    const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -244,7 +251,7 @@ function FeaturedCarousel({ covers, suggestion }: { covers: Film[]; suggestion?:
          )}
       </View>
    );
-}
+});
 
 /**
  * Edits the genre selection without changing the active results.
