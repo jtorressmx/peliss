@@ -182,13 +182,18 @@ function useSavedSnapshot<T>(initial: T, save: (snapshot: T) => Promise<void>) {
    const commit = useCallback(
       (update: (current: T) => T, optimistic = false) => {
          const token = Symbol();
+         let preview: { base: T; next: T } | undefined;
          if (optimistic) {
-            previews.current.set(token, update);
+            previews.current.set(token, (base) => {
+               if (!preview || preview.base !== base) preview = { base, next: update(base) };
+               return preview.next;
+            });
             publish();
          }
          const write = queue.current.then(async () => {
             try {
-               const next = update(saved.current);
+               const next =
+                  preview && preview.base === saved.current ? preview.next : update(saved.current);
                if (next !== saved.current) {
                   await save(next);
                   saved.current = next;
