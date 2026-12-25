@@ -7,7 +7,7 @@
 <p align="center">Tu diario de películas y series para Android.</p>
 
 <p align="center">
-  <a href="https://github.com/jtorressmx/peliss/releases/download/v4.1.2/peliss-4.1.2-android.apk"><img src="https://img.shields.io/badge/Descargar_APK-244AD6?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Descargar Peliss 4.1.2 para Android"></a>
+  <a href="https://github.com/jtorressmx/peliss/releases/download/v4.1.3/peliss-4.1.3-android.apk"><img src="https://img.shields.io/badge/Descargar_APK-244AD6?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Descargar Peliss 4.1.3 para Android"></a>
   <a href="https://github.com/jtorressmx"><img src="https://img.shields.io/badge/jtorressmx-111B48?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Perfil de jtorressmx en GitHub"></a>
 </p>
 
