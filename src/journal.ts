@@ -4,6 +4,7 @@ import {
    cleanRewatches,
    type Film,
    interactionSchema,
+   type Library,
    librarySchema,
    savedCollectionsSchema,
 } from '@/src/model';
@@ -54,12 +55,17 @@ export function emptyReplica(): Replica {
 /**
  * Indexes journal objects by stable keys.
  * @param data Current account data.
+ * @param comparison Optional library whose unchanged entries can be omitted.
  * @returns Independently synchronized records.
  */
-function records(data: JournalData) {
+function records(data: JournalData, comparison?: Library) {
    const items = new Map<string, unknown>();
-   for (const [id, entry] of Object.entries(data.library))
-      items.set('title:' + id, interactionSchema.parse(entry));
+   if (data.library !== comparison) {
+      for (const id of Object.keys(data.library)) {
+         const entry = data.library[id];
+         if (entry !== comparison?.[id]) items.set('title:' + id, interactionSchema.parse(entry));
+      }
+   }
    for (const group of data.savedCollections) items.set('collection:' + group.id, true);
    for (const [id, value] of Object.entries(data.picks)) items.set('pick:' + id, value);
    if (data.movieTier.length) items.set('movieTier', data.movieTier);
@@ -88,8 +94,8 @@ export function editReplica(current: Replica, edit: Edit, linked: boolean): Repl
    const data = edit(current.data);
    if (data === current.data) return current;
    if (!linked) return { ...current, data };
-   const before = records(current.data);
-   const after = records(data);
+   const before = records(current.data, data.library);
+   const after = records(data, current.data.library);
    const pending = new Set(current.pending);
    for (const key of new Set([...before.keys(), ...after.keys()])) {
       if (!equal(before.get(key), after.get(key))) pending.add(key);
