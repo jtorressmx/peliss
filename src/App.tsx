@@ -31,16 +31,15 @@ import {
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AccountPage } from '@/src/account';
-import { SyncProvider } from '@/src/sync';
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { Backup } from '@/src/backup';
 import { Explore } from '@/src/browse';
 import { Diary } from '@/src/diary';
 import { Favorites } from '@/src/favorites';
-import { CollectionDetail } from '@/src/liked-collections';
 import { Detail } from '@/src/films';
 import { type Edit, editReplica, type Replica } from '@/src/journal';
 import { LibraryPage, SeriesFavorites } from '@/src/library-page';
+import { CollectionDetail } from '@/src/liked-collections';
 import { Loading } from '@/src/loading';
 import { libraryKey } from '@/src/model';
 import { Navigation, tabNames } from '@/src/navigation';
@@ -50,6 +49,7 @@ import { Roulette } from '@/src/roulette';
 import { Context, type List, type Route, type Session, type Tab } from '@/src/session';
 import { AboutPeliss, Connection, Profile, Settings } from '@/src/settings';
 import { load, saveAppearance, saveReplica, saveRecentLibrarySearches } from '@/src/storage';
+import { SyncProvider } from '@/src/sync';
 import {
    type AppearancePreference,
    ColorsContext,
@@ -65,6 +65,7 @@ import { Button, Notice, type NoticeMessage, preloadIcons, T } from '@/src/ui';
 
 const previewTabKey = 'peliss.preview.tab';
 const exitBackWindow = 2000;
+const ExploreTab = memo(Explore);
 const LibraryTab = memo(LibraryPage);
 const ProfileTab = memo(Profile);
 const previewFonts: Record<string, number> =
@@ -257,6 +258,11 @@ function Journal({
       [account, commit]
    );
    const [popularLibrary, setPopularLibrary] = useState(initial.replica.data.library);
+   /**
+    * Refreshes suggestions from the latest saved library. Takes no inputs.
+    * @returns Nothing.
+    */
+   const refreshPopular = useCallback(() => setPopularLibrary(savedLibrary), [savedLibrary]);
    const [recentSearches, setRecentSearches] = useState(initial.recentSearches);
    const latestSearches = useRef(initial.recentSearches);
    const pendingSearchWrite = useRef(Promise.resolve());
@@ -561,7 +567,12 @@ function Journal({
                   exitDeadline.current = 0;
                }}
             >
-               <View style={[l.fill, route && { display: 'none' }]}>
+               <View
+                  style={[l.tabScene, route && l.hiddenTabScene]}
+                  pointerEvents={route ? 'none' : 'auto'}
+                  aria-hidden={!!route}
+                  importantForAccessibility={route ? 'no-hide-descendants' : 'auto'}
+               >
                   <View style={l.fill}>
                      {tabNames.map((page) => {
                         if (!visited.has(page)) return null;
@@ -575,10 +586,10 @@ function Journal({
                               importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
                            >
                               {page === 'Explorar' ? (
-                                 <Explore
+                                 <ExploreTab
                                     active={!hidden && !route}
                                     popularLibrary={popularLibrary}
-                                    onRefresh={() => setPopularLibrary(savedLibrary)}
+                                    onRefresh={refreshPopular}
                                  />
                               ) : page === 'Biblioteca' ? (
                                  <LibraryTab
@@ -673,7 +684,7 @@ export default function App() {
     * @param next Requested appearance option.
     * @returns Nothing.
     */
-   function updateAppearance(next: AppearancePreference) {
+   const updateAppearance = useCallback((next: AppearancePreference) => {
       pendingAppearanceWrite.current = pendingAppearanceWrite.current.then(async () => {
          try {
             await saveAppearance(next);
@@ -682,7 +693,7 @@ export default function App() {
             notify('No se pudo guardar el tema', 'Vuelve a intentarlo.');
          }
       });
-   }
+   }, []);
    const app = (
       <SafeAreaProvider
          initialMetrics={initialWindowMetrics}
