@@ -75,6 +75,7 @@ const emptyLists = {
  * @returns The matching journal entries.
  */
 function filterTitles(entries: Entry[], filters: LibraryFilter) {
+   if (!filters.genres.length && !filters.tags.length) return entries;
    const tags = new Set(filters.tags.map(normalize));
    return entries.filter(
       (entry) =>

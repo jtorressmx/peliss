@@ -94,14 +94,42 @@ type IndexedTitle = {
    entry: Entry;
    names: ReturnType<typeof titleNames>;
    details: string[];
+   tags: { key: string; label: string }[];
 };
+
+const indexedEntries = new WeakMap<Entry, IndexedTitle>();
+const libraryIndexes = new WeakMap<Library, ReturnType<typeof buildLibraryIndex>>();
+
+/**
+ * Reuses the searchable metadata of an unchanged journal entry.
+ * @param entry Saved record to index.
+ * @returns Search terms and normalized personal tags for this record.
+ */
+function indexEntry(entry: Entry) {
+   const cached = indexedEntries.get(entry);
+   if (cached) return cached;
+   const { movie, viewing } = entry;
+   const genres = movie.genres ?? [movie.genre];
+   const details = [movie.director, movie.cast, ...genres, ...(viewing?.categories ?? [])];
+   const indexed = {
+      entry,
+      names: titleNames(movie),
+      details: searchPhrase(details.join(' ')).split(' '),
+      tags: viewingCategories(movie, viewing?.categories).personal.map((tag) => ({
+         key: normalize(tag),
+         label: tag.trim(),
+      })),
+   };
+   indexedEntries.set(entry, indexed);
+   return indexed;
+}
 
 /**
  * Prepares saved titles and their available filters for repeated searches.
  * @param library Local journal including removed entries.
  * @returns Searchable titles, media types, genres and personal tags present in the library.
  */
-export function indexLibrary(library: Library) {
+function buildLibraryIndex(library: Library) {
    const titles: IndexedTitle[] = [];
    const genres = new Set<string>();
    const tags = new Map<string, string>();
@@ -124,17 +152,11 @@ export function indexLibrary(library: Library) {
       for (const genre of names) {
          if (genre && genre !== 'Cine' && genre !== 'Serie') genres.add(genre);
       }
-      const personal = viewingCategories(movie, viewing?.categories).personal;
-      for (const tag of personal) {
-         const key = normalize(tag);
-         if (key && !tags.has(key)) tags.set(key, tag.trim());
+      const indexed = indexEntry(entry);
+      for (const { key, label } of indexed.tags) {
+         if (key && !tags.has(key)) tags.set(key, label);
       }
-      const details = [movie.director, movie.cast, ...names, ...(viewing?.categories ?? [])];
-      titles.push({
-         entry,
-         names: titleNames(movie),
-         details: searchPhrase(details.join(' ')).split(' '),
-      });
+      titles.push(indexed);
    }
    return {
       titles,
@@ -142,6 +164,19 @@ export function indexLibrary(library: Library) {
       genres: [...genres].sort((a, b) => a.localeCompare(b, 'es')),
       tags: [...tags.values()].sort(compareTags),
    };
+}
+
+/**
+ * Shares a search index across screens reading the same library snapshot.
+ * @param library Immutable journal entries for the current account.
+ * @returns The titles and filters available in this snapshot.
+ */
+export function indexLibrary(library: Library) {
+   const cached = libraryIndexes.get(library);
+   if (cached) return cached;
+   const index = buildLibraryIndex(library);
+   libraryIndexes.set(library, index);
+   return index;
 }
 
 /**

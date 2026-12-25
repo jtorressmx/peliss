@@ -386,15 +386,15 @@ export function Explore({
       s.connected && !!s.credential && discover && !feed.loading && !!feed.movies.length,
       popularLibrary
    );
-   const index = useMemo(() => indexLibrary(s.library), [s.library]);
    const local = useMemo(() => {
       if (!term && !feed.problem) return [];
       const phrase = searchPhrase(term);
       if (term && !phrase) return [];
-      return searchLibrary(index.titles, phrase, 'Todo', catalog)
+      const { titles } = indexLibrary(s.library);
+      return searchLibrary(titles, phrase, 'Todo', catalog)
          .map(({ movie }) => movie)
          .filter((movie) => isCatalogTitle(movie) && matchesCatalogFilters(movie, selection));
-   }, [index, term, catalog, selection, feed.problem]);
+   }, [s.library, term, catalog, selection, feed.problem]);
    /**
     * Checks whether a title is eligible for discovery or a search.
     * @param movie Catalog title.
