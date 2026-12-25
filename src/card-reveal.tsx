@@ -1,11 +1,11 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Platform, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { useArtworkOrder, useSectionArtworkReveal } from '@/src/artwork-order';
 import { useSession } from '@/src/session';
 import { layout as l, loadingMotion, useColors } from '@/src/theme';
 
-export type ArtworkResult = 'new' | 'cached' | 'fallback' | 'cached-pending';
+export type ArtworkResult = 'new' | 'cached' | 'fallback';
 export type ArtworkSettled = (result: ArtworkResult) => void;
 
 /**
@@ -35,15 +35,13 @@ export function CardReveal({
    const { motionEnabled } = useSession();
    const [loaded, setLoaded] = useState<ReadonlyMap<number, ArtworkResult>>(() => new Map());
    const [waitingVisible, setWaitingVisible] = useState(false);
-   const states = [...loaded.values()];
-   const artworkReady = states.filter((result) => result !== 'cached-pending').length >= images;
+   const artworkReady = loaded.size >= images;
    const canReveal = useArtworkOrder(artworkReady, ordered && images > 0);
    const ready = artworkReady && canReveal;
    useSectionArtworkReveal(ready && shape !== 'cover' && shape !== 'detailCover');
    const keepContentVisible = shape === 'detailCover';
    const accessible = ready || keepContentVisible || shape === 'poster';
-   const waitingForNew = loaded.size < images;
-   const animate = waitingVisible && states.includes('new');
+   const animate = waitingVisible && [...loaded.values()].includes('new');
    const [opacity] = useState(() => new Animated.Value(0));
    const [pulse] = useState(() => new Animated.Value(1));
 
@@ -70,8 +68,7 @@ export function CardReveal({
    }, [ready]);
 
    useEffect(() => {
-      if (shape === 'detailCover' || ready || !waitingVisible || !waitingForNew || !motionEnabled)
-         return;
+      if (shape === 'detailCover' || artworkReady || !waitingVisible || !motionEnabled) return;
       const waiting = Animated.loop(
          Animated.sequence(
             [0.55, 1].map((toValue) =>
@@ -86,7 +83,7 @@ export function CardReveal({
       );
       waiting.start();
       return () => waiting.stop();
-   }, [shape, ready, waitingVisible, waitingForNew, motionEnabled, pulse]);
+   }, [shape, artworkReady, waitingVisible, motionEnabled, pulse]);
 
    /**
     * Marks one image as finished once its artwork or fallback is on screen.
@@ -94,15 +91,11 @@ export function CardReveal({
     * @param result Whether the artwork was downloaded, cached or unavailable.
     * @returns Nothing.
     */
-   function settle(index: number, result: ArtworkResult) {
-      setLoaded((current) =>
-         (current.has(index) && current.get(index) !== 'cached-pending') ||
-         current.get(index) === result
-            ? current
-            : new Map(current).set(index, result)
-      );
-   }
+   const settle = useCallback((index: number, result: ArtworkResult) => {
+      setLoaded((current) => (current.has(index) ? current : new Map(current).set(index, result)));
+   }, []);
 
+   const content = useMemo(() => children(settle), [children, settle]);
    const fill = { backgroundColor: c.line };
    return (
       <View style={[l.cardReveal, style]} accessibilityState={{ busy: !ready }}>
@@ -120,7 +113,7 @@ export function CardReveal({
                     : 0,
             }}
          >
-            {children(settle)}
+            {content}
          </Animated.View>
          {!ready && waitingVisible && shape !== 'detailCover' && (
             <Animated.View
@@ -130,7 +123,7 @@ export function CardReveal({
                style={[
                   StyleSheet.absoluteFill,
                   l.filmStatus,
-                  { opacity: motionEnabled && waitingForNew ? pulse : 1 },
+                  { opacity: motionEnabled && !artworkReady ? pulse : 1 },
                ]}
             >
                {shape === 'cover' ? (

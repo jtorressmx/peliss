@@ -13,11 +13,12 @@ function createOrder() {
    let timer: ReturnType<typeof setTimeout> | undefined;
 
    /**
-    * Releases ready entries and skips a slow entry when its wait expires.
+    * Releases ready entries and skips expired waits. Takes no inputs.
     * @returns Nothing.
     */
    function advance() {
       clearTimeout(timer);
+      timer = undefined;
       const now = Date.now();
       for (const [id, slot] of slots) {
          if (!slot.ready && slot.expires > now) {
@@ -38,7 +39,7 @@ function createOrder() {
        */
       add(id: symbol, show: () => void) {
          slots.set(id, { ready: false, expires: Date.now() + loadingMotion.orderWait, show });
-         advance();
+         if (!timer) advance();
          return () => {
             if (slots.delete(id)) advance();
          };
@@ -58,7 +59,8 @@ function createOrder() {
 }
 
 const ArtworkOrder = createContext<ReturnType<typeof createOrder> | null>(null);
-const SectionArtwork = createContext<{ revealed: boolean; markRevealed: () => void } | null>(null);
+const SectionReady = createContext(true);
+const RevealSection = createContext<(() => void) | null>(null);
 
 /**
  * Coordinates a heading with the first card its section can show.
@@ -70,9 +72,9 @@ export function ArtworkSection({ children }: { children: ReactNode }) {
    const [revealed, setRevealed] = useState(false);
    const [markRevealed] = useState(() => () => setRevealed(true));
    return (
-      <SectionArtwork.Provider value={{ revealed, markRevealed }}>
-         {children}
-      </SectionArtwork.Provider>
+      <RevealSection.Provider value={markRevealed}>
+         <SectionReady.Provider value={revealed}>{children}</SectionReady.Provider>
+      </RevealSection.Provider>
    );
 }
 
@@ -81,7 +83,7 @@ export function ArtworkSection({ children }: { children: ReactNode }) {
  * @returns Whether a section-aware heading can be displayed.
  */
 export function useSectionArtworkReady() {
-   return useContext(SectionArtwork)?.revealed ?? true;
+   return useContext(SectionReady);
 }
 
 /**
@@ -90,7 +92,7 @@ export function useSectionArtworkReady() {
  * @returns Nothing.
  */
 export function useSectionArtworkReveal(ready: boolean) {
-   const markRevealed = useContext(SectionArtwork)?.markRevealed;
+   const markRevealed = useContext(RevealSection);
    useLayoutEffect(() => {
       if (ready) markRevealed?.();
    }, [markRevealed, ready]);

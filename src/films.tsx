@@ -1,6 +1,6 @@
 import { Image, type ImageLoadEventData, useImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -189,25 +189,6 @@ function Artwork({
    const [index, setIndex] = useState(0);
    const source = sources[index];
    const loadedSource = useRef<{ source: string; result: ArtworkResult }>(undefined);
-   const reportCached = useEffectEvent(() => onSettled?.('cached-pending'));
-   const tracksCard = !!onSettled;
-   useEffect(() => {
-      if (!tracksCard || !source) return;
-      if (Platform.OS === 'web') {
-         if (displayedSources.has(source)) reportCached();
-         return;
-      }
-      let active = true;
-      void Image.getCachePathAsync(source).then(
-         (path) => {
-            if (active && path) reportCached();
-         },
-         () => undefined
-      );
-      return () => {
-         active = false;
-      };
-   }, [source, tracksCard]);
 
    /**
     * Records whether the current bitmap needed a network request.
