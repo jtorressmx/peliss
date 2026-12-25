@@ -28,11 +28,10 @@ const months = Array.from({ length: 12 }, (_, index) =>
 /**
  * Reveals profile data when the displayed value changes.
  * @param value Identity of the displayed data.
- * @param layout Whether the animation changes layout dimensions.
  * @param still Whether to skip transitions for a static export.
  * @returns Progress from zero to one, respecting reduced motion.
  */
-function useReveal(value: string | undefined, layout = false, still = false) {
+function useReveal(value: string | undefined, still = false) {
    const motionEnabled = useSession().motionEnabled && !still;
    const [progress] = useState(() => new Animated.Value(motionEnabled ? 0 : 1));
    useEffect(() => {
@@ -45,11 +44,12 @@ function useReveal(value: string | undefined, layout = false, still = false) {
          toValue: 1,
          duration: statsDuration,
          easing: Easing.out(Easing.cubic),
-         useNativeDriver: !layout && Platform.OS !== 'web',
+         useNativeDriver: Platform.OS !== 'web',
+         isInteraction: false,
       });
       animation.start();
       return () => animation.stop();
-   }, [value, layout, motionEnabled, progress]);
+   }, [value, motionEnabled, progress]);
    return progress;
 }
 
@@ -90,7 +90,7 @@ export function ActivityChart({
    onYearChange?: (year: string) => void;
 }) {
    const [month, selectMonth] = useState<number>();
-   const progress = useReveal(year, true, !onYearChange);
+   const progress = useReveal(year, !onYearChange);
    const narrow = useScaledWidth() < statsBreakpoints.months;
    const counts = year && activity.get(year);
    if (!counts) return null;
@@ -187,10 +187,10 @@ export function ActivityChart({
                            <Animated.View
                               style={[
                                  l.monthBar,
-                                 {
-                                    height: onYearChange
-                                       ? Animated.multiply(progress, height)
-                                       : height,
+                                 { height },
+                                 onYearChange && {
+                                    transformOrigin: 'center bottom',
+                                    transform: [{ scaleY: progress }],
                                  },
                               ]}
                            >
