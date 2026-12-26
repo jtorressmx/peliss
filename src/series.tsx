@@ -2,12 +2,14 @@ import { type ReactNode, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import {
+   canSaveViewingDates,
    completedSeries,
    type Film,
    isWatching,
    libraryKey,
    type Progress,
    recordProgress,
+   sameViewingDates,
    seriesViewings,
 } from '@/src/model';
 import { RatingSlider } from '@/src/rating-slider';
@@ -39,7 +41,7 @@ export function ProgressEditor({
    const s = useSession();
    const c = useColors();
    const completed = completedSeries(previous);
-   const [initialDates] = useState(() => seriesViewings(previous));
+   const [initialDates] = useState(() => (completed ? seriesViewings(previous) : undefined));
    const [dates, setDates] = useState(initialDates);
    const initialRating = previous
       ? previous.rating
@@ -49,10 +51,8 @@ export function ProgressEditor({
    const [step, setStep] = useState<'form' | 'calendar' | 'remove' | 'exit'>('form');
    const [busy, setBusy] = useState(false);
    const writing = useRef(false);
-   const dirty =
-      rating !== initialRating ||
-      dates.date !== initialDates.date ||
-      dates.rewatches.length !== initialDates.rewatches.length;
+   const dirty = rating !== initialRating || !sameViewingDates(initialDates, dates);
+   const canSave = canSaveViewingDates(dates);
 
    /**
     * Dismisses the editor or offers to save pending changes.
@@ -80,6 +80,7 @@ export function ProgressEditor({
             if (await s.update(movie, { progress: undefined, watching })) close();
             return;
          }
+         if (!canSave) return;
          const last = movie.seasons?.filter(({ episodes }) => episodes > 0).at(-1);
          const season = completed?.season ?? last?.number;
          const episode = completed?.episode ?? last?.episodes;
@@ -103,7 +104,7 @@ export function ProgressEditor({
       }
    }
 
-   if (step === 'calendar') {
+   if (step === 'calendar' && dates) {
       return (
          <Calendar
             initial={dates.date}
@@ -133,14 +134,19 @@ export function ProgressEditor({
                <Button
                   rounded
                   title={busy ? 'Guardando…' : completed ? 'Guardar cambios' : 'Guardar registro'}
-                  disabled={busy}
+                  disabled={busy || !canSave}
                   onPress={save}
                />
             )
          }
       >
          {step === 'exit' ? (
-            <ExitActions save={save} resume={dismiss} busy={busy} discard={close} />
+            <ExitActions
+               save={canSave ? save : undefined}
+               resume={dismiss}
+               busy={busy}
+               discard={close}
+            />
          ) : step === 'remove' ? (
             <View style={l.group}>
                <T color={c.muted}>Se borrarán las vistas y la calificación de {movie.title}.</T>

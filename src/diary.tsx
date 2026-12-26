@@ -3,8 +3,10 @@ import { Keyboard, Platform, TextInput, View } from 'react-native';
 
 import { FavoriteButton, FilmSummary } from '@/src/films';
 import {
+   canSaveViewingDates,
    type Film,
    normalize,
+   sameViewingDates,
    suggestedCategories,
    type Viewing,
    viewingCategories,
@@ -19,7 +21,8 @@ import { TmdbFeedback } from '@/src/tmdb-feedback';
 import { TmdbApproval, useTmdbRating } from '@/src/tmdb-rating';
 import { Button, CategoryTags, Page, T } from '@/src/ui';
 
-type Draft = Omit<Viewing, 'saved' | 'undatedRewatches'> & {
+type Draft = Pick<Viewing, 'rating' | 'categories' | 'review'> & {
+   dates: ViewingDates | undefined;
    favorite: boolean;
 };
 
@@ -52,8 +55,7 @@ function shortenTags(names: readonly string[]) {
 function hasDraftChanges(draft: Draft, baseline: Draft) {
    return (
       draft.rating !== baseline.rating ||
-      draft.date !== baseline.date ||
-      draft.rewatches.length !== baseline.rewatches.length ||
+      !sameViewingDates(baseline.dates, draft.dates) ||
       draft.favorite !== baseline.favorite ||
       draft.review.trim() !== baseline.review.trim() ||
       JSON.stringify([...draft.categories].sort()) !==
@@ -76,8 +78,11 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const previous = entry?.viewing;
    const [baseline, setBaseline] = useState<Draft>(() => ({
       rating: previous ? previous.rating : (entry?.tmdbRating ?? null),
-      date: previous?.date ?? null,
-      rewatches: previous?.rewatches ?? [],
+      dates: previous && {
+         date: previous.date,
+         firstViewing: previous.firstViewing,
+         rewatches: previous.rewatches,
+      },
       categories: previous?.categories ?? [],
       favorite: entry?.favorite ?? false,
       review: previous?.review ?? '',
@@ -97,11 +102,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
       tmdb.remote !== score;
    const sendOnSave = previous !== undefined && canSend;
    const [reviewFocused, setReviewFocused] = useState(false);
-   const [dates, setDates] = useState<ViewingDates>({
-      date: baseline.date,
-      rewatches: baseline.rewatches,
-   });
-   const { date, rewatches } = dates;
+   const [dates, setDates] = useState(baseline.dates);
    const [draftCategories, setCategories] = useState(baseline.categories);
    const categories = shortenTags(draftCategories);
    const { genres, personal } = viewingCategories(movie, categories);
@@ -112,7 +113,8 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
    const [removing, setRemoving] = useState(false);
    const writing = useRef(false);
    const busy = saving || removing || tmdb.busy;
-   const draft = { rating, date, rewatches, categories, favorite, review };
+   const draft = { rating, dates, categories, favorite, review };
+   const canSave = canSaveViewingDates(dates);
    const saveLabel = previous ? 'Guardar cambios' : 'Guardar registro';
    const dirty = hasDraftChanges(draft, baseline);
 
@@ -150,7 +152,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
     * @returns A promise for the save operation.
     */
    async function save(publishScore?: number) {
-      if (writing.current || tmdb.busy) return;
+      if (writing.current || tmdb.busy || !canSave) return;
       writing.current = true;
       setSaving(true);
       try {
@@ -158,9 +160,8 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
             favorite,
             pending: false,
             viewing: {
+               ...dates,
                rating,
-               date,
-               rewatches,
                categories,
                review: review.trim(),
                saved: previous?.saved ?? Date.now(),
@@ -217,7 +218,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                <Button
                   rounded
                   title={tmdb.busy ? 'Enviando a TMDB…' : saving ? 'Guardando…' : saveLabel}
-                  disabled={busy}
+                  disabled={busy || !canSave}
                   onPress={() => save(sendOnSave ? score : undefined)}
                />
                {!previous && canSend && (
@@ -225,7 +226,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                      rounded
                      title="Guardar y enviar a TMDB"
                      variant="soft"
-                     disabled={busy}
+                     disabled={busy || !canSave}
                      onPress={() => save(score)}
                   />
                )}
@@ -314,7 +315,7 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
          {sheet === 'exit' && (
             <Sheet centered title="¿Guardar los cambios?" close={closeConfirmation}>
                <ExitActions
-                  save={() => save(sendOnSave ? score : undefined)}
+                  save={canSave ? () => save(sendOnSave ? score : undefined) : undefined}
                   busy={busy}
                   resume={closeConfirmation}
                   discard={s.back}
@@ -345,13 +346,13 @@ export function Diary({ movie, initialRating }: { movie: Film; initialRating?: n
                </View>
             </Sheet>
          )}
-         {sheet === 'calendar' && (
+         {sheet === 'calendar' && dates && (
             <Calendar
-               initial={date}
-               maxDate={rewatches[0]}
+               initial={dates.date}
+               maxDate={dates.rewatches[0]}
                close={() => setSheet(null)}
                apply={(value) => {
-                  setDates({ date: value, rewatches });
+                  setDates({ ...dates, date: value });
                   setSheet(null);
                }}
             />

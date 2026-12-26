@@ -12,7 +12,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AndroidPreview, androidPreviewEnabled } from '@/src/android-preview';
 import { OrderedArtwork } from '@/src/artwork-order';
-import { compareTags, dateLabel, dayKey, normalize, recent, type ViewingDates } from '@/src/model';
+import {
+   compareTags,
+   dateLabel,
+   dayKey,
+   firstViewingStatus,
+   normalize,
+   recent,
+   type ViewingDates,
+} from '@/src/model';
 import { useSession } from '@/src/session';
 import { ink, layout as l, previewWidth, useColors } from '@/src/theme';
 import { Button, CategoryTags, Chip, FilterScroll, Round, T, Tap } from '@/src/ui';
@@ -194,26 +202,28 @@ export function ExitActions({
 }
 
 /**
- * Edits the first viewing date and removes individual repeat dates.
+ * Records the type and date of the earliest viewing and removes individual repeat dates.
  * @param props Date selection options.
- * @param props.value First viewing and dated repetitions.
- * @param props.change Updates the draft dates.
+ * @param props.value Draft viewings, if a viewing type has been selected.
+ * @param props.change Receives the updated viewing type and draft dates.
  * @param props.busy Whether a save is in progress.
  * @param props.openCalendar Opens the exact date picker.
- * @returns Date choices followed by the saved repeats.
+ * @returns Viewing type and date choices followed by the history.
  */
 export function ViewingDateChoices({
-   value: { date, rewatches },
+   value,
    change,
    busy,
    openCalendar,
 }: {
-   value: ViewingDates;
+   value: ViewingDates | undefined;
    change: (dates: ViewingDates) => void;
    busy: boolean;
    openCalendar: () => void;
 }) {
    const c = useColors();
+   const { date = null, rewatches = [] } = value ?? {};
+   const firstViewing = value && firstViewingStatus(value);
    const maxDate = rewatches[0];
    const today = new Date();
    const monthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
@@ -225,85 +235,157 @@ export function ViewingDateChoices({
    const choices = [
       { day: dayKey(today), label: 'Hoy' },
       { day: recent(1), label: 'Ayer' },
-      { day: recent(7), label: 'La semana pasada' },
-      { day: dayKey(lastMonth), label: 'El mes pasado' },
-      { day: null, label: 'Hace mucho' },
-   ].filter(({ day }) => day === null || !maxDate || day <= maxDate);
+      ...(firstViewing !== true
+         ? []
+         : [
+              { day: recent(7), label: 'La semana pasada' },
+              { day: dayKey(lastMonth), label: 'El mes pasado' },
+              { day: null, label: 'Hace mucho' },
+           ]),
+   ].filter(({ day }) => !day || !maxDate || day <= maxDate);
    const exactDate = date && !choices.some(({ day }) => day === date) ? dateLabel(date) : undefined;
-   const history = date || rewatches.length ? [date, ...rewatches] : [];
+   const history =
+      value && (date || firstViewing !== false || rewatches.length) ? [date, ...rewatches] : [];
+
+   /**
+    * Changes the kind of the earliest viewing while preserving any known date.
+    * @param first Whether the viewing was the first time.
+    * @returns Nothing.
+    */
+   function chooseType(first: boolean) {
+      change({
+         date: value ? date : first ? dayKey(today) : null,
+         firstViewing: first,
+         rewatches,
+      });
+   }
+
    return (
       <View style={l.feedback}>
-         <T kind="label">{rewatches.length ? 'Fecha de la primera vista' : 'Fecha de la vista'}</T>
-         <View style={l.row}>
-            <FilterScroll>
-               <View style={[l.libraryFilters, l.dateChoices]}>
-                  {choices.map(({ day, label }) => (
-                     <Chip
-                        key={label}
-                        title={label}
-                        active={date === day}
-                        disabled={busy}
-                        onPress={() => change({ date: day, rewatches })}
-                        compact="tight"
-                     />
-                  ))}
-               </View>
-            </FilterScroll>
-            <Tap
-               label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
+         <T kind="label">{rewatches.length ? 'Tipo de la vista más antigua' : 'Tipo de vista'}</T>
+         <View style={l.wrap}>
+            <Chip
+               title="Primera vez"
+               active={firstViewing === true}
                disabled={busy}
-               onPress={openCalendar}
-               style={[l.row, l.filterLink]}
-            >
-               <T kind="label" color={c.accent}>
-                  Fecha
-               </T>
-            </Tap>
+               onPress={() => chooseType(true)}
+               compact="tight"
+            />
+            <Chip
+               title="Repetición"
+               active={firstViewing === false}
+               disabled={busy}
+               onPress={() => chooseType(false)}
+               compact="tight"
+            />
          </View>
+         {value && (
+            <>
+               <T kind="label">
+                  {firstViewing === true
+                     ? 'Fecha de la primera vista'
+                     : firstViewing === false
+                       ? 'Fecha de la repetición'
+                       : 'Fecha de la vista'}
+               </T>
+               <View style={l.row}>
+                  <FilterScroll>
+                     <View style={[l.libraryFilters, l.dateChoices]}>
+                        {choices.map(({ day, label }) => (
+                           <Chip
+                              key={label}
+                              title={label}
+                              active={date === day}
+                              disabled={busy}
+                              onPress={() => change({ date: day, firstViewing, rewatches })}
+                              compact="tight"
+                           />
+                        ))}
+                     </View>
+                  </FilterScroll>
+                  <Tap
+                     label={exactDate ? `Cambiar fecha, ${exactDate}` : 'Elegir fecha exacta'}
+                     disabled={busy}
+                     onPress={openCalendar}
+                     style={[l.row, l.filterLink]}
+                  >
+                     <T kind="label" color={c.accent}>
+                        Fecha
+                     </T>
+                  </Tap>
+               </View>
+               {firstViewing === false && date === null && (
+                  <T kind="small" color={c.muted}>
+                     Elige una fecha para la repetición.
+                  </T>
+               )}
+            </>
+         )}
          {history.length > 0 && (
             <View style={l.viewingTimeline}>
-               {history.map((day, index) => (
-                  <View key={`${day}-${index}`} style={l.historyEvent}>
-                     <View style={l.historyRail} aria-hidden>
-                        <View
-                           style={[
-                              l.historyDot,
-                              { backgroundColor: index === 0 ? c.accent : c.faint },
-                           ]}
-                        />
-                        {index < history.length - 1 && (
-                           <View style={[l.historyLine, { backgroundColor: c.line }]} />
-                        )}
-                     </View>
-                     <View style={[l.row, l.fill, index < history.length - 1 && l.historySpacing]}>
-                        <View style={l.fill}>
-                           <T kind="item">{dateLabel(day)}</T>
-                           <T kind="small" color={c.muted}>
-                              {index === 0 ? 'Primera vista' : `Repetición ${index}`}
-                           </T>
-                        </View>
-                        {rewatches.length > 0 && (
-                           <Button
-                              compact
-                              variant="quiet"
-                              title="Quitar"
-                              label={`Quitar ${index === 0 ? 'primera vista' : `repetición ${index}`}, ${dateLabel(day)}`}
-                              disabled={busy}
-                              onPress={() =>
-                                 change(
-                                    index === 0
-                                       ? { date: rewatches[0], rewatches: rewatches.slice(1) }
-                                       : {
-                                            date,
-                                            rewatches: rewatches.filter((_, i) => i !== index - 1),
-                                         }
-                                 )
-                              }
+               {history.map((day, index) => {
+                  const repeat = index + Number(firstViewing === false);
+                  const label = repeat
+                     ? `Repetición ${repeat}`
+                     : firstViewing === true
+                       ? 'Primera vez'
+                       : undefined;
+                  const dayLabel =
+                     day === null && firstViewing === false ? 'Fecha pendiente' : dateLabel(day);
+                  return (
+                     <View key={`${day}-${index}`} style={l.historyEvent}>
+                        <View style={l.historyRail} aria-hidden>
+                           <View
+                              style={[
+                                 l.historyDot,
+                                 { backgroundColor: index === 0 ? c.accent : c.faint },
+                              ]}
                            />
-                        )}
+                           {index < history.length - 1 && (
+                              <View style={[l.historyLine, { backgroundColor: c.line }]} />
+                           )}
+                        </View>
+                        <View
+                           style={[l.row, l.fill, index < history.length - 1 && l.historySpacing]}
+                        >
+                           <View style={l.fill}>
+                              <T kind="item">{dayLabel}</T>
+                              {label && (
+                                 <T kind="small" color={c.muted}>
+                                    {label}
+                                 </T>
+                              )}
+                           </View>
+                           {rewatches.length > 0 && (
+                              <Button
+                                 compact
+                                 variant="quiet"
+                                 title="Quitar"
+                                 label={`Quitar ${label?.toLowerCase() ?? 'vista'}, ${dayLabel}`}
+                                 disabled={busy}
+                                 onPress={() =>
+                                    change(
+                                       index === 0
+                                          ? {
+                                               date: rewatches[0],
+                                               firstViewing: false,
+                                               rewatches: rewatches.slice(1),
+                                            }
+                                          : {
+                                               date,
+                                               firstViewing,
+                                               rewatches: rewatches.filter(
+                                                  (_, i) => i !== index - 1
+                                               ),
+                                            }
+                                    )
+                                 }
+                              />
+                           )}
+                        </View>
                      </View>
-                  </View>
-               ))}
+                  );
+               })}
             </View>
          )}
       </View>

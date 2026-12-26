@@ -96,6 +96,7 @@ export function libraryKey(movie: Film) {
 export const ratingSchema = z.number().min(0).max(10).multipleOf(0.1);
 const viewingFields = z.object({
    date: z.iso.date().nullable(),
+   firstViewing: z.boolean().optional(),
    undatedRewatches: z.number().int().nonnegative().optional(),
    rewatches: z
       .array(z.iso.date())
@@ -106,17 +107,19 @@ const viewingFields = z.object({
    saved: z.number(),
    ratingLocalOnly: z.literal(true).optional(),
 });
-const viewingSchema = z.union([
-   viewingFields.extend({ rating: ratingSchema.nullable() }),
-   viewingFields
-      .extend({ ratings: z.array(z.number().int().min(0).max(5)).length(5).nullable() })
-      .transform(({ ratings, ...viewing }) => ({
-         ...viewing,
-         rating: ratings
-            ? (ratings.reduce((sum, value) => sum + value, 0) * 2) / ratings.length
-            : null,
-      })),
-]);
+const viewingSchema = z
+   .union([
+      viewingFields.extend({ rating: ratingSchema.nullable() }),
+      viewingFields
+         .extend({ ratings: z.array(z.number().int().min(0).max(5)).length(5).nullable() })
+         .transform(({ ratings, ...viewing }) => ({
+            ...viewing,
+            rating: ratings
+               ? (ratings.reduce((sum, value) => sum + value, 0) * 2) / ratings.length
+               : null,
+         })),
+   ])
+   .refine(({ date, firstViewing }) => firstViewing !== false || date !== null);
 const episodePosition = {
    season: z.number().int().positive(),
    episode: z.number().int().positive(),
@@ -132,14 +135,21 @@ const progressPoint = z.union([
    }),
 ]);
 const progressEvent = progressPoint.and(z.object({ date: z.iso.date().nullable() }));
-const progressSchema = progressPoint.and(
-   z.object({
-      rating: ratingSchema.nullable(),
-      saved: z.number(),
-      ratingLocalOnly: z.literal(true).optional(),
-      history: z.array(progressEvent).optional(),
-   })
-);
+const progressSchema = progressPoint
+   .and(
+      z.object({
+         firstViewing: z.boolean().optional(),
+         rating: ratingSchema.nullable(),
+         saved: z.number(),
+         ratingLocalOnly: z.literal(true).optional(),
+         history: z.array(progressEvent).optional(),
+      })
+   )
+   .refine(({ firstViewing, history }) => {
+      if (firstViewing !== false) return true;
+      const views = history?.filter((point) => point.completed);
+      return !!views?.length && views.every(({ date }) => date !== null);
+   });
 export const interactionSchema = z.object({
    favorite: z.boolean(),
    pending: z.boolean(),
@@ -156,7 +166,7 @@ export const interactionSchema = z.object({
 const entrySchema = interactionSchema.extend({ movie: filmSchema });
 export type Entry = z.infer<typeof entrySchema>;
 export type Viewing = NonNullable<Entry['viewing']>;
-export type ViewingDates = Pick<Viewing, 'date' | 'rewatches'>;
+export type ViewingDates = Pick<Viewing, 'date' | 'firstViewing' | 'rewatches'>;
 export type Progress = NonNullable<Entry['progress']>;
 export const librarySchema = z
    .record(z.string().regex(/^(?:tv:)?\d+$/), entrySchema)
@@ -269,13 +279,47 @@ export function cleanRewatches(library: Library): Library {
 /**
  * Reads full series viewings in calendar order, including a possible undated first view.
  * @param progress Saved series progress, if available.
- * @returns First viewing and all dated repeats.
+ * @returns The earliest recorded viewing, its first-view status and all later days.
  */
 export function seriesViewings(progress?: Progress): ViewingDates {
    const completed = progress?.history?.filter((point) => point.completed) ?? [];
    const days = completed.flatMap(({ date }) => (date ? [date] : [])).sort();
    const date = completed[0]?.date === null ? null : (days.shift() ?? null);
-   return { date, rewatches: days };
+   return { date, firstViewing: progress?.firstViewing, rewatches: days };
+}
+
+/**
+ * Resolves the earliest viewing's type for display, including older dated records.
+ * @param dates Earliest recorded date and its saved type.
+ * @returns Whether it was the first viewing, or undefined for an unclassified undated record.
+ */
+export function firstViewingStatus({ date, firstViewing }: ViewingDates) {
+   return firstViewing ?? (date === null ? undefined : true);
+}
+
+/**
+ * Checks whether the draft has a viewing type and any date required by that type.
+ * @param dates Draft dates, if a viewing type has been selected.
+ * @returns Whether the draft can be saved.
+ */
+export function canSaveViewingDates(dates?: ViewingDates): dates is ViewingDates {
+   return dates !== undefined && (dates.firstViewing !== false || dates.date !== null);
+}
+
+/**
+ * Compares viewing types and dates in calendar order.
+ * @param first Earlier form values, if a type was selected.
+ * @param second Current form values, if a type is selected.
+ * @returns Whether both forms describe the same viewings.
+ */
+export function sameViewingDates(first?: ViewingDates, second?: ViewingDates) {
+   if (!first || !second) return first === second;
+   return (
+      first.date === second.date &&
+      first.firstViewing === second.firstViewing &&
+      first.rewatches.length === second.rewatches.length &&
+      first.rewatches.every((day, index) => day === second.rewatches[index])
+   );
 }
 
 /**
@@ -295,7 +339,7 @@ export function seriesWatchDate(progress?: Progress) {
  * Saves the selected viewing dates, preserving the original episode positions.
  * @param previous Last saved series record, if available.
  * @param next Updated series record.
- * @param dates First viewing and dated repeats in calendar order.
+ * @param dates Earliest recorded viewing and dated repeats in calendar order.
  * @returns Completed progress with consecutive viewing numbers.
  */
 export function recordProgress(
@@ -303,15 +347,9 @@ export function recordProgress(
    next: Progress,
    dates: ViewingDates
 ): Progress {
-   if (previous?.completed) {
-      const saved = seriesViewings(previous);
-      if (
-         saved.date === dates.date &&
-         saved.rewatches.length === dates.rewatches.length &&
-         saved.rewatches.every((day, i) => day === dates.rewatches[i])
-      )
-         return { ...next, watches: previous.watches, history: previous.history };
-   }
+   const { firstViewing } = dates;
+   if (previous?.completed && sameViewingDates(seriesViewings(previous), dates))
+      return { ...next, firstViewing, watches: previous.watches, history: previous.history };
    const history = previous?.history?.length
       ? previous.history
       : previous && !previous.completed
@@ -329,7 +367,7 @@ export function recordProgress(
       const original = completed[index]?.date === date ? completed[index++] : point;
       return { ...original, watches: i + 1, date };
    });
-   return { ...next, watches: views.length, history: [...checkpoints, ...views] };
+   return { ...next, firstViewing, watches: views.length, history: [...checkpoints, ...views] };
 }
 
 /**
@@ -368,24 +406,27 @@ export function recent(offset: number) {
 
 /**
  * Limits new repeats to the past 30 local calendar days, including today.
- * @param first Known first viewing or null for an unspecified past viewing.
+ * @param earliest Earliest recorded day or null for an unspecified first viewing.
  * @returns Earliest day that can be selected.
  */
-export function earliestRewatch(first: string | null) {
+export function earliestRewatch(earliest: string | null) {
    const start = recent(29);
-   return first && first > start ? first : start;
+   return earliest && earliest > start ? earliest : start;
 }
 
 /**
  * Adds one eligible viewing without filtering existing history.
- * @param dates Saved first viewing and repeats.
+ * @param dates Saved earliest viewing and later repeats.
  * @param day Selected local calendar day.
  * @returns Updated dates or null when the day is outside the allowed range.
  */
-export function addRewatch(dates: ViewingDates, day: string): ViewingDates | null {
-   if (!z.iso.date().safeParse(day).success || day < earliestRewatch(dates.date) || day > dayKey())
+export function addRewatch(
+   { date, firstViewing, rewatches }: ViewingDates,
+   day: string
+): ViewingDates | null {
+   if (!z.iso.date().safeParse(day).success || day < earliestRewatch(date) || day > dayKey())
       return null;
-   return { date: dates.date, rewatches: [...dates.rewatches, day].sort() };
+   return { date, firstViewing, rewatches: [...rewatches, day].sort() };
 }
 
 /**
@@ -394,7 +435,7 @@ export function addRewatch(dates: ViewingDates, day: string): ViewingDates | nul
  * @returns A Spanish date label.
  */
 export function dateLabel(day: string | null) {
-   if (!day) return 'Sin fecha';
+   if (!day) return 'Hace mucho';
    if (day === recent(0)) return 'Hoy';
    if (day === recent(1)) return 'Ayer';
    return new Date(day + 'T12:00:00').toLocaleDateString('es-MX', {
@@ -405,7 +446,7 @@ export function dateLabel(day: string | null) {
 }
 
 /**
- * Counts the initial viewing and all repeats.
+ * Counts the earliest recorded viewing and all later repeats.
  * @param viewing Saved dates for a movie or series.
  * @returns The total number of viewings.
  */

@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useScaledWidth } from '@/src/android-preview';
-import { dateLabel, type Progress, seriesViewings, type Viewing, viewingCount } from '@/src/model';
+import {
+   dateLabel,
+   firstViewingStatus,
+   type Progress,
+   seriesViewings,
+   type Viewing,
+   viewingCount,
+} from '@/src/model';
 import { ratingExpression, RatingFace } from '@/src/rating-face';
 import { Sheet } from '@/src/sheets';
 import { layout as l, posterIconSize, ratingFace, statsBreakpoints, useColors } from '@/src/theme';
@@ -11,7 +18,7 @@ import { Icon, RatingValue, T, Tap } from '@/src/ui';
 type RecordData = Viewing | Progress;
 
 /**
- * Lists the dates and milestones of one title.
+ * Lists the dates and milestones of one title, including the first dated entry in older records.
  * @param props Sheet options.
  * @param props.record Movie viewing or series progress.
  * @param props.close Dismisses the history.
@@ -20,8 +27,12 @@ type RecordData = Viewing | Progress;
 function HistorySheet({ record, close }: { record: RecordData; close: () => void }) {
    const c = useColors();
    const series = !('rewatches' in record);
-   const { date, rewatches } = series ? seriesViewings(record) : record;
+   const dates = series ? seriesViewings(record) : record;
+   const { date, rewatches } = dates;
+   const firstViewing = firstViewingStatus(dates);
    const items = [date, ...rewatches].reverse();
+   const earliestLabel =
+      firstViewing === true ? 'Primera vez' : firstViewing === false ? 'Repetición' : undefined;
    return (
       <Sheet title="Historial de vistas" close={close} compact>
          <View style={l.group}>
@@ -33,7 +44,7 @@ function HistorySheet({ record, close }: { record: RecordData; close: () => void
             <View>
                {items.map((day, index) => {
                   const last = index === items.length - 1;
-                  const detail = last ? 'Primera vez' : index === 0 ? 'Última vez' : undefined;
+                  const detail = last ? earliestLabel : index === 0 ? 'Última vez' : undefined;
                   return (
                      <View key={index} style={l.historyEvent}>
                         <View style={l.historyRail} aria-hidden>
